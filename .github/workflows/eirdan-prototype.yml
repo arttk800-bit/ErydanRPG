@@ -21,7 +21,7 @@ jobs:
           java-version: '21'
       - run: dotnet run --project prototype/Tests -c Release
       - run: dotnet workload install android
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
       - name: Build ARM64
         run: dotnet publish prototype/Android -c Release -p:ApplicationVersion=$((GITHUB_RUN_NUMBER + 1))
       - name: Sign only with the prototype key
