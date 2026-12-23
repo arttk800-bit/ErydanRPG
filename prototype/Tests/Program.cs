@@ -19,3 +19,32 @@ for(int i=0;i<200;i++)
 }
 Check(Simulation.Run(1,party,9,10)==Simulation.Run(1,party,9,10));
 Console.WriteLine(Simulation.Run(1,party,9,1000));
+int towns=0;
+for(int seed=1;seed<=250;seed++)
+{
+    var a=new Atlas(seed);
+    var copy=new Atlas(seed);
+    Check(a.Lands.Length==6 && a.Lands.DistinctBy(l=>l.Land).Count()==6);
+    Check(a.Lands.Min(l=>l.Wealth)==0 && a.Lands.Max(l=>l.Wealth)==3);
+    var all=a.Lands.SelectMany(l=>l.Towns).ToArray();
+    Check(all.DistinctBy(t=>t.Name).Count()==all.Length);
+    Check(a.Hit(new(5,5))==-1);
+    for(int i=0;i<6;i++)
+    {
+        var l=a.Lands[i];
+        Check(a.Hit(l.Site)==i && l.Border.Length>=3 && l.Towns.Length is >=3 and <=5);
+        Check(l.Population>l.Towns.Sum(t=>t.Residents));
+        Check(l.Towns[0].Residents==l.Towns.Max(t=>t.Residents));
+        for(int j=0;j<l.Towns.Length;j++)
+        {
+            var t=l.Towns[j];
+            var other=copy.Lands[i].Towns[j];
+            Check(t.Name==other.Name && t.Homes.SequenceEqual(other.Homes) && t.Wards.SequenceEqual(other.Wards));
+            Check(t.Homes.Length>=10 && t.Wards.Length is >=3 and <=6);
+            Check(t.Wards.All(w=>w.At.X is >60 and <880 && w.At.Y is >133 and <600));
+            Check(l.Towns.All(v=>t==v || Math.Abs(t.Site.X-v.Site.X)>185 || Math.Abs(t.Site.Y-v.Site.Y)>108));
+            towns++;
+        }
+    }
+}
+Console.WriteLine($"250 worlds / 1500 regions / {towns} towns OK");

@@ -104,7 +104,7 @@ public partial class Client:Game
         pos=goal=new(prefs.GetFloat("x",320),prefs.GetFloat("y",400));
         cleared=prefs.GetBoolean("clear",false);
         seed=prefs.GetInt("seed",42);
-        Journal.Write("INFO Eirdan 0.1.0");
+        OpenAtlas();
     }
     protected override void LoadContent()
     {
@@ -144,6 +144,7 @@ public partial class Client:Game
         notice="";
         foreach(var b in buttons)
             if(b.box.Contains(x,y)){b.action();return;}
+        if(screen=="atlas" || screen=="region" || screen=="town"){AtlasTap(x,y);return;}
         if(screen=="map" && x is >45 and <1150 && y is >100 and <635)
         {
             Vector2 v=new(x,y);

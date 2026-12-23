@@ -35,6 +35,7 @@ public partial class Client
         if(screen!="logs")Btn(1210,15,200,"Журнал",Logs);
         switch(screen)
         {
+            case "atlas": case "region": case "town": case "reroll": DrawAtlas();break;
             case "map": Map();break;
             case "test": Test();break;
             case "battle": Board();break;
@@ -54,7 +55,7 @@ public partial class Client
     }
     void Map()
     {
-        Text(275,45,"Долина Велиграда",29);
+        Btn(250,15,203,"К миру",()=>Travel("atlas"),Blue); Text(474,45,"Велиград",25);
         Btn(690,15,210,"Карта  ×"+speed,()=>speed=speed switch{1=>2,2=>4,4=>0,_=>1});
         Btn(920,15,265,"Тесты и отладка",()=>Go("test"),Blue);
         Box(25,94,1140,540,0x405344);
