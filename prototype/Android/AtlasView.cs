@@ -40,7 +40,8 @@ public partial class Client
         Box(22,96,934,550,0x162f3a);
         Box(973,96,443,550);
         Btn(240,15,205,"К миру",()=>Travel("atlas"));
-        Text(480,45,Region.Name+"   /   "+City.Name,30,Gold,false,690);
+        Text(480,45,Region.Name+"   /   "+City.Name,30,Gold,false,438);
+        Btn(934,15,250,"Жители и рынок",()=>Meet(Society.City(road.Sites.First(s=>s.Region==regionId&&s.City==cityId).Cell),"town"),Blue);
         TownMap();
         Text(34,682,"Коснись номера на плане или названия в списке.",24,Muted);
     }

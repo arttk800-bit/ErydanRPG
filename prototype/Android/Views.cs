@@ -37,6 +37,7 @@ public partial class Client
         {
             case "atlas": case "choose": case "hero": case "confirm": case "dead": RoadView();break;
             case "town": case "reroll": DrawAtlas();break;
+            case "people":case "dialog":case "ask":case "book":case "shop":case "perf": SocialView();break;
             case "map": Map();break;
             case "test": Test();break;
             case "battle": Board();break;
@@ -96,8 +97,8 @@ public partial class Client
     }
     void Test()
     {
-        Text(285,45,"Испытания    /    отряды А и Б",28);
-        Btn(981,15,200,"Карта",()=>Go("atlas"));Btn(730,15,235,"Велиград",()=>Go("map"));
+        Text(261,45,"Испытания",28);
+        Btn(552,15,162,"Замеры",()=>Go("perf"));Btn(981,15,200,"Карта",()=>Go("atlas"));Btn(730,15,235,"Велиград",()=>Go("map"));
         Box(30,99,1380,195);
         for(int s=0;s<2;s++)
         {

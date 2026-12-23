@@ -84,3 +84,41 @@ for(int id=0;id<4;id++)
     Check(copy.ClassId==id&&copy.Hp==unit.Hp&&copy.Parts.SequenceEqual(unit.Parts)&&copy.Groups[1].Gone);
 }
 Console.WriteLine("4 campaign roles, wounds and saves OK");
+for(int seed=1;seed<=10;seed++)
+{
+    var a=new Atlas(seed);
+    var w=new Journey(a);
+    w.Begin(4);
+    var s=new Society(a,w);
+    Check(s.People.DistinctBy(p=>p.Name).Count()==s.People.Count);
+    Check(s.Members.Where(k=>k.Key<24).All(k=>k.Value.Count(p=>p.Role=="Командир")==1));
+    var korbin=s.Members[0][1];
+    var target=s.People.Single(p=>p.Name=="Горбун");
+    Check(s.Recall(korbin,target.Id).Contains("Видел лично"));
+    var seller=s.Members[Society.City(w.Hero.Cell)][0];s.Greet(seller);
+    var shop=s.Shops[seller.Id];
+    int sumCoins=shop.Coins+s.Player.Coins,count=shop.Stock[0];
+    Check(!s.Deal(seller,0,false)&&s.Deal(seller,0,true)&&s.Deal(seller,0,false));
+    Check(sumCoins==shop.Coins+s.Player.Coins && shop.Stock[0]==count);
+    Check(s.Help(seller)&&!s.Help(seller));
+    s.Attack(0);Check(s.Reputation[0]<0);
+    var copy=new Society(a,w);copy.Load(s.Save());Check(copy.Save()==s.Save());
+    Check(w.Route(w.Hero,w.Sites[1].Cell));
+    int stops=0;
+    for(int t=0;t<5000;t++)if(w.Step())stops++;
+    Check(stops==1&&w.Hero.Cell==w.Sites[1].Cell);
+}
+Console.WriteLine("10 social worlds, identity, memory, money, trade, arrival and saves OK");
+{
+    var a=new Atlas(34);var w=new Journey(a);w.Begin(4);var s=new Society(a,w);
+    int profile=s.Profile(3);
+    w.Groups[3].Cell=w.Groups[0].Cell;
+    s.Reactions();Check(s.Profile(3)<profile&&s.ReportRegion==0);
+    var merchant=s.Members[0][0];s.Greet(merchant);s.Attack(0);
+    Check(!s.Deal(merchant,0,true));
+    var g=w.Groups[0];g.Goal=g.A;
+    s.Reactions();Check(g.Goal==g.B);
+    var old=string.Join(';',w.Save().Split(';').SkipLast(1));
+    new Journey(a).Load(old);
+}
+Console.WriteLine("Reactions, refusal and 0.3.1 load OK");

@@ -91,7 +91,7 @@ public partial class Client:Game
     readonly G.Bitmap bitmap=G.Bitmap.CreateBitmap(W,H,G.Bitmap.Config.Argb8888);
     readonly int[] pixels=new int[W*H];
     readonly G.Paint ink=new(G.PaintFlags.AntiAlias);
-    readonly G.Canvas canvas;
+    G.Canvas canvas;
     readonly List<(Rectangle box,Action action)> buttons=[];
 
     public Client(MainActivity activity)
@@ -204,6 +204,7 @@ public partial class Client:Game
     }
     protected override void Draw(GameTime time)
     {
+        MonitorFrame();
         var v=GraphicsDevice.Viewport;
         float scale=Math.Min(v.Width/(float)W,v.Height/(float)H);
         viewport=new((v.Width-(int)(W*scale))/2,(v.Height-(int)(H*scale))/2,(int)(W*scale),(int)(H*scale));

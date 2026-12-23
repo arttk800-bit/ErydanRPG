@@ -5,7 +5,7 @@ public static class Professions
     // Campaign definitions. The original five roles remain available for regression battles.
     public static readonly Role[] Classes=[
         new("Воин","В",75,30,24,1,6),new("Лучник","Л",48,12,18,5,8),
-        new("Маг","М",43,6,26,4,7),new("Плут","П",55,14,22,1,10)];
+        new("Маг","М",43,6,26,4,7),new("Плут","П",55,14,22,1,10),new("Простолюдин","С",45,2,12,1,5)];
     public static readonly string[] Parts=["Голова","Корпус","Левая рука","Правая рука","Левая нога","Правая нога"];
     public static int[] Body(Role r)=>[r.Health/3,r.Health,r.Health/2,r.Health/2,r.Health/2,r.Health/2];
 }
@@ -106,12 +106,14 @@ public class Journey
             }
         }
     }
+    readonly int[] prev=new int[N],dist=new int[N];
+    readonly PriorityQueue<int,int> q=new();
     public bool Route(Walker w,int end)
     {
         if(!Land(end)||Cost[end]==0)return false;
-        int[] prev=new int[N],dist=new int[N];
+        q.Clear();
         Array.Fill(dist,int.MaxValue);dist[w.Cell]=0;
-        var q=new PriorityQueue<int,int>();q.Enqueue(w.Cell,0);
+        q.Enqueue(w.Cell,0);
         ReadOnlySpan<int> offsets=[1,-1,Width,-Width,Width+1,Width-1,-Width+1,-Width-1];
         while(q.TryDequeue(out int p,out _))
         {
@@ -141,11 +143,16 @@ public class Journey
         w.Fraction+=rate/Cost[v]*(At(w.Cell).D2(At(v))>40?.7071f:1);
         if(w.Fraction>=1){w.Cell=w.Path.Dequeue();w.Fraction-=1;if(w.Path.Count==0)w.Fraction=0;}
     }
-    public void Tick()
+    public const int Steps=12;
+    int phase;
+    public void Tick(){for(int i=0;i<Steps;i++)Step();}
+    public bool Step()
     {
-        Minutes++;
-        if(!Camping)Advance(Hero,3);
-        else if(Minutes%15==0 && Hp>0)
+        bool walking=Hero.Path.Count>0;
+        bool minute=++phase==Steps;
+        if(minute){Minutes++;phase=0;}
+        if(!Camping)Advance(Hero,3f/Steps);
+        else if(minute && Minutes%15==0 && Hp>0)
         {
             Hp=Math.Min(Hp+1,Job.Health);
             var max=Professions.Body(Job);
@@ -154,15 +161,16 @@ public class Journey
         foreach(var g in Groups)
         {
             if(g.Gone)continue;
-            if(g.Path.Count>0)Advance(g,1.5f+.25f*g.Kind);
-            else if(++g.Wait>=25){g.Wait=0;Route(g,g.Cell==g.A?g.B:g.A);}
+            if(g.Path.Count>0)Advance(g,(1.5f+.25f*g.Kind)/Steps);
+            else if(minute && ++g.Wait>=25){g.Wait=0;Route(g,g.Cell==g.A?g.B:g.A);}
         }
+        return walking && Hero.Path.Count==0;
     }
     public string Save()
     {
         string Pack(Walker w)=>$"{w.Cell},{w.Goal},{w.Wait},{(int)(w.Fraction*10000)}";
         return string.Join(";",new[]{ClassId.ToString(),Hp.ToString(),Minutes.ToString(),Camping?"1":"0",string.Join(',',Parts),Pack(Hero)}
-            .Concat(Groups.Select(g=>g.Gone?"-":Pack(g))));
+            .Concat(Groups.Select(g=>g.Gone?"-":Pack(g))).Append(phase.ToString()));
     }
     public void Load(string data)
     {
@@ -175,6 +183,7 @@ public class Journey
             w.Cell=a[0];Route(w,a[1]);w.Wait=a[2];w.Fraction=a[3]/10000f;
         }
         Unpack(Hero,s[5]);
+        phase=s.Length>6+Groups.Count?int.Parse(s[6+Groups.Count]):0;
         for(int i=0;i<Groups.Count;i++)if(s[6+i]=="-")Groups[i].Gone=true;else Unpack(Groups[i],s[6+i]);
     }
 }

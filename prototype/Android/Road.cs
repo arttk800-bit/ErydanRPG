@@ -8,7 +8,9 @@ public partial class Client
     Company selected,encounter;
     Landmark place;
     int pace=1,info=-1,lastSave;
+    int resumePace=1;
     double clock;
+    void PauseRoad(){if(pace>0)resumePace=pace;pace=0;}
     bool follow=true,drag,held;
     float zoom=2.6f,pinch;
     PointF camera,press,last;
@@ -23,15 +25,19 @@ public partial class Client
             try{road.Load(data);}
             catch(Exception e){Journal.Write("ERROR "+e);road=new(atlas);}
         }
+        society=new(atlas,road);
+        var existing=resume?prefs.GetString("social4",""):"";
+        if(existing!="")try{society.Load(existing);}catch(Exception e){Journal.Write("ERROR social "+e);society=new(atlas,road);}
+        landscapeSeed=-1;clock=0;resumePace=1;
         regionId=cityId=wardId=0;selected=encounter=null;place=null;info=-1;
         warned.Clear();pace=1;follow=true;camera=Player;lastSave=road.Minutes;
         Travel(road.ClassId<0?"choose":road.Hp<=0?"dead":"atlas");
-        Journal.Write($"INFO Eirdan 0.3.1 мир={atlas.Seed} класс={road.ClassId}");
+        Journal.Write($"INFO Eirdan 0.4.0 мир={atlas.Seed} класс={road.ClassId}");
     }
     void SaveRoad()
     {
         if(road==null)return;
-        prefs.Edit().PutInt("atlas1.seed",atlas.Seed).PutString("road3",road.ClassId<0?"":road.Save()).Apply();
+        prefs.Edit().PutInt("atlas1.seed",atlas.Seed).PutString("social4",society.Save()).PutString("road3",road.ClassId<0?"":road.Save()).Apply();
     }
     PointF Project(PointF p)=>new(489+(p.X-camera.X)*zoom,371+(p.Y-camera.Y)*zoom);
     PointF Unproject(PointF p)=>new(camera.X+(p.X-489)/zoom,camera.Y+(p.Y-371)/zoom);
@@ -72,11 +78,15 @@ public partial class Client
     void RoadUpdate(double dt)
     {
         if(pace==0)return;
-        clock+=dt*pace*4;
+        clock+=dt*pace*4*Journey.Steps;
         while(clock>=1)
         {
-            clock--;road.Tick();dirty=true;
+            clock--;int old=road.Minutes;
+            bool arrived=road.Step();dirty=true;
+            if(old!=road.Minutes){society.Observe();society.Reactions();}
             if(follow)camera=Player;
+            if(arrived){PauseRoad();clock=0;SaveRoad();notice="Прибыли • пауза";return;}
+            if(old==road.Minutes)continue;
             if(road.Minutes-lastSave>=30){SaveRoad();lastSave=road.Minutes;}
             foreach(var g in road.Groups.Where(g=>!g.Gone && g.Kind==3))
             {
@@ -84,7 +94,7 @@ public partial class Client
                 if(d>900)warned.Remove(g);
                 if(d<256 && !warned.Contains(g) && CloseEnough(g.Cell,16) && warned.Add(g))
                 {
-                    pace=0;selected=g;place=null;info=-1;
+                    PauseRoad();selected=g;place=null;info=-1;
                     notice="Рядом разбойники • время остановлено";return;
                 }
             }
@@ -95,7 +105,7 @@ public partial class Client
         if(road.Camping){notice="Сначала сверни лагерь";return;}
         if(!road.Route(road.Hero,dest)){notice="Нет пути по суше. Выбери берег или мост";return;}
         follow=true;camera=Player;if(zoom<2)Scale(2.6f);
-        if(pace==0)pace=1;
+        notice="";if(road.Hero.Path.Count==0)PauseRoad();else if(pace==0)pace=resumePace;
         SaveRoad();
     }
     void RoadTap(int x,int y)
@@ -112,7 +122,7 @@ public partial class Client
         var group=road.Groups.Where(g=>!g.Gone).MinBy(g=>Project(g.Position).D2(p));
         float dg=group==null?float.MaxValue:Project(group.Position).D2(p);
         if(ds<625 && (ds<dg || ds==dg && before!=site)){place=site;return;}
-        if(dg<625){selected=group;pace=0;return;}
+        if(dg<625){selected=group;PauseRoad();return;}
         foreach(var s in road.Sites.OrderBy(s=>s.City<0?10:s.City))
         {
             var label=Project(Journey.At(s.Cell));
@@ -132,6 +142,7 @@ public partial class Client
     {
         if(selected==null||selected.Gone||!CloseEnough(selected.Cell,20)||road.Camping)
         {notice="Подойди ближе без лагеря";Go("atlas");return;}
+        society.Attack(road.Groups.IndexOf(selected));
         encounter=selected;worldFight=false;paused=false;auto=false;delay=.42;
         road.Hero.Halt();pace=0;
         int[] team=Enumerable.Repeat(-1,10).ToArray();
@@ -160,14 +171,14 @@ public partial class Client
             bool dead=screen=="dead";
             Text(720,140,dead?"Путник погиб":"Кем начнёшь путь?",44,Gold,true);
             Text(720,206,dead?"Выбери нового героя в этом же мире":"Один герой   •   свободное путешествие",27,Muted,true);
-            for(int i=0;i<4;i++)
+            for(int i=0;i<5;i++)
             {
-                int id=i,x=48+340*i;var r=Professions.Classes[i];
-                Box(x,260,320,305);
-                Text(x+160,315,r.Name,35,Gold,true);
-                Text(x+160,384,$"ОЗ {r.Health}   •   Броня {r.Armor}",24,White,true);
-                Text(x+160,430,$"Урон {r.Power}   •   Дальность {r.Reach}",23,Muted,true);
-                Btn(x+20,473,280,"Выбрать",()=>{road.Begin(id);camera=Player;follow=true;zoom=3;pace=1;Travel("atlas");},Blue);
+                int id=i,x=32+278*i;var r=Professions.Classes[i];
+                Box(x,260,264,305);
+                Text(x+132,315,r.Name,35,Gold,true);
+                Text(x+132,384,$"ОЗ {r.Health}   •   Броня {r.Armor}",24,White,true);
+                Text(x+132,430,$"Урон {r.Power}   •   Дальность {r.Reach}",23,Muted,true);
+                Btn(x+12,473,240,"Выбрать",()=>{if(dead)society.NewLife();road.Begin(id);camera=Player;follow=true;zoom=3;pace=1;Travel("atlas");},Blue);
             }
             return;
         }
@@ -182,6 +193,7 @@ public partial class Client
         if(screen=="hero")
         {
             Text(305,46,road.Job.Name+"    /    "+road.Hp+" ОЗ",32,Gold);
+            Btn(626,15,291,"Записи и репутация",()=>Book("hero"));
             Btn(941,15,243,"К карте",()=>Go("atlas"));
             var max=Professions.Body(road.Job);
             for(int i=0;i<6;i++)
@@ -202,7 +214,7 @@ public partial class Client
         Btn(24,646,95,"−",()=>Scale(zoom/1.6f));
         Btn(129,646,95,"+",()=>Scale(zoom*1.6f));
         Btn(236,646,200,"К герою",()=>{follow=true;camera=Player;Scale(3);info=-1;place=null;selected=null;});
-        Btn(448,646,163,pace==0?"Пуск":"Пауза",()=>pace=pace==0?1:0);
+        Btn(448,646,163,pace==0?"Пуск":"Пауза",()=>{if(pace==0)pace=resumePace;else PauseRoad();});
         Btn(623,646,116,"× "+pace,()=>pace=pace switch{1=>3,3=>8,_=>1});
         Btn(751,646,200,"Стоп",()=>{road.Hero.Halt();SaveRoad();});
         Btn(975,646,441,road.Camping?"Свернуть лагерь":"Разбить лагерь",()=>{
@@ -221,9 +233,10 @@ public partial class Client
         if(selected!=null)
         {
             var g=selected;
-            Row(259,g.Name,Gold,31);Row(305,$"{g.Attitude}   •   {g.Count} чел.");
+            Row(259,g.Name+" • "+society.Members[road.Groups.IndexOf(g)][0].Name,Gold,31);Row(305,$"{g.Attitude}   •   {g.Count} чел.");
             Row(368,"Путь к "+road.Sites.First(s=>s.Cell==g.Goal).Name);
-            Row(414,"Рядом можно начать бой",Muted);
+            if(CloseEnough(g.Cell,20))Btn(995,397,400,"Люди • поговорить",()=>Meet(road.Groups.IndexOf(g),"atlas"),Blue,57);
+            else Row(414,"Подойди для разговора",Muted);
             Btn(995,466,400,"Идти к позиции",()=>Move(g.Cell));
             if(CloseEnough(g.Cell,20)&&!road.Camping)
                 Btn(995,548,400,"Напасть",()=>{pace=0;if(g.Kind==3)Engage();else Go("confirm");},Red);
@@ -251,22 +264,27 @@ public partial class Client
             else{Row(525,"Касание — идти или осмотреть",Muted);Row(562,"Два пальца — масштаб",Muted);Row(600,"Мир № "+atlas.Seed,Muted,21);}
         }
     }
-    void DrawLand()
+    Android.Graphics.Bitmap landscape;
+    int landscapeSeed=-1;
+    void Landscape()
     {
-        Box(22,96,934,539,0x162f3a);
-        canvas.Save();
-        try
+        if(landscapeSeed!=atlas.Seed)
         {
-            canvas.ClipRect(22,96,956,635);
-            bool Visible(PointF p)=>p.X is >0 and <980 && p.Y is >76 and <662;
+            landscape??=Android.Graphics.Bitmap.CreateBitmap(1920,1320,Android.Graphics.Bitmap.Config.Argb8888);
+            var original=canvas;var oldCamera=camera;float oldZoom=zoom;
+            using var layer=new Android.Graphics.Canvas(landscape);
+            try
+            {
+                canvas=layer;camera=new(244.5f,185.5f);zoom=2;
+                canvas.DrawColor(C(0x162f3a));
             foreach(var l in atlas.Lands)
-                Polygon(l.Border.Select(Project),l.Land.Color,l==atlas.Lands.ElementAtOrDefault(info)?Gold:Bg,3);
+                Polygon(l.Border.Select(Project),l.Land.Color,Bg,3);
             var rng=new Random(atlas.Seed);
             for(int i=0;i<1000;i++)
             {
                 int cell=rng.Next(Journey.N);
                 var p=Project(Journey.At(cell));
-                if(Visible(p)&&road.Land(cell))Terrain(atlas.Lands[road.Zone[cell]],p.X,p.Y,Math.Min(1.3f,zoom*.38f));
+                if(road.Land(cell))Terrain(atlas.Lands[road.Zone[cell]],p.X,p.Y,Math.Min(1.3f,zoom*.38f));
             }
             foreach(int m in road.Marsh)
             {
@@ -286,6 +304,30 @@ public partial class Client
                 Box(p.X-9*zoom,p.Y-3*zoom,18*zoom,6*zoom,0xc59865,1);
                 Line(new(p.X-9*zoom,p.Y),new(p.X+9*zoom,p.Y),2,Bg);
             }
+
+                landscapeSeed=atlas.Seed;
+            }
+            finally{canvas=original;camera=oldCamera;zoom=oldZoom;}
+        }
+        var corner=Project(new(0,0));
+        using var rect=new Android.Graphics.RectF(corner.X,corner.Y,corner.X+960*zoom,corner.Y+660*zoom);
+        ink.FilterBitmap=true;
+        canvas.DrawBitmap(landscape,null,rect,ink);
+        if(info>=0)
+        {
+            var border=atlas.Lands[info].Border;
+            for(int i=0;i<border.Length;i++)Line(Project(border[i]),Project(border[(i+1)%border.Length]),3,Gold);
+        }
+    }
+    void DrawLand()
+    {
+        Box(22,96,934,539,0x162f3a);
+        canvas.Save();
+        try
+        {
+            canvas.ClipRect(22,96,956,635);
+            bool Visible(PointF p)=>p.X is >0 and <980 && p.Y is >76 and <662;
+            Landscape();
             if(zoom<1.7f)
             {
                 foreach(var l in atlas.Lands)
