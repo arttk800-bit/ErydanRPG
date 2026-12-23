@@ -1,4 +1,4 @@
-# Eirdan • прототип 0.3.0
+# Eirdan • прототип 0.3.1
 
 MonoGame, .NET 10, Android 10+ ARM64, альбомный режим. Игра офлайн.
 Проект не зависит от Godot и браузерной версии. Их сохранения не импортируются.
@@ -41,7 +41,7 @@ MonoGame, .NET 10, Android 10+ ARM64, альбомный режим. Игра о
 Из корня репозитория выполните
 
     dotnet run --project prototype/Tests -c Release
-    dotnet publish prototype/Android -c Release -p:ApplicationVersion=4
+    dotnet publish prototype/Android -c Release -p:ApplicationVersion=5
 
 Для обновления org.eirdan.tactics увеличивайте ApplicationVersion и подписывайте
 файл publish/org.eirdan.tactics.apk тем же закрытым ключом прототипа.
@@ -59,6 +59,8 @@ EIRDAN_PROTOTYPE_JKS_BASE64 с содержимым JKS в Base64 без пер�
 
 ## Упаковка
 
-Для сборки 0.3.0 используйте код версии 4 или выше. После dotnet publish запустите
+Перед выпуском собирайте из чистой копии проекта без старых bin и obj. Проверка bash prototype/verify-startup.sh app.apk проверяет наличие обработчиков запуска и жизненного цикла Android в готовом APK.
+
+Для сборки 0.3.1 используйте код версии 5 или выше. После dotnet publish запустите
 `bash prototype/package-android.sh atlas.apk` из корня проекта и подпишите atlas.apk
-тем же ключом, что и 0.1.1. Скрипту нужны Android SDK, Python 3 и Bash.
+тем же ключом, что и 0.1.1. Скрипту нужны Android SDK, Python 3 и Bash, unzip и readelf.

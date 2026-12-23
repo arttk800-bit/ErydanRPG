@@ -26,7 +26,7 @@ public partial class Client
         regionId=cityId=wardId=0;selected=encounter=null;place=null;info=-1;
         warned.Clear();pace=1;follow=true;camera=Player;lastSave=road.Minutes;
         Travel(road.ClassId<0?"choose":road.Hp<=0?"dead":"atlas");
-        Journal.Write($"INFO Eirdan 0.3.0 мир={atlas.Seed} класс={road.ClassId}");
+        Journal.Write($"INFO Eirdan 0.3.1 мир={atlas.Seed} класс={road.ClassId}");
     }
     void SaveRoad()
     {

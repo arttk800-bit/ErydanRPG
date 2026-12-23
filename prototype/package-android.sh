@@ -23,3 +23,4 @@ with zipfile.ZipFile(sys.argv[1],"a") as out,zipfile.ZipFile(sys.argv[2]) as src
 PY
 zipalign -f -P 16 4 "$work/base.apk" "$1"
 zipalign -c -P 16 4 "$1"
+bash prototype/verify-startup.sh "$1"
