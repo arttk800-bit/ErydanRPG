@@ -6,7 +6,7 @@ public partial class Client
     Society society;
     Person person;
     int company,offset;
-    string exitSocial,answer="",bookExit;
+    string exitSocial,bookExit;
     readonly Stopwatch frames=Stopwatch.StartNew();
     int frameCount;
     double fps;
@@ -39,10 +39,6 @@ public partial class Client
         company=id;exitSocial=origin;PauseRoad();Go("people");
     }
     void Book(string origin){bookExit=origin;offset=0;Go("book");}
-    void Say(string line)
-    {
-        answer=line;SaveRoad();Go("dialog");
-    }
     void Browse(int length)
     {
         Btn(50,631,215,"Назад по списку",()=>offset=Math.Max(0,offset-6));
@@ -89,7 +85,7 @@ public partial class Client
             var people=s.Members[company];
             bool city=company>=100000;
             Header(city?"Жители • "+City.Name:"Отряд • "+people[0].Name,()=>Go(exitSocial));
-            Text(54,128,city?"На площади   •   выбери собеседника":"Молва об отряде   •   "+Standing(s.Profile(company)),26,Muted);
+            Text(54,128,city?"На площади   •   выбери жителя":"Молва об отряде   •   "+Standing(s.Profile(company)),26,Muted);
             for(int i=0;i<people.Count;i++)
             {
                 var p=people[i];
@@ -97,8 +93,8 @@ public partial class Client
                 Box(x,y,660,111);
                 Text(x+22,y+33,p.Met||!city?p.Name:p.Role+"  ·  "+(i+1),26,Gold,false,395);
                 Text(x+22,y+76,p.Role+"  /  "+p.Trade,22,White,false,400);
-                Btn(x+445,y+23,197,"Говорить",()=>{
-                    person=p;Say(s.Greet(p));
+                Btn(x+445,y+23,197,s.Shops.ContainsKey(p.Id)?"Торговец":"Карточка",()=>{
+                    person=p;s.Greet(p);SaveRoad();Go("dialog");
                 },Blue);
             }
             return;
@@ -106,31 +102,21 @@ public partial class Client
         if(screen=="dialog")
         {
             Header(person.Name+"   •   "+person.Age+" лет",()=>Go("people"));
-            Box(48,106,1340,258);
-            Text(80,151,$"{person.Role}   /   {person.Trade}   /   {Professions.Classes[person.Class].Name}",26,Gold);
-            Text(80,202,person.Temper+"    •    "+person.Attitude,25,Muted);
-            Text(80,288,"«"+answer+"»",30,White,false,1270);
-            Btn(48,390,656,"Кого ты встречал?",()=>{offset=0;Go("ask");},Blue);
-            Btn(731,390,656,"Расскажи о себе",()=>Say($"Я {person.Trade.ToLowerInvariant()}. Мой родной край — {atlas.Lands[person.Home].Name}."));
-            Btn(48,475,656,"Что слышно в округе?",()=>Say(s.ReportRegion==z?s.Report:$"Местные товары — {atlas.Lands[z].Goods}. Опасайся тех, кого здесь зовут «{atlas.Lands[z].Enemies}»."));
-            Btn(731,475,656,"Помочь • 5 медяков",()=>Say(s.Help(person)?"Спасибо. Я этого не забуду.":"Сегодня уже помогал или не хватает денег."));
-            Btn(48,560,656,"Мои записи",()=>Book("dialog"));
-            if(s.Shops.ContainsKey(person.Id)&&s.Reputation[z]>-8&&person.Trust>=0)Btn(731,560,656,"Торговать",()=>{offset=0;Go("shop");},Gold);
-            else Btn(731,560,656,"Позвать другого",()=>Go("people"));
-            return;
-        }
-        if(screen=="ask")
-        {
-            Header("Спросить о человеке",()=>Go("dialog"));
-            var ids=person.Memory.Select(m=>m.Who).Concat(s.People.Where(p=>p.Met&&p!=person).Select(p=>p.Id)).Distinct().ToArray();
-            Text(54,124,"Имена из рассказов собеседника и твоих знакомств",23,Muted);
-            if(ids.Length==0)Text(60,225,"Пока не о ком спросить.");
-            for(int i=offset;i<Math.Min(ids.Length,offset+6);i++)
-            {
-                int id=ids[i];
-                Btn(54,165+(i-offset)*74,1330,"Ты видел кого-нибудь по имени "+s.People[id].Name+"?",()=>Say(s.Recall(person,id)),Blue);
+            var profile=IdentityOf(person);
+            Box(48,106,587,550);Box(658,106,726,550);
+            Portrait(342,257,2.1f,profile.Look,Blue);
+            Text(342,408,person.Role+"  /  "+person.Trade,26,Gold,true);
+            Text(342,451,Professions.Classes[person.Class].Name+"  •  "+person.Temper,24,White,true);
+            Text(342,490,person.Attitude,23,Muted,true);
+            for(int i=0;i<8;i++){
+                Text(715,157+i*63,Identity.Names[i],25,White);
+                Box(982,149+i*63,270,14,Soft);
+                Box(982,149+i*63,13.5f*profile.Values[i],14,Blue);
+                Text(1305,157+i*63,profile.Values[i].ToString(),26,Gold,true);
             }
-            Browse(ids.Length);return;
+            if(s.Shops.ContainsKey(person.Id)&&s.Reputation[z]>-8&&person.Trust>=0)Btn(98,553,487,"Торговать",()=>{offset=0;Go("shop");},Gold);
+            else Btn(98,553,487,"К списку",()=>Go("people"));
+            return;
         }
         if(screen=="book")
         {

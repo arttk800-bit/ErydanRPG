@@ -6,8 +6,8 @@
     <OutputType>Exe</OutputType>
     <ApplicationId>org.eirdan.tactics</ApplicationId>
     <ApplicationTitle>Eirdan</ApplicationTitle>
-    <ApplicationVersion>6</ApplicationVersion>
-    <ApplicationDisplayVersion>0.4.0</ApplicationDisplayVersion>
+    <ApplicationVersion>7</ApplicationVersion>
+    <ApplicationDisplayVersion>0.5.0</ApplicationDisplayVersion>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <RunAOTCompilation>false</RunAOTCompilation>
     <PublishTrimmed>false</PublishTrimmed>
@@ -16,6 +16,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MonoGame.Framework.Android" Version="3.8.6.1" />
-    <Compile Include="../Battle.cs" /><Compile Include="../Atlas.cs" /><Compile Include="../Journey.cs" /><Compile Include="../Society.cs" />
+    <Compile Include="../Equipment.cs" /><Compile Include="../Arena.cs" /><Compile Include="../Battle.cs" /><Compile Include="../Atlas.cs" /><Compile Include="../Journey.cs" /><Compile Include="../Society.cs" />
   </ItemGroup>
 </Project>

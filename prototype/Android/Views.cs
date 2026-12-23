@@ -37,7 +37,9 @@ public partial class Client
         {
             case "atlas": case "choose": case "hero": case "confirm": case "dead": RoadView();break;
             case "town": case "reroll": DrawAtlas();break;
-            case "people":case "dialog":case "ask":case "book":case "shop":case "perf": SocialView();break;
+            case "people":case "dialog":case "book":case "shop":case "perf": SocialView();break;
+            case "arenaMenu": ArenaOptions();break;
+            case "kit": Kit();break;
             case "map": Map();break;
             case "test": Test();break;
             case "battle": Board();break;
@@ -97,7 +99,7 @@ public partial class Client
     }
     void Test()
     {
-        Text(261,45,"Испытания",28);
+        Btn(255,15,260,"Экшен-арена",()=>ArenaMenu("test"),Blue);
         Btn(552,15,162,"Замеры",()=>Go("perf"));Btn(981,15,200,"Карта",()=>Go("atlas"));Btn(730,15,235,"Велиград",()=>Go("map"));
         Box(30,99,1380,195);
         for(int s=0;s<2;s++)
@@ -166,29 +168,41 @@ public partial class Client
             shape.Reset();
             shape.MoveTo(x,y-45);shape.LineTo(x+39,y-22);shape.LineTo(x+39,y+22);
             shape.LineTo(x,y+45);shape.LineTo(x-39,y+22);shape.LineTo(x-39,y-22);shape.Close();
-            ink.Color=C(u==a?Gold:target?0xe18b66:manual && b.CanMove(p)?0x588f7a:Panel);
+            ink.Color=C(u==a?Gold:target?0xe18b66:manual && !b.Special && b.CanMove(p)?0x588f7a:manual && b.InRange(p)?0x375983:Panel);
             canvas.DrawPath(shape,ink);
             if(b.Rocks.Contains(p))
             {
                 Dot(x-9,y+6,21,0x596360);Dot(x+9,y-6,17,0x839087);Dot(x-10,y,14,0x77827a);
             }
             if(u==null)continue;
-            Dot(x,y-3,30,u.Team==0?Blue:Red);
-            Text(x,y-6,u.Job.Mark+(u.Id%5+1),23,White,true);
+            Dot(x,y-3,31,u.Team==0?Blue:Red);
+            Portrait(x,y-6,.48f,u.Look,u.Team==0?Blue:Red);
+            if(u.Guard>0)Text(x+24,y-18,"◆",18,Gold,true);
             Box(x-25,y+13,50,5,Bg,1);
             Box(x-25,y+13,50f*u.Hp/u.Job.Health,5,0xa9ea90,1);
             if(target)Text(x,y+27,b.Chance(u)+"%",17,Bg,true);
         }
         Box(1030,94,380,518);
         Text(1054,134,"ХОД   /   "+a.Name,27,Gold);
-        Text(1054,187,$"Здоровье   {a.Hp} / {a.Job.Health}",25);
-        Text(1054,231,$"Броня   {a.Armor}    Усталость   {a.Fatigue}",24);
-        Text(1054,275,$"Урон   {a.Job.Power} ± 3    Дальность   {a.Job.Reach}",24);
-        Text(1054,345,"Шаг    2 ОД   •   Удар    3 ОД",24,Muted);
-        Text(1054,392,paused?"Бой приостановлен":manual?"Коснись клетки или врага":"Ход компьютера",23,Muted);
-        if(manual)Btn(1050,440,340,"Закончить ход",()=>b.EndTurn(),Gold);
-        Btn(1050,527,340,"Покинуть бой",ReturnBattle);
-        Text(40,665,b.Last,27,White,false,975);
-        Text(1054,665,"Seed   "+b.Seed,25,Muted);
+        Text(1054,178,$"ОЗ {a.Hp}/{a.Job.Health}    Броня {a.Armor}",24);
+        Box(1054,207,330,10,Bg);Box(1054,207,3.3f*(100-a.Fatigue),10,0x71d2ae);
+        Text(1054,240,$"Силы {100-a.Fatigue}   "+(a.Archetype==2?$"Мана {a.Mana}":"") ,23);
+        Text(1054,277,$"Урон {a.Job.Power} ± 3   •   Дальность {b.Reach}",22,Muted);
+        if(manual)
+        {
+            Btn(1049,307,168,"Удар  3",()=>b.Special=false,!b.Special?Blue:Soft);
+            Btn(1227,307,168,"Щит  2",()=>b.Defend());
+            Btn(1049,380,346,a.Skill+"  4",()=>{if(b.Ready)b.Special=!b.Special;else notice="Нужно 4 ОД, 24 силы, магу 15 маны";},b.Special?Gold:b.Ready?Blue:Soft);
+            Line(new(1059,347),new(1079,325),5,White);
+            Line(new(1058,337),new(1071,349),3,Gold);
+            Polygon([new(1236,328),new(1256,328),new(1254,345),new(1246,352),new(1237,345)],Blue,Gold);
+            for(int i=0;i<4;i++){float k=i*MathF.PI/4;float x=12*MathF.Cos(k),y=12*MathF.Sin(k);Line(new(1074-x,412-y),new(1074+x,412+y),3,b.Special?Bg:Gold);}
+            Btn(1049,453,346,"Закончить ход",()=>b.EndTurn());
+        }
+        else Text(1054,380,paused?"Пауза":"Ход компьютера");
+        Btn(1049,529,346,"Покинуть бой",ReturnBattle);
+        Text(40,650,b.Last,25,White,false,975);
+        Text(40,695,"Синий — дальность   •   Красный — цель   •   Зелёный — шаг",22,Muted);
+        Text(1054,654,b.Special?"24 силы на приём":"Щит • пол-урона и отдых",22,Gold);
     }
 }

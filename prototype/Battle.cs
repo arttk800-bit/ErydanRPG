@@ -5,7 +5,10 @@ public class Unit(int id, int cell, Role role)
 {
     public int[] Parts=Professions.Body(role);
     public readonly int Id = id;
-    public readonly Role Job = role;
+    public Role Job = role;
+    public int Archetype=role.Name switch{"Лучник"=>1,"Маг"=>2,"Плут"=>3,"Простолюдин"=>4,_=>0};
+    public int Look,Guard,Mana=60;
+    public string Skill=>Archetype switch{1=>"Точный выстрел",2=>"Огненная стрела",3=>"Двойной удар",4=>"Выпад",_=>"Мощный удар"};
     public int Team => Id / 5;
     public string Name => (Team == 0 ? "А" : "Б") + (Id % 5 + 1) + " " + Job.Name;
     public int Pos = cell, Hp = role.Health, Armor = role.Armor, Fatigue;
@@ -46,6 +49,7 @@ public class Battle
         log=trace;
         for(int i=0;i<10;i++)
             if(roster[i]>=0) Units.Add(new(i,Width*(1+i%5)+(i<5?0:10),Roles[roster[i]]));
+        foreach(var u in Units)u.Look=new Identity(u.Archetype,seed+u.Id).Look;
         if(Units.Select(u=>u.Team).Distinct().Count()!=2) throw new ArgumentException("Нужны два отряда");
         var order=Units.OrderByDescending(u=>u.Job.Speed).ThenBy(_=>rng.Next()).ToList();
         Units.Clear(); Units.AddRange(order);
@@ -81,9 +85,18 @@ public class Battle
         return true;
     }
     public bool CanMove(int p)=>AP>=2 && Distance(Actor.Pos,p)==1 && !Rocks.Contains(p) && At(p)==null;
-    public bool CanHit(Unit u)=>AP>=3 && u.Hp>0 && u.Team!=Actor.Team &&
-        Distance(Actor.Pos,u.Pos)<=Actor.Job.Reach && Clear(Actor.Pos,u.Pos);
-    public int Chance(Unit u)=>Math.Clamp(84-Actor.Fatigue/3-4*(Distance(Actor.Pos,u.Pos)-1)
+    public bool Special;
+    public int Reach=>Special && Actor.Archetype==2?5:Actor.Job.Reach;
+    public bool InRange(int p)=>p!=Actor.Pos && !Rocks.Contains(p)&&Distance(Actor.Pos,p)<=Reach&&Clear(Actor.Pos,p);
+    public bool Ready=>AP>=4 && Actor.Fatigue<=76 && (Actor.Archetype!=2||Actor.Mana>=15);
+    public bool CanHit(Unit u)=>(Special?Ready:AP>=3)&&u.Hp>0&&u.Team!=Actor.Team&&InRange(u.Pos);
+    public void Defend()
+    {
+        if(AP<2||Result>=0)return;
+        Actor.Guard=1;Actor.Fatigue=Math.Max(0,Actor.Fatigue-28);Actor.Mana=Math.Min(60,Actor.Mana+12);
+        Last=Actor.Name+" • защита до следующего хода";EndTurn();
+    }
+    public int Chance(Unit u)=>Math.Clamp(84+(Special && Actor.Archetype==1?24:0)-Actor.Fatigue/3-4*(Distance(Actor.Pos,u.Pos)-1)
         -(u.Job==Roles[1]?12:0),25,95);
     public bool Act(int p)
     {
@@ -99,6 +112,8 @@ public class Battle
             {
                 Hits[side]++;
                 int power=a.Job.Power+rng.Next(-3,4);
+                if(Special)power=a.Archetype switch{1=>power+6,2=>power+15,3=>power*2,4=>power+8,_=>power*3/2};
+                if(u.Guard>0)power=(power+1)/2;
                 int absorbed=Math.Min(u.Armor,power*2/3);
                 u.Armor-=absorbed;
                 int loss=Math.Min(u.Hp,power-absorbed);
@@ -109,13 +124,14 @@ public class Battle
                 Damage[side]+=loss;
                 outcome=$"−{loss} ОЗ, −{absorbed} броня"+(u.Hp==0?" • убит":"");
             }
-            Last=$"{a.Name} → {u.Name}   {chance}%   {outcome}";
+            Last=$"{(Special?a.Skill:a.Name)} → {u.Name}   {chance}%   {outcome}";
             log?.Invoke($"INFO R{Round} {Last} roll={roll}");
-            AP-=3;
-            a.Fatigue=Math.Min(100,a.Fatigue+10);
+            AP-=Special?4:3;
+            if(Special && a.Archetype==2)a.Mana-=15;
+            a.Fatigue=Math.Min(100,a.Fatigue+(Special?24:10));Special=false;
             if(!Units.Any(v=>v.Team==u.Team && v.Hp>0)) Result=side;
         }
-        else if(CanMove(p))
+        else if(!Special && CanMove(p))
         {
             log?.Invoke($"DEBUG R{Round} {a.Name} {a.Pos} → {p}");
             a.Pos=p;
@@ -139,14 +155,17 @@ public class Battle
                 return;
             }
         }while(Actor.Hp<=0);
+        Special=false;Actor.Guard=0;
         Actor.Fatigue=Math.Max(0,Actor.Fatigue-12);
         AP=6;
     }
     public void Step()
     {
         if(Result>=0) return;
+        Special=Ready && Actor.Fatigue<45;
         var target=Units.Where(CanHit).MinBy(u=>u.Hp+u.Armor);
         if(target!=null){Act(target.Pos);return;}
+        Special=false;
         var prev=Paths(Actor.Pos);
         foreach(int p in prev.Keys)
         {

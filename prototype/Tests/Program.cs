@@ -122,3 +122,49 @@ Console.WriteLine("10 social worlds, identity, memory, money, trade, arrival and
     new Journey(a).Load(old);
 }
 Console.WriteLine("Reactions, refusal and 0.3.1 load OK");
+{
+    var bag=new Equipment(0,42);
+    Check(bag.Hand(3)==0 && bag.Hand(4)==6);
+    bag.Move(3,4);Check(bag.Both && bag.Hand(3)==3 && bag.Hand(4)==-1 && bag.Slots[0]==0);
+    bag.Move(6,4);Check(!bag.Both&&bag.Hand(3)==-1);
+    bag.Move(1,3);bag.Move(2,2);bag.Move(7,1);
+    var copy=new Equipment(2);copy.Load(bag.Save());Check(copy.Save()==bag.Save());
+    Check(new Identity(0,2,true).Armed(0,bag).Power>25);
+    for(int id=0;id<5;id++)
+    {
+        var b=new Battle(5,[id+5,-1,-1,-1,-1,5,-1,-1,-1,-1],0);
+        var attacker=b.Actor;var victim=b.Units.Single(u=>u!=attacker);
+        victim.Pos=attacker.Pos+(attacker.Team==0?1:-1);
+        b.Special=true;Check(b.Ready&&b.CanHit(victim)&&b.Act(victim.Pos));
+        Check(!b.Special&&b.AP==2&&attacker.Fatigue==24);
+        b.Defend();Check(attacker.Guard==1&&attacker.Fatigue==0);
+    }
+    var field=new Arena(0);var dir=System.Numerics.Vector2.UnitX;
+    for(int i=0;i<120;i++)field.Step(1f/60,dir,-1);
+    Check(field.Hero.Pos.X>380 && !field.Over);
+    field.Step(1f/60,dir,1);Check(field.Dash>0&&field.Energy<100);
+    float time=field.Time;field.Paused=true;field.Step(.02f,dir,0);Check(time==field.Time);
+    var duel=new Arena(1);duel.Foes[0].Pos=new(70,0);
+    duel.Step(.02f,dir,0);
+    for(int i=0;i<10;i++)duel.Step(.02f,default,-1);
+    Check(duel.Foes[0].Hp==44);
+    duel.Step(.02f,default,3);
+    for(int i=0;i<30;i++)duel.Step(.02f,default,-1);
+    Check(duel.Hero.Hp==98);
+    var crowd=new Arena(10);
+    for(int i=0;i<10;i++)crowd.Foes[i].Pos=new(80*MathF.Cos(i*.628f),80*MathF.Sin(i*.628f));
+    crowd.Step(.02f,default,2);
+    for(int i=0;i<8;i++)crowd.Step(.02f,default,-1);
+    Check(crowd.Foes.All(f=>f.Hp==30));
+    Check(!crowd.Clear(new(150,130),new(340,130)));
+}
+Console.WriteLine("Equipment, skills, arena controls, cooldowns, guard and obstacles OK");
+{
+    var walk=new Arena(0);walk.Light();Check(!walk.Lit);
+    for(int i=0;i<36;i++)walk.Step(1f/60,System.Numerics.Vector2.Normalize(Arena.Hearth),-1);
+    Check(walk.Nearby);walk.Light();Check(walk.Lit);walk.Light();Check(!walk.Lit);
+    var test=new Arena(3);
+    for(int i=0;i<3600&&!test.Over;i++)test.Step(1f/60,default,-1);
+    Check(test.Over && test.Hero.Hp==0);
+}
+Console.WriteLine("Campsite proximity and real-time enemy AI OK");

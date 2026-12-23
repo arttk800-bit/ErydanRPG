@@ -116,7 +116,7 @@ public partial class Client:Game
         .PutBoolean("clear",cleared).PutInt("seed",seed).Apply();}
     protected override void OnDeactivated(object sender,EventArgs args){Save();base.OnDeactivated(sender,args);}
     protected override void OnActivated(object sender,EventArgs args){dirty=true;base.OnActivated(sender,args);}
-    void Go(string next){notice="";screen=next;dirty=true;}
+    void Go(string next){notice="";screen=next;dirty=true;TargetElapsedTime=TimeSpan.FromSeconds(1d/(next=="arena"?60:30));}
     void Logs()
     {
         back=screen;page=0;filter=0;
@@ -163,7 +163,8 @@ public partial class Client:Game
         try
         {
             double dt=time.ElapsedGameTime.TotalSeconds;
-            if(screen=="atlas"){RoadInput();if(screen=="atlas")RoadUpdate(dt);}
+            if(screen=="arena"){ArenaInput((float)dt);}
+            else if(screen=="atlas"){RoadInput();if(screen=="atlas")RoadUpdate(dt);}
             else foreach(var t in TouchPanel.GetState())
                 if(t.State==TouchLocationState.Pressed && viewport.Width>0)
                 {
@@ -208,6 +209,7 @@ public partial class Client:Game
         var v=GraphicsDevice.Viewport;
         float scale=Math.Min(v.Width/(float)W,v.Height/(float)H);
         viewport=new((v.Width-(int)(W*scale))/2,(v.Height-(int)(H*scale))/2,(int)(W*scale),(int)(H*scale));
+        if(screen=="arena"){DrawArena(scale);base.Draw(time);return;}
         if(dirty)
         {
             dirty=false;

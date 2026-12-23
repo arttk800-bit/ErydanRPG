@@ -1,8 +1,8 @@
-# Eirdan • прототип 0.4.0
+# Eirdan • прототип 0.5.0
 
 [Дизайн игры и границы текущей версии](GDD.ru.md)
 
-В городе откройте «Жители и рынок», у отряда — «Люди • поговорить». Записи и репутация доступны на экране героя. Замеры доступны через «Тесты».
+В городе откройте «Жители и рынок», у отряда — «Состав и торговля». Записи и репутация доступны на экране героя. Замеры доступны через «Тесты».
 
 
 MonoGame, .NET 10, Android 10+ ARM64, альбомный режим. Игра офлайн.
@@ -46,7 +46,7 @@ MonoGame, .NET 10, Android 10+ ARM64, альбомный режим. Игра о
 Из корня репозитория выполните
 
     dotnet run --project prototype/Tests -c Release
-    dotnet publish prototype/Android -c Release -p:ApplicationVersion=6
+    dotnet publish prototype/Android -c Release -p:ApplicationVersion=7
 
 Для обновления org.eirdan.tactics увеличивайте ApplicationVersion и подписывайте
 файл publish/org.eirdan.tactics.apk тем же закрытым ключом прототипа.
@@ -66,6 +66,6 @@ EIRDAN_PROTOTYPE_JKS_BASE64 с содержимым JKS в Base64 без пер�
 
 Перед выпуском собирайте из чистой копии проекта без старых bin и obj. Проверка bash prototype/verify-startup.sh app.apk проверяет наличие обработчиков запуска и жизненного цикла Android в готовом APK.
 
-Для сборки 0.4.0 используйте код версии 6 или выше. После dotnet publish запустите
+Для сборки 0.5.0 используйте код версии 7 или выше. После dotnet publish запустите
 `bash prototype/package-android.sh atlas.apk` из корня проекта и подпишите atlas.apk
 тем же ключом, что и 0.1.1. Скрипту нужны Android SDK, Python 3 и Bash, unzip и readelf.

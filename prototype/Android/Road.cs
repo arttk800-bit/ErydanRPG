@@ -29,15 +29,17 @@ public partial class Client
         var existing=resume?prefs.GetString("social4",""):"";
         if(existing!="")try{society.Load(existing);}catch(Exception e){Journal.Write("ERROR social "+e);society=new(atlas,road);}
         landscapeSeed=-1;clock=0;resumePace=1;
+        gear=new(Math.Max(0,road.ClassId),atlas.Seed%100000);
+        if(resume && prefs.Contains("gear5"))try{gear.Load(prefs.GetString("gear5",""));}catch(Exception e){Journal.Write("ERROR gear "+e);}
         regionId=cityId=wardId=0;selected=encounter=null;place=null;info=-1;
         warned.Clear();pace=1;follow=true;camera=Player;lastSave=road.Minutes;
         Travel(road.ClassId<0?"choose":road.Hp<=0?"dead":"atlas");
-        Journal.Write($"INFO Eirdan 0.4.0 мир={atlas.Seed} класс={road.ClassId}");
+        Journal.Write($"INFO Eirdan 0.5.0 мир={atlas.Seed} класс={road.ClassId}");
     }
     void SaveRoad()
     {
         if(road==null)return;
-        prefs.Edit().PutInt("atlas1.seed",atlas.Seed).PutString("social4",society.Save()).PutString("road3",road.ClassId<0?"":road.Save()).Apply();
+        prefs.Edit().PutString("gear5",gear.Save()).PutInt("atlas1.seed",atlas.Seed).PutString("social4",society.Save()).PutString("road3",road.ClassId<0?"":road.Save()).Apply();
     }
     PointF Project(PointF p)=>new(489+(p.X-camera.X)*zoom,371+(p.Y-camera.Y)*zoom);
     PointF Unproject(PointF p)=>new(camera.X+(p.X-489)/zoom,camera.Y+(p.Y-371)/zoom);
@@ -150,6 +152,14 @@ public partial class Client
         for(int i=0;i<encounter.Count;i++)team[5+i]=5+(encounter.Kind switch{3=>3,2=>0,_=>i%2});
         fight=new(atlas.Seed+road.Minutes,team,7,Journal.Write);
         var hero=fight.Units.Single(u=>u.Team==0);
+        hero.Look=gear.Look;
+        hero.Job=new Identity(road.ClassId,0,true).Armed(road.ClassId,gear);
+        hero.Armor=hero.Job.Armor;
+        foreach(var u in fight.Units.Where(u=>u.Team==1))
+        {
+            var member=society.Members[road.Groups.IndexOf(encounter)][u.Id-5];
+            u.Look=IdentityOf(member).Look;
+        }
         hero.Hp=road.Hp;hero.Parts=road.Parts;
         Go("battle");
     }
@@ -178,7 +188,7 @@ public partial class Client
                 Text(x+132,315,r.Name,35,Gold,true);
                 Text(x+132,384,$"ОЗ {r.Health}   •   Броня {r.Armor}",24,White,true);
                 Text(x+132,430,$"Урон {r.Power}   •   Дальность {r.Reach}",23,Muted,true);
-                Btn(x+12,473,240,"Выбрать",()=>{if(dead)society.NewLife();road.Begin(id);camera=Player;follow=true;zoom=3;pace=1;Travel("atlas");},Blue);
+                Btn(x+12,473,240,"Выбрать",()=>{if(dead)society.NewLife();road.Begin(id);gear=new(id,atlas.Seed%100000);camera=Player;follow=true;zoom=3;pace=1;Travel("atlas");},Blue);
             }
             return;
         }
@@ -192,8 +202,8 @@ public partial class Client
         }
         if(screen=="hero")
         {
-            Text(305,46,road.Job.Name+"    /    "+road.Hp+" ОЗ",32,Gold);
-            Btn(626,15,291,"Записи и репутация",()=>Book("hero"));
+            Text(232,46,road.Job.Name,26,Gold,false,188);
+            Btn(430,15,185,"Снаряжение",()=>Go("kit"),Blue);Btn(626,15,291,"Записи и репутация",()=>Book("hero"));
             Btn(941,15,243,"К карте",()=>Go("atlas"));
             var max=Professions.Body(road.Job);
             for(int i=0;i<6;i++)
@@ -206,9 +216,9 @@ public partial class Client
             Text(720,622,"В лагере восстанавливается 1 ОЗ каждые 15 игровых минут.",25,Muted,true);return;
         }
         Text(238,46,$"День {road.Minutes/1440+1}   {road.Minutes/60%24:00}:{road.Minutes%60:00}",25);
-        Btn(510,15,184,"Герой",()=>Go("hero"));
-        Btn(711,15,185,"Тесты",()=>Go("test"));
-        Btn(913,15,270,"Новый мир",()=>Go("reroll"));
+        Btn(482,15,148,"Герой",()=>Go("hero"));
+        Btn(644,15,154,"Арена",()=>ArenaMenu("atlas"),Blue);Btn(812,15,141,"Тесты",()=>Go("test"));
+        Btn(964,15,221,"Новый мир",()=>Go("reroll"));
         DrawLand();
         RoadPanel();
         Btn(24,646,95,"−",()=>Scale(zoom/1.6f));
@@ -235,7 +245,7 @@ public partial class Client
             var g=selected;
             Row(259,g.Name+" • "+society.Members[road.Groups.IndexOf(g)][0].Name,Gold,31);Row(305,$"{g.Attitude}   •   {g.Count} чел.");
             Row(368,"Путь к "+road.Sites.First(s=>s.Cell==g.Goal).Name);
-            if(CloseEnough(g.Cell,20))Btn(995,397,400,"Люди • поговорить",()=>Meet(road.Groups.IndexOf(g),"atlas"),Blue,57);
+            if(CloseEnough(g.Cell,20))Btn(995,397,400,"Состав и торговля",()=>Meet(road.Groups.IndexOf(g),"atlas"),Blue,57);
             else Row(414,"Подойди для разговора",Muted);
             Btn(995,466,400,"Идти к позиции",()=>Move(g.Cell));
             if(CloseEnough(g.Cell,20)&&!road.Camping)
