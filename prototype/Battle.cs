@@ -3,6 +3,7 @@ namespace Eirdan;
 public record Role(string Name, string Mark, int Health, int Armor, int Power, int Reach, int Speed);
 public class Unit(int id, int cell, Role role)
 {
+    public int[] Parts=Professions.Body(role);
     public readonly int Id = id;
     public readonly Role Job = role;
     public int Team => Id / 5;
@@ -15,7 +16,7 @@ public class Battle
     public static readonly Role[] Roles = [
         new("Мечник","М",60,20,23,1,7), new("Щитоносец","Щ",70,32,17,1,4),
         new("Копейщик","К",53,17,20,2,6), new("Лучник","Л",42,9,16,5,8),
-        new("Двуручник","Д",65,18,32,1,3)];
+        new("Двуручник","Д",65,18,32,1,3), ..Professions.Classes];
     public const int Width=11, Count=77;
     public static (float X,float Y) Center(int p) =>
         (94+82*(p%Width)+41*((p/Width)%2),135+71*(p/Width));
@@ -102,6 +103,9 @@ public class Battle
                 u.Armor-=absorbed;
                 int loss=Math.Min(u.Hp,power-absorbed);
                 u.Hp-=loss;
+                int part=(roll+Round+u.Id)%u.Parts.Length;
+                u.Parts[part]=Math.Max(0,u.Parts[part]-loss);
+                log?.Invoke($"DEBUG {u.Name} {Professions.Parts[part]} −{loss}");
                 Damage[side]+=loss;
                 outcome=$"−{loss} ОЗ, −{absorbed} броня"+(u.Hp==0?" • убит":"");
             }

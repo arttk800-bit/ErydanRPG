@@ -11,39 +11,15 @@ public partial class Client
     void OpenAtlas()
     {
         atlas=new(prefs.GetInt("atlas1.seed",Random.Shared.Next(1,100000000)));
-        regionId=Math.Clamp(prefs.GetInt("atlas1.region",-1),-1,5);
-        if(regionId>=0)cityId=Math.Clamp(prefs.GetInt("atlas1.city",0),0,Region.Towns.Length-1);
-        string previous=prefs.GetString("atlas1.screen","atlas");
-        Travel(regionId>=0 && previous is "town" or "region"?previous:"atlas");
+        ResetRoad(true);
     }
-    void Travel(string target)
-    {
-        Go(target);
-        prefs.Edit().PutInt("atlas1.seed",atlas.Seed).PutInt("atlas1.region",regionId)
-            .PutInt("atlas1.city",cityId).PutString("atlas1.screen",target).Apply();
-        Journal.Write($"INFO Eirdan 0.2.0 world={atlas.Seed} screen={target} region={regionId} town={cityId}");
-    }
+    void Travel(string target){Go(target);SaveRoad();}
     void AtlasTap(int x,int y)
     {
         if(x<24 || x>949 || y<99 || y>641)return;
         var tap=new PointF(x,y);
-        switch(screen)
-        {
-            case "atlas":
-                regionId=atlas.Hit(tap);cityId=wardId=0;Travel("atlas");break;
-            case "region":
-                for(int i=0;i<Region.Towns.Length;i++)
-                {
-                    var p=Region.Towns[i].Site;
-                    if(p.D2(tap)<44*44 || Math.Abs(x-p.X)<89 && y-p.Y is >=25 and <=73)
-                    {cityId=i;wardId=0;Travel("region");return;}
-                }
-                break;
-            case "town":
-                int best=Enumerable.Range(0,City.Wards.Length).MinBy(i=>City.Wards[i].At.D2(tap));
-                if(City.Wards[best].At.D2(tap)<47*47)wardId=best;
-                break;
-        }
+        int best=Enumerable.Range(0,City.Wards.Length).MinBy(i=>City.Wards[i].At.D2(tap));
+        if(City.Wards[best].At.D2(tap)<47*47)wardId=best;
     }
     void DrawAtlas()
     {
@@ -51,46 +27,22 @@ public partial class Client
         {
             Box(195,142,1050,423);
             Text(720,236,"Создать новый мир?",42,Gold,true);
-            Text(720,319,"Текущая карта и выбранный город будут заменены.",28,White,true);
+            Text(720,319,"Текущий герой, лагерь и весь мир будут заменены.",28,White,true);
             Text(720,367,"Старая долина и настройки боёв сохранятся.",25,Muted,true);
             Btn(340,433,350,"Отмена",()=>Go("atlas"));
             Btn(744,433,350,"Создать",()=>{
                 int next;
                 do next=Random.Shared.Next(1,100000000);while(next==atlas.Seed);
-                atlas=new(next);regionId=-1;cityId=wardId=0;Travel("atlas");
+                atlas=new(next);ResetRoad(false);
             },Gold);
             return;
         }
         Box(22,96,934,550,0x162f3a);
         Box(973,96,443,550);
-        if(screen=="atlas")
-        {
-            Text(260,46,"Атлас мира",32);
-            Btn(580,15,183,"Велиград",()=>Go("map"));
-            Btn(776,15,163,"Тесты",()=>Go("test"));
-            Btn(954,15,236,"Новый мир",()=>Go("reroll"));
-            WorldMap();
-        }
-        else
-        {
-            Btn(240,15,166,"Мир",()=>Travel("atlas"));
-            if(screen=="town")
-            {
-                Btn(420,15,335,Region.Name,()=>Travel("region"));
-                Text(777,45,City.Name,30,Gold,false,410);
-                TownMap();
-            }
-            else
-            {
-                Text(442,45,Region.Name,32,Gold);
-                RegionMap();
-            }
-        }
-        Text(34,682,screen switch{
-            "atlas"=>"Коснись региона, чтобы узнать о нём",
-            "region"=>"Выбери город на карте или в списке. Корона обозначает столицу.",
-            _=>"Коснись номера на плане или названия в списке."},24,Muted,false,915);
-        Text(1194,682,$"Мир  № {atlas.Seed}",23,Gold,true,390); 
+        Btn(240,15,205,"К миру",()=>Travel("atlas"));
+        Text(480,45,Region.Name+"   /   "+City.Name,30,Gold,false,690);
+        TownMap();
+        Text(34,682,"Коснись номера на плане или названия в списке.",24,Muted);
     }
     void Line(PointF a,PointF b,float width,int color)
     {
@@ -135,59 +87,14 @@ public partial class Client
                 break;
         }
     }
-    void WorldMap()
-    {
-        for(int i=0;i<6;i++)Polygon(atlas.Lands[i].Border,atlas.Lands[i].Land.Color,Bg,4);
-        if(regionId>=0)Polygon(Region.Border,Region.Land.Color,Gold,5);
-        var r=new Random(atlas.Seed);
-        for(int i=0;i<255;i++)
-        {
-            var p=new PointF(r.Next(48,925),r.Next(132,610));
-            int k=atlas.Hit(p);
-            if(k<0 || atlas.Hit(new(p.X+15,p.Y+12))!=k || atlas.Hit(new(p.X-15,p.Y-12))!=k)continue;
-            Terrain(atlas.Lands[k],p.X,p.Y,.68f);
-        }
-        foreach(var l in atlas.Lands)
-        {
-            float x=l.Site.X,y=l.Site.Y;
-            bool chosen=regionId>=0 && l==Region;
-            Box(x-102,y-33,204,66,chosen?Gold:Bg);
-            Text(x,y-11,l.Name,23,chosen?Bg:White,true,190);
-            Text(x,y+15,$"{l.Towns.Length} города".Replace("5 города","5 городов"),18,chosen?Bg:Muted,true);
-        }
-        if(regionId<0)
-        {
-            Text(1000,148,"Земли Эйрдана",36,Gold);
-            Text(1000,203,"6 регионов   /   "+atlas.Lands.Sum(l=>l.Towns.Length)+" городов",25);
-            for(int i=0;i<6;i++)
-            {
-                int k=i;
-                Btn(991,250+i*63,405,atlas.Lands[i].Name,()=>{regionId=k;cityId=wardId=0;Travel("atlas");},atlas.Lands[i].Land.Color,55);
-            }
-            return;
-        }
-        Text(998,139,Region.Name,34,Gold,false,390);
-        Text(998,182,Region.Prosperity+"   •   "+Region.Population.ToString("N0")+" чел.",23,White,false,394);
-        void Row(int y,string key,string value)
-        {
-            Text(998,y,key,19,Muted);Text(998,y+29,value,24,White,false,392);
-        }
-        Row(231,"МЕСТНОСТЬ",Region.Land.Terrain);
-        Row(299,"КУЛЬТУРА",Region.Culture);
-        Row(367,"ТОВАРЫ",Region.Goods);
-        Row(435,"ВРАГИ",Region.Enemies);
-        Row(503,"СТОЛИЦА",Region.Towns[0].Name);
-        Btn(991,563,405,"Отправиться в регион",()=>Travel("region"),Gold);
-    }
-    void Ground(int localSeed,bool city)
+    void Ground(int localSeed)
     {
         Box(22,96,934,550,Region.Land.Color);
         var r=new Random(localSeed);
         for(int i=0;i<195;i++)
         {
             int x=r.Next(48,925),y=r.Next(120,619);
-            if(city && Math.Pow((x-485)/1.55,2)+Math.Pow(y-370,2)<Math.Pow(City.Radius+20,2))continue;
-            if(!city && Region.Towns.Any(t=>t.Site.D2(new(x,y))<60*60))continue;
+            if(Math.Pow((x-485)/1.55,2)+Math.Pow(y-370,2)<Math.Pow(City.Radius+20,2))continue;
             Terrain(Region,x,y,r.Next(6,13)*.1f);
         }
         // Keep a coast or waterway along the edge, clear of all settlement markers.
@@ -203,48 +110,10 @@ public partial class Client
             }
         }
     }
-    void RegionMap()
-    {
-        Ground(Region.Seed,false);
-        var towns=Region.Towns;
-        for(int i=1;i<towns.Length;i++)
-        {
-            var p=towns[i].Site;
-            var near=towns.Take(i).MinBy(v=>v.Site.D2(p)).Site;
-            var mid=p.Mix(near,.5f);
-            mid=new(mid.X+towns[i].Seed%61-30,mid.Y+towns[i].Seed%53-26);
-            Line(p,mid,10,0x5c4832);Line(mid,near,10,0x5c4832);
-            Line(p,mid,5,0xe2c181);Line(mid,near,5,0xe2c181);
-        }
-        Text(996,137,City.Name,34,Gold,false,393);
-        Text(996,181,(cityId==0?"Столица":"Город")+"   •   "+City.Residents.ToString("N0")+" чел.",25);
-        Text(996,219,City.Defense+"   /   "+Region.Land.Craft,22,Muted,false,398);
-        for(int i=0;i<towns.Length;i++)
-        {
-            int k=i;
-            var t=towns[i];
-            float x=t.Site.X,y=t.Site.Y;
-            if(k==cityId)Dot(x,y,36,Gold);
-            Dot(x,y,30,Bg);
-            for(int j=-1;j<=1;j++)
-                Box(x+12*j-5,y-12+Math.Abs(j)*6,10,23-Math.Abs(j)*6,i==0?Gold:White,1);
-            if(i==0)
-            {
-                Polygon([new(x-17,y-47),new(x-7,y-39),new(x,y-51),new(x+7,y-39),new(x+17,y-47),
-                    new(x+13,y-30),new(x-13,y-30)],Gold,Bg);
-            }
-            Box(x-89,y+30,178,42,Bg);
-            Text(x,y+51,t.Name,23,k==cityId?Gold:White,true,166);
-            Btn(991,256+i*60,405,i==0?t.Name+"   •   столица":t.Name,()=>{
-                cityId=k;wardId=0;Travel("region");
-            },k==cityId?Blue:Soft,53);
-        }
-        Btn(991,566,405,"Войти в город",()=>{wardId=0;Travel("town");},Gold);
-    }
     void TownMap()
     {
         var t=City;
-        Ground(t.Seed,true);
+        Ground(t.Seed);
         var r=new Random(t.Seed);
         PointF Edge(int i)
         {

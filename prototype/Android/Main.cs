@@ -112,8 +112,8 @@ public partial class Client:Game
         texture=new(GraphicsDevice,W,H);
         dirty=true;
     }
-    void Save()=>prefs.Edit().PutFloat("x",pos.X).PutFloat("y",pos.Y)
-        .PutBoolean("clear",cleared).PutInt("seed",seed).Apply();
+    void Save(){SaveRoad();prefs.Edit().PutFloat("x",pos.X).PutFloat("y",pos.Y)
+        .PutBoolean("clear",cleared).PutInt("seed",seed).Apply();}
     protected override void OnDeactivated(object sender,EventArgs args){Save();base.OnDeactivated(sender,args);}
     protected override void OnActivated(object sender,EventArgs args){dirty=true;base.OnActivated(sender,args);}
     void Go(string next){notice="";screen=next;dirty=true;}
@@ -125,7 +125,7 @@ public partial class Client:Game
     }
     void Start(bool watch,bool world=false)
     {
-        worldFight=world;
+        encounter=null;worldFight=world;
         fight=new(seed,world?[0,1,2,3,4,0,1,2,3,4]:roster,world?9:rocks,Journal.Write);
         auto=watch;paused=false;delay=.45;
         Go("battle");
@@ -144,7 +144,8 @@ public partial class Client:Game
         notice="";
         foreach(var b in buttons)
             if(b.box.Contains(x,y)){b.action();return;}
-        if(screen=="atlas" || screen=="region" || screen=="town"){AtlasTap(x,y);return;}
+        if(screen=="atlas"){RoadTap(x,y);return;}
+        if(screen=="town"){AtlasTap(x,y);return;}
         if(screen=="map" && x is >45 and <1150 && y is >100 and <635)
         {
             Vector2 v=new(x,y);
@@ -162,7 +163,8 @@ public partial class Client:Game
         try
         {
             double dt=time.ElapsedGameTime.TotalSeconds;
-            foreach(var t in TouchPanel.GetState())
+            if(screen=="atlas"){RoadInput();if(screen=="atlas")RoadUpdate(dt);}
+            else foreach(var t in TouchPanel.GetState())
                 if(t.State==TouchLocationState.Pressed && viewport.Width>0)
                 {
                     Tap((int)((t.Position.X-viewport.X)*W/viewport.Width),(int)((t.Position.Y-viewport.Y)*H/viewport.Height));
@@ -191,6 +193,7 @@ public partial class Client:Game
             }
             if(screen=="battle" && fight.Result>=0)
             {
+                if(encounter!=null)FinishEncounter();
                 if(worldFight && fight.Result==0){cleared=true;Save();}
                 Journal.Write($"INFO итог {fight.Result} {fight.Stats(0)} {fight.Stats(1)}");
                 Go("result");

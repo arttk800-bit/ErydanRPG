@@ -35,7 +35,8 @@ public partial class Client
         if(screen!="logs")Btn(1210,15,200,"Журнал",Logs);
         switch(screen)
         {
-            case "atlas": case "region": case "town": case "reroll": DrawAtlas();break;
+            case "atlas": case "choose": case "hero": case "confirm": case "dead": RoadView();break;
+            case "town": case "reroll": DrawAtlas();break;
             case "map": Map();break;
             case "test": Test();break;
             case "battle": Board();break;
@@ -46,8 +47,8 @@ public partial class Client
                 Text(720,295,"Раундов  "+Math.Min(80,fight.Round),26,Muted,true);
                 Text(720,362,fight.Stats(0),30,White,true);
                 Text(720,420,fight.Stats(1),30,White,true);
-                Btn(430,480,270,"Повторить",()=>Start(auto,worldFight));
-                Btn(740,480,270,worldFight?"На карту":"К тестам",()=>Go(worldFight?"map":"test"),Blue);
+                if(encounter==null)Btn(430,480,270,"Повторить",()=>Start(auto,worldFight));
+                Btn(740,480,270,encounter!=null||worldFight?"На карту":"К тестам",ReturnBattle,Blue);
                 break;
             case "logs": LogPage();break;
         }
@@ -96,7 +97,7 @@ public partial class Client
     void Test()
     {
         Text(285,45,"Испытания    /    отряды А и Б",28);
-        Btn(981,15,200,"Карта",()=>Go("map"));
+        Btn(981,15,200,"Карта",()=>Go("atlas"));Btn(730,15,235,"Велиград",()=>Go("map"));
         Box(30,99,1380,195);
         for(int s=0;s<2;s++)
         {
@@ -104,8 +105,8 @@ public partial class Client
             for(int j=0;j<5;j++)
             {
                 int i=s*5+j;
-                Btn(116+j*256,119+s*85,244,roster[i]<0?"—":Battle.Roles[roster[i]].Name,()=>{
-                    roster[i]=(roster[i]+2)%6-1;
+                Btn(116+j*256,119+s*85,244,roster[i]<0?"—":Battle.Roles[roster[i]].Name+(roster[i]>=5?" • герой":""),()=>{
+                    roster[i]=(roster[i]+2)%(Battle.Roles.Length+1)-1;
                     if(!roster.Skip(safeSide(i)).Take(5).Any(k=>k>=0))roster[i]=0;
                 },s==0?Blue:Red);
             }
@@ -185,7 +186,7 @@ public partial class Client
         Text(1054,345,"Шаг    2 ОД   •   Удар    3 ОД",24,Muted);
         Text(1054,392,paused?"Бой приостановлен":manual?"Коснись клетки или врага":"Ход компьютера",23,Muted);
         if(manual)Btn(1050,440,340,"Закончить ход",()=>b.EndTurn(),Gold);
-        Btn(1050,527,340,"Покинуть бой",()=>Go(worldFight?"map":"test"));
+        Btn(1050,527,340,"Покинуть бой",ReturnBattle);
         Text(40,665,b.Last,27,White,false,975);
         Text(1054,665,"Seed   "+b.Seed,25,Muted);
     }

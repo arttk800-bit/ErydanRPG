@@ -48,3 +48,39 @@ for(int seed=1;seed<=250;seed++)
     }
 }
 Console.WriteLine($"250 worlds / 1500 regions / {towns} towns OK");
+for(int seed=1;seed<=30;seed++)
+{
+    var a=new Atlas(seed);
+    var world=new Journey(a);
+    world.Begin(seed%4);
+    foreach(var site in world.Sites)
+    {
+        Check(world.Route(world.Hero,site.Cell));
+        foreach(int[] river in world.Rivers)
+            foreach(int p in world.Hero.Path)
+                if(p%Journey.Width==river[p/Journey.Width])Check(world.Bridges.Contains(p));
+    }
+    Check(world.Groups.All(g=>g.Path.Count>0));
+    for(int t=0;t<270;t++)world.Tick();
+    var saved=new Journey(a);saved.Load(world.Save());
+    Check(saved.Hero.Cell==world.Hero.Cell && saved.Groups.Zip(world.Groups).All(pair=>pair.First.Cell==pair.Second.Cell));
+    world.Camping=true;world.Hp-=5;int cell=world.Hero.Cell;
+    for(int t=0;t<90;t++)world.Tick();
+    Check(world.Hero.Cell==cell && world.Hp==world.Job.Health);
+}
+Console.WriteLine("30 journeys OK");
+for(int id=0;id<4;id++)
+{
+    int[] team=[5+id,-1,-1,-1,-1,5+(id+1)%4,-1,-1,-1,-1];
+    var b=new Battle(101+id,team,7);
+    var unit=b.Units.Single(u=>u.Id==0);
+    Check(unit.Job==Professions.Classes[id] && unit.Parts.Length==6);
+    while(b.Result<0)b.Step();
+    Check(b.Units.Any(u=>!u.Parts.SequenceEqual(Professions.Body(u.Job))));
+    var atlas=new Atlas(82);
+    var j=new Journey(atlas);
+    j.Begin(id);j.Hp=unit.Hp;j.Parts=unit.Parts;j.Groups[1].Gone=true;
+    var copy=new Journey(atlas);copy.Load(j.Save());
+    Check(copy.ClassId==id&&copy.Hp==unit.Hp&&copy.Parts.SequenceEqual(unit.Parts)&&copy.Groups[1].Gone);
+}
+Console.WriteLine("4 campaign roles, wounds and saves OK");
