@@ -3,6 +3,24 @@ const CLOTH=["c43f28","387bc2","cf902b","528057","914369"]
 var flora
 var night=0.
 var bands=[]
+var roster=[]
+var limit=-1
+func set_limit(n):
+ if limit==n:return
+ limit=n
+ for i in roster.size():
+  var b=roster[i]
+  b.enabled=i<n
+  if not b.enabled:release(b)
+ for i in range(encounters.size()-1,-1,-1):
+  var duel=encounters[i]
+  if duel[0].enabled and duel[1].enabled:continue
+  for b in [duel[0],duel[1]]:
+   b.fighting=false
+   b.reform=0.
+   b.cooldown=2.
+  encounters.remove_at(i)
+
 var size_factor=1.
 var spacing=.89
 var shadows=true
@@ -24,6 +42,7 @@ func release(b):
   b.node=null
   b.actors.clear()
 func initialize(b):
+ b.enabled=true
  b.hold=false
  b.style=0
  b.direction=1.
@@ -142,6 +161,13 @@ func setup(ground,field):
   initialize(b)
   b.direction=-1.
   raiders.append(b)
+ # Spread patrols over the world, keep raiders paired with enabled routes.
+ for i in bands.size():
+  var patrol=bands[i if i<2 else 2+((i-2)*13)%48]
+  roster.append(patrol)
+  for enemy in raiders:
+   if enemy.path==patrol.path:roster.append(enemy)
+ set_limit(roster.size())
  var links=FileAccess.open("res://links.bin",FileAccess.READ)
  while links.get_position()<links.get_length():
   var a=links.get_16()
@@ -263,7 +289,8 @@ func resolve(dt):
 
 func simulate(dt):
  move_links(dt)
- for b in bands+raiders:
+ for b in roster:
+  if not b.enabled:continue
   if not b.active:
    b.rest-=dt
    if b.rest<=0.:
@@ -279,10 +306,10 @@ func simulate(dt):
   b.reform=move_toward(b.reform,1. if b.fighting else 0.,dt*.83)
   if not b.fighting and not b.hold:b.distance=fposmod(b.distance+b.direction*dt*b.speed,b.length)
  for r in raiders:
-  if not r.active or r.fighting or r.cooldown>0.:continue
+  if not r.enabled or not r.active or r.fighting or r.cooldown>0.:continue
   var pos=sample_at(r,r.distance)
   for b in bands:
-   if not b.active or b.fighting or b.cooldown>0. or b.team==r.team:continue
+   if not b.enabled or not b.active or b.fighting or b.cooldown>0. or b.team==r.team:continue
    if pos.distance_squared_to(sample_at(b,b.distance))<2.56:
     begin(b,r)
     if r.fighting:break
@@ -291,8 +318,9 @@ func simulate(dt):
 func advance(delta,focus,span):
  simulate(minf(.25,delta))
  for animal in fauna:animal.distance=fposmod(animal.distance+minf(delta,.25)*animal.speed,animal.length)
- for b in bands+raiders+crossings+fauna:
-  if not b.active:continue
+ var height=size_factor*get_viewport().size.x/maxf(span,1.)
+ for b in roster+crossings+fauna:
+  if not b.enabled or not b.active:continue
   var head=sample_at(b,b.distance)
   if span>380. or head.distance_to(focus)>span*.95+11.+b.size*spacing:
    release(b)
@@ -323,6 +351,7 @@ func advance(delta,focus,span):
    if not actor.visible:
     actor.get_child(2).visible=false
     continue
+   models.detail(actor,height)
    var style=formation if formation!=0 else 1+b.team%4
    if b.style>0:style=b.style
    if b.is_link:style=1

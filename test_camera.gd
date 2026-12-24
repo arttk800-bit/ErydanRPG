@@ -19,7 +19,7 @@ func test():
  scene.pan(Vector2(50000,50000))
  assert(scene.target==Vector2.ZERO)
  scene.zoom(.001)
- assert(scene.width==9.)
+ assert(scene.width==4.5)
  scene.target=Vector2(418,454)
  scene.focus=scene.target
  scene.width=34.

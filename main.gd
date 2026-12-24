@@ -31,6 +31,8 @@ var grade=ShaderMaterial.new()
 var weather=preload("res://weather.gd").new()
 var options=preload("res://options.gd").new()
 var pixels=356
+var native=false
+var display=TextureRect.new()
 var running_clock=true
 const DAY_SECONDS=360.0
 
@@ -59,7 +61,6 @@ func light_at(time):
  parties.night=1.-daylight
 
 func _ready():
- var display=TextureRect.new()
  display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  display.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  display.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
@@ -127,7 +128,9 @@ func _ready():
 
 func resize():
  var a=get_viewport().get_visible_rect().size.aspect()
- vp.size=Vector2i(round(pixels*a),pixels)
+ var screen=get_window().size
+ vp.size=screen if native and screen.y>0 else Vector2i(round(pixels*a),pixels)
+ display.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR if native else CanvasItem.TEXTURE_FILTER_NEAREST
  grade.set_shader_parameter("grid",Vector2(vp.size))
 
 func update_camera(delta):
@@ -183,6 +186,12 @@ func visit(place):
  elif place==3:
   target=Vector2(418,451.5)
   width=29.
+ elif place==5:
+  follow=3
+  target=parties.sample_at(parties.bands[0],parties.bands[0].distance-.78)
+  width=5.6
+  tilt=.70
+  yaw=-2.2
  elif place==4:
   follow=2
   target=parties.sample_at(parties.fauna[1],parties.fauna[1].distance-.6)
@@ -197,6 +206,10 @@ func visit(place):
 func _process(delta):
  voyages.tick(minf(delta,.25),focus,span)
  if follow==0:target=voyages.fleet[0].pos
+ elif follow==3:
+  var patrol=parties.bands[0]
+  if patrol.enabled and patrol.active:target=parties.sample_at(patrol,patrol.distance-.78)
+  else:follow=-1
  elif follow==1 or follow==2:
   var group=parties.fauna[follow-1]
   target=parties.sample_at(group,group.distance-(1.6 if follow==1 else .6))
@@ -213,7 +226,7 @@ func pan(d):
  target=target.clamp(Vector2.ZERO,Vector2(1535,1023))
 
 func zoom(k):
- width=clampf(width*k,9.,maxf(1690.,1150.*vp.size.aspect()))
+ width=clampf(width*k,4.5,maxf(1690.,1150.*vp.size.aspect()))
 
 func reset_pair():
  pose=fingers.values() if fingers.size()==2 else []

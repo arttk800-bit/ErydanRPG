@@ -90,4 +90,6 @@ func tick(dt,focus,span):
   b.ship.visible=near and span<850.
   b.ramp.visible=near and span<105. and (b.time<BOARD or b.time>=BOARD+b.duration)
   b.ship.scale=Vector3.ONE*clampf(span/108.,1.,3.8)
-  for actor in b.crew:actor.visible=near and span<105.
+  for actor in b.crew:
+   actor.visible=near and span<105.
+   if actor.visible:units.models.detail(actor,units.size_factor*get_viewport().size.x/maxf(span,1.))

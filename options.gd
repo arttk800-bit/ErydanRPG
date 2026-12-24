@@ -1,11 +1,13 @@
 extends CanvasLayer
 const SAVE="user://display.cfg"
 const PAGES=["Графика","Погода","Отряды","Карта"]
-const KEYS=[["preset","shadow","grass","pixels","effects","grade","fps"],["weather","season","snow","clock"],["count","scale","spacing","formation"],[]]
-const FIELDS={
+const KEYS=[["preset","shadow","grass","pixels","pixelated","effects","grade","fps"],["weather","season","snow","clock"],["limit","count","scale","spacing","formation"],[]]
+var FIELDS={
  "preset":["Профиль",["Экономный","Средний","Высокий","Ультра","Вручную"]],
  "shadow":["Тени",["Выкл.","Мягкие","Рельеф и лес"]],
  "grass":["Трава",["Выкл.","Редкая","Густая","Очень густая"]],
+ "pixelated":["Пиксельный рендер",["Выкл.","Вкл."]],
+ "limit":["Наземные отряды",[]],
  "pixels":["Высота рендера",["256 px","356 px","448 px","540 px"]],
  "effects":["Частицы осадков",["Выкл.","Вкл."]],
  "grade":["Фильтр «Сумерки»",["Выкл.","Мягкий","Полный"]],
@@ -19,7 +21,7 @@ const FIELDS={
  "scale":["Рост пешек",["60 %","80 %","100 %","120 %"]],
  "spacing":["Шаг колонны",["Плотный","Обычный","Свободный"]]}
 const PRESETS=[[0,0,0],[1,1,1],[2,2,2],[2,3,3]]
-var values={"formation":0,"preset":2,"shadow":2,"grass":2,"pixels":2,"effects":1,"grade":1,"fps":2,"weather":0,"snow":1,"season":0,"clock":0,"count":0,"scale":0,"spacing":1}
+var values={"pixelated":1,"limit":63,"formation":0,"preset":2,"shadow":2,"grass":2,"pixels":2,"effects":1,"grade":1,"fps":2,"weather":0,"snow":1,"season":0,"clock":0,"count":0,"scale":0,"spacing":1}
 var world
 var opened=false
 var launch=Button.new()
@@ -29,6 +31,7 @@ var tabs=[]
 var labels={}
 var page=0
 var orders=HBoxContainer.new()
+var limit_slider
 var selected=null
 var order_hold=Button.new()
 var order_form=Button.new()
@@ -62,6 +65,8 @@ func label(t,color,sz=23):
  return l
 func setup(scene):
  world=scene
+ if FIELDS.limit[1].is_empty():
+  for n in world.parties.roster.size()+1:FIELDS.limit[1].append(str(n))
  layer=5
  var config=ConfigFile.new()
  if config.load(SAVE)==OK:
@@ -176,35 +181,50 @@ func show_page(i):
   child.queue_free()
  labels.clear()
  for k in KEYS[i]:
+  if k=="pixels" and values.pixelated==0:continue
   var line=HBoxContainer.new()
   rows.add_child(line)
   var title=label(FIELDS[k][0],ink)
   title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   line.add_child(title)
+  if k=="limit":
+   var slider=HSlider.new()
+   slider.min_value=0
+   slider.max_value=world.parties.roster.size()
+   slider.value=values.limit
+   slider.custom_minimum_size=Vector2(184,52)
+   slider.value_changed.connect(func(v):adjust("limit",int(v)-values.limit))
+   line.add_child(slider)
+   slider.name="LimitSlider"
+   limit_slider=slider
   line.add_child(button(Button.new(),"‹",adjust.bind(k,-1)))
   var val=label(FIELDS[k][1][values[k]],gold,22)
-  val.custom_minimum_size.x=204
+  val.custom_minimum_size.x=64 if k=="limit" else 204
   val.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
   labels[k]=val
   line.add_child(val)
   line.add_child(button(Button.new(),"›",adjust.bind(k,1)))
  if i==3:
-  for idx in 5:
-   var name_plate=["Горный хребет","Следовать за кораблём","Волчья стая","Речная долина","Медведи"][idx]
-   rows.add_child(button(Button.new(),name_plate,jump.bind(idx)))
+  for idx in 6:
+   var name_plate=["Горный хребет","Следовать за кораблём","Волчья стая","Речная долина","Медведи","Следовать за патрулём"][idx]
+   var shortcut=button(Button.new(),name_plate,jump.bind(idx))
+   if idx==5:shortcut.disabled=values.limit==0 or not world.parties.bands[0].active
+   rows.add_child(shortcut)
   rows.add_child(label("Сдвиньте карту, чтобы отпустить камеру.",muted,21))
  elif i!=0:
-  var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПереправы открываются после промерзания." if i==1 else "Масштаб и численность общие для всех отрядов.\nНа дальней карте видны только знамёна.",muted,21)
+  var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПереправы открываются после промерзания." if i==1 else "Лимит охватывает патрули и налётчиков.\nМоряки, зимние переправы и звери отдельно.",muted,21)
   rows.add_child(HSeparator.new())
   rows.add_child(note)
 func jump(idx):
  world.visit(idx)
  toggle()
 func adjust(k,dir):
- values[k]=posmod(values[k]+dir,FIELDS[k][1].size())
+ values[k]=clampi(values[k]+dir,0,world.parties.roster.size()) if k=="limit" else posmod(values[k]+dir,FIELDS[k][1].size())
  if k=="preset" and values[k]<4:
   for j in 3:values[KEYS[0][j+1]]=PRESETS[values[k]][j]
  elif k in KEYS[0].slice(1,4):values.preset=4
+ if k=="pixelated":show_page(page)
+ if k=="limit" and is_instance_valid(limit_slider):limit_slider.set_value_no_signal(values.limit)
  for key in labels:labels[key].text=FIELDS[key][1][values[key]]
  apply()
  var config=ConfigFile.new()
@@ -212,6 +232,8 @@ func adjust(k,dir):
  config.save(SAVE)
 func apply():
  Engine.max_fps=[30,45,60,90,120][values.fps]
+ world.native=values.pixelated==0
+ world.parties.set_limit(values.limit)
  world.pixels=[256,356,448,540][values.pixels]
  world.resize()
  world.mat.set_shader_parameter("shade_mode",values.shadow)

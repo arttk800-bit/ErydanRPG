@@ -5,7 +5,7 @@ func test():
  root.add_child(s)
  var p=s.parties
  var v=s.voyages
- assert(p.models.shapes.size()==31 and v.fleet.size()==3)
+ assert(p.models.shapes.size()==55 and v.fleet.size()==3)
  for ship in v.fleet:
   ship.time=0.
   var h=ship.a
