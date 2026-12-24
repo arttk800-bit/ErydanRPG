@@ -20,5 +20,45 @@ func test():
  assert(scene.target==Vector2.ZERO)
  scene.zoom(.001)
  assert(scene.width==16.)
- print("WORLD INPUT OK")
+ scene.target=Vector2(418,454)
+ scene.focus=scene.target
+ scene.width=34.
+ scene.span=34.
+ var center=Vector2(500,350)
+ var arm=Vector2(190,0)
+ scene.fingers={2:center-arm,8:center+arm}
+ scene.reset_pair()
+ for j in range(1,73):
+  var axis=arm.rotated(j*PI/36.)
+  for id in [8,2]:
+   var drag=InputEventScreenDrag.new()
+   drag.index=id
+   drag.position=center+axis*(1 if id==8 else -1)
+   drag.relative=drag.position-scene.fingers[id]
+   scene._input(drag)
+  scene.apply_pair()
+  assert(absf(angle_difference(scene.yaw,j*PI/36.))<.001)
+  assert(absf(scene.width-34.)<.003 and is_equal_approx(scene.tilt,.80))
+ scene.reset_pair()
+ for id in [2,8]:scene.fingers[id]+=Vector2(0,40)
+ scene.apply_pair()
+ assert(scene.tilt>.84 and absf(scene.yaw)<.001)
+ scene.reset_pair()
+ scene.fingers[2].x-=50
+ scene.fingers[8].x+=50
+ scene.apply_pair()
+ assert(scene.width<28 and absf(scene.yaw)<.001)
+ scene.fingers.clear()
+ scene.reset_pair()
+ var tile=Vector2i(26,28)
+ var forest=scene.flora
+ for w in [34,80,113,166,224,84,29]:
+  forest.refresh(scene.focus,w)
+  if w>220:
+   assert(forest.chunks.is_empty())
+  else:
+   assert(forest.chunks.has(tile))
+   assert(forest.lod==(0 if w<50 else (1 if w<100 else 2)))
+   assert(forest.chunks[tile].get_child_count()>0)
+ print("WORLD INPUT AND LOD OK")
  quit()

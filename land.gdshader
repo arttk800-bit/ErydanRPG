@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 uniform sampler2D field : filter_linear,repeat_disable;
-uniform sampler2D grain : filter_linear,repeat_enable;
+uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
+uniform sampler2D canopy_map : filter_linear_mipmap,repeat_disable;
 uniform float span;
 varying vec2 p;
 float noise2(vec2 xy){return texture(grain,xy/256.).r;}
@@ -25,7 +26,8 @@ void fragment(){
  float small=noise2(p*4.3);
  float speck=noise2(p*17.);
  float n=noise2(p*.56)*.56+small*.24+speck*.20;
- float farview=smoothstep(55.,210.,span);
+ float farview=smoothstep(105.,385.,span);
+ vec4 cover=texture(canopy_map,(p+.25)/vec2(1536.,1024.));
  float coast=z+(n-.5)*.24;
  vec3 c;
  if(coast<0.){
@@ -51,6 +53,7 @@ void fragment(){
   c=mix(c,mix(vec3(.23,.222,.211),vec3(.52,.49,.426),n),smoothstep(.064,.31,steep+n*.11));
   c=mix(c,vec3(.821,.861,.873),snow*(1.-smoothstep(.15,.55,steep)));
   c*=.60+.56*n+.16*speck;
+  c=c*(1.-cover.a*smoothstep(92.,216.,span))+cover.rgb*smoothstep(92.,216.,span);
   float canopy=noise2(p*.97);
   c*=1.-trees*.32*smoothstep(.15,.83,canopy);
   c*=1.-.19*smoothstep(.14,.55,steep);

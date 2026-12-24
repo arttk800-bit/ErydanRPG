@@ -12,6 +12,11 @@ var span=width
 var yaw=0.0
 var tilt=0.80
 var fingers={}
+var pose=[]
+var start_pose=[]
+var gesture=""
+var view_yaw=0.
+var view_tilt=.8
 var elevation=1.5
 var terrain:Image
 
@@ -54,7 +59,11 @@ func _ready():
  var g=Image.create_from_data(256,256,false,Image.FORMAT_L8,FileAccess.get_file_as_bytes("res://grain.bin"))
  mat.shader=preload("res://land.gdshader")
  mat.set_shader_parameter("field",ImageTexture.create_from_image(terrain))
+ g.generate_mipmaps()
  mat.set_shader_parameter("grain",ImageTexture.create_from_image(g))
+ var canopy=Image.create_from_data(3072,2048,false,Image.FORMAT_RGBA8,FileAccess.get_file_as_bytes("res://canopy.bin"))
+ canopy.generate_mipmaps()
+ mat.set_shader_parameter("canopy_map",ImageTexture.create_from_image(canopy))
  var mesh=PlaneMesh.new()
  mesh.size=Vector2.ONE
  mesh.subdivide_depth=299
@@ -80,40 +89,82 @@ func update_camera(delta):
  var max_width=maxf(1690.,1150.*aspect)
  span=minf(span,max_width)
  var t=smoothstep(220.,1200.,span)
- var a=lerpf(tilt,1.535,t)
+ view_yaw=lerp_angle(view_yaw,yaw,1.-exp(-22.*delta))
+ view_tilt=lerpf(view_tilt,tilt,f)
+ var a=lerpf(view_tilt,1.535,t)
  var lift=maxf(0.,flora.height(focus))*(1.-t)
  elevation=lerpf(elevation,lift,1.-exp(-delta*5.))
  var atlas=smoothstep(max_width*.6,max_width,span)
  var center=Vector3(focus.x,elevation,focus.y).lerp(Vector3(768,0,512),atlas)
- var view_yaw=lerp_angle(yaw,0,atlas)
- camera.size=span
+ # Preserve heading across the world view, fitting its rotated bounds.
+ var c=absf(cos(view_yaw))
+ var b=absf(sin(view_yaw))
+ var fit=1.07*maxf(1536*c+1024*b,(1536*b+1024*c)*aspect)
+ camera.size=lerpf(span,maxf(span,fit),atlas)
  var dist=50.+span*.95
  camera.position=center+Vector3(sin(view_yaw)*cos(a),sin(a),cos(view_yaw)*cos(a))*dist
  camera.look_at(center)
  sky.directional_shadow_max_distance=dist+span
  sky.shadow_enabled=span<155.
- var side=span*sqrt(1.+pow(1./(aspect*sin(a)),2.))+minf(72.,span*.6)
+ var side=camera.size*sqrt(1.+pow(1./(aspect*sin(a)),2.))+minf(72.,span*.6)
  var step=side/300.
  land.scale=Vector3(side,1,side)
  land.position=Vector3(snappedf(center.x,step),0,snappedf(center.z,step))
  mat.set_shader_parameter("span",span)
- flora.refresh(focus,span)
+ flora.refresh(focus,span,aspect,a)
 func _process(delta):
+ apply_pair()
  update_camera(minf(delta,.08))
 
 func pan(d):
- var a=lerpf(tilt,1.535,smoothstep(220.,1200.,span))
- target-=(Vector2(d.x,d.y/sin(a))).rotated(-yaw)*span/get_viewport().get_visible_rect().size.x
+ var a=lerpf(view_tilt,1.535,smoothstep(220.,1200.,span))
+ target-=(Vector2(d.x,d.y/sin(a))).rotated(-view_yaw)*camera.size/get_viewport().get_visible_rect().size.x
  target=target.clamp(Vector2.ZERO,Vector2(1535,1023))
 
 func zoom(k):
  width=clampf(width*k,16.,maxf(1690.,1150.*vp.size.aspect()))
 
+func reset_pair():
+ pose=fingers.values() if fingers.size()==2 else []
+ start_pose=pose.duplicate()
+ gesture=""
+
+# Sample the pair once per frame, even when Android interleaves fingers.
+func apply_pair():
+ if pose.size()!=2 or fingers.size()!=2:return
+ var now=fingers.values()
+ var u=pose[1]-pose[0]
+ var v=now[1]-now[0]
+ if minf(u.length(),v.length())<30.:
+  reset_pair()
+  return
+ var d0=now[0]-start_pose[0]
+ var d1=now[1]-start_pose[1]
+ var dy=(d0.y+d1.y)*.5
+ var initial=start_pose[1]-start_pose[0]
+ if gesture=="":
+  if absf(initial.angle_to(v))>.031 or absf(initial.length()-v.length())>6.:
+   gesture="orbit"
+  elif d0.y*d1.y>0. and absf(dy)>10. and absf(dy)>absf(d0.x+d1.x):
+   gesture="pitch"
+  else:return
+ if gesture=="pitch":
+  tilt=clampf(tilt+(now[0].y+now[1].y-pose[0].y-pose[1].y)*.0014,.62,1.39)
+ else:
+  yaw=wrapf(yaw+u.angle_to(v),-PI,PI)
+  zoom(u.length()/v.length())
+ pose=now
+
+func _notification(what):
+ if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+  fingers.clear()
+  reset_pair()
+
 func _input(e):
- if e is InputEventScreenTouch and e.double_tap and e.pressed:
+ if e is InputEventScreenTouch and e.double_tap and e.pressed and fingers.is_empty():
   if span>750.:
-   var offset=(e.position/get_viewport().get_visible_rect().size-Vector2(.5,.5))*Vector2(span,span/vp.size.aspect())
-   var point=camera.position-camera.global_basis.z*(50.+span*.95)+camera.global_basis.x*offset.x-camera.global_basis.y*offset.y
+   var offset=(e.position/get_viewport().get_visible_rect().size-Vector2(.5,.5))*Vector2(camera.size,camera.size/vp.size.aspect())
+   var point=camera.position-camera.global_basis.z*(50.+span*.95)+camera.global_basis.x*offset.x-camera.global_basis.y*offset.y/pow(sin(lerpf(view_tilt,1.535,smoothstep(220.,1200.,span))),2.)
    target=Vector2(point.x,point.z).clamp(Vector2.ZERO,Vector2(1535,1023))
    width=84.
   else:
@@ -121,18 +172,12 @@ func _input(e):
   fingers.clear()
   return
  if e is InputEventScreenTouch:
-  if e.pressed: fingers[e.index]=e.position
-  else: fingers.erase(e.index)
+  apply_pair()
+  if e.pressed:fingers[e.index]=e.position
+  else:fingers.erase(e.index)
+  reset_pair()
  elif e is InputEventScreenDrag and fingers.has(e.index):
-  if fingers.size()==1: pan(e.relative)
-  elif fingers.size()==2:
-   var other=fingers.values()[1 if fingers.keys()[0]==e.index else 0]
-   var u=fingers[e.index]-other
-   var v=e.position-other
-   if minf(u.length(),v.length())>18:
-    zoom(u.length()/v.length())
-    yaw-=u.angle_to(v)
-    tilt=clampf(tilt+e.relative.y*.0009,.62,1.39)
+  if fingers.size()==1:pan(e.relative)
   fingers[e.index]=e.position
  elif e.device!=-1 and e is InputEventMouseButton and e.pressed:
   if e.button_index==MOUSE_BUTTON_WHEEL_UP: zoom(.77)
@@ -140,5 +185,5 @@ func _input(e):
  elif e.device!=-1 and e is InputEventMouseMotion:
   if e.button_mask&MOUSE_BUTTON_MASK_LEFT: pan(e.relative)
   if e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
-   yaw-=e.relative.x*.006
+   yaw+=e.relative.x*.006
    tilt=clampf(tilt+e.relative.y*.005,.62,1.39)

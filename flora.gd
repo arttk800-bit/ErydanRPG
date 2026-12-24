@@ -2,6 +2,10 @@ extends Node3D
 var field: Image
 var rng=RandomNumberGenerator.new()
 var types=[]
+var levels=[]
+var lod=0
+var completed=[]
+var undergrowth:ShaderMaterial
 var chunks={}
 var st:SurfaceTool
 var material=ShaderMaterial.new()
@@ -35,6 +39,8 @@ func setup(image,grain):
  rng.seed=177
  material.shader=preload("res://foliage.gdshader")
  material.set_shader_parameter("grain",grain)
+ undergrowth=material.duplicate()
+ undergrowth.set_shader_parameter("small_detail",true)
  for i in 12:
   st=SurfaceTool.new()
   st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -59,14 +65,34 @@ func setup(image,grain):
    for j in 9:
     var p=Vector3(rng.randf_range(-.18,.18),0,rng.randf_range(-.18,.18))
     tri(p,p+Vector3(.059,0,.03),p+Vector3(.083,rng.randf_range(.14,.37),0),Color("8f9044"))
-  st.set_material(material)
+  st.set_material(undergrowth if i>=10 else material)
   types.append(st.commit())
-func build(key):
- var root=Node3D.new()
+ levels.append(types)
+ for level in [1,2]:
+  var models=[]
+  for i in 10:
+   st=SurfaceTool.new()
+   st.begin(Mesh.PRIMITIVE_TRIANGLES)
+   if i<3:
+    var tone=Color("193a32").lerp(Color("526634"),i*.24+.18)
+    var layers=3 if level==1 else 1
+    for j in layers:
+     crown(Vector3.UP*(.46+j*.78),(.88-j*.19)*(1.-i*.11),1.37 if level==1 else 2.85,tone,7 if level==1 else 5,true)
+   elif i<7:
+    var tone=Color(["ab6428","797033","9c4426","465632"][i-3])
+    crown(Vector3.UP*1.52,1.04,1.58,tone,8 if level==1 else 5)
+    if level==1:
+     crown(Vector3(.24,2.1,.18),.74,1.,tone,6)
+   else:
+    crown(Vector3.UP*.15,1.15,.98,Color(["656461","716c60","45484a"][i-7]),6 if level==1 else 4)
+   st.set_material(material)
+   models.append(st.commit())
+  levels.append(models)
+func scatter(key,amount=420):
  var groups=[]
- for i in types.size():groups.append([])
+ for i in 12:groups.append([])
  rng.seed=key.x*875739+key.y*2771+441
- for i in 420:
+ for i in amount:
   var p=Vector2(key)*16.+Vector2(rng.randf(),rng.randf())*16.
   if p.x<1 or p.y<1 or p.x>=1534 or p.y>=1022:continue
   var h=height(p)
@@ -87,34 +113,67 @@ func build(key):
    if i<194:k=10
   var tr=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*size),Vector3(p.x,h-.04,p.y))
   groups[k].append(tr)
+ return groups
+func build(key,detail):
+ var root=Node3D.new()
+ var groups=scatter(key,420 if detail==0 else 162)
  for j in types.size():
   if groups[j].is_empty():continue
   var batch=MultiMesh.new()
   batch.transform_format=MultiMesh.TRANSFORM_3D
-  batch.mesh=types[j]
+  batch.mesh=levels[detail][j]
   batch.instance_count=groups[j].size()
   for i in batch.instance_count:batch.set_instance_transform(i,groups[j][i])
   var obj=MultiMeshInstance3D.new()
   obj.multimesh=batch
-  if j>=10:obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  obj.set_meta("kind",j)
+  if j>=10 or detail==2:obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   root.add_child(obj)
  add_child(root)
  chunks[key]=root
-func refresh(p,span):
+ root.set_meta("full",detail==0)
+ root.set_meta("quality",detail)
+func refresh(p,span,aspect=2.,pitch=.8):
+ material.set_shader_parameter("span",span)
+ undergrowth.set_shader_parameter("span",span)
+ # Hysteresis keeps a pinch near a boundary from swapping meshes every frame.
+ if span>110.:lod=2
+ elif span<50.:lod=0
+ elif span>58. and span<99.:lod=1
+ elif lod==0 and span>58.:lod=1
+ elif lod==2 and span<99.:lod=1
  var center=Vector2i((p/16.).floor())
- var limit=clampi(ceili(span*.72/16.),2,6) if span<112 else -1
+ var halfdiag=span*.5*sqrt(1.+pow(1./(aspect*sin(pitch)),2.))
+ var limit=clampi(ceili((halfdiag+7.)/16.),2,11) if span<220. else -1
+ var state=[center,limit,lod]
+ if state==completed:return
+ completed=[]
  for key in chunks.keys():
-  if (key-center).length()>limit+1.1 or limit<0:
-   chunks[key].queue_free()
+  var root=chunks[key]
+  if (key-center).length()>limit+1.6 or limit<0:
+   root.queue_free()
    chunks.erase(key)
- if limit<0:return
- var budget=3
+  elif root.get_meta("quality")!=lod:
+   for item in root.get_children():
+    var kind=item.get_meta("kind")
+    if kind<10:item.multimesh.mesh=levels[lod][kind]
+    item.visible=kind<10 or lod==0
+    item.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lod<2 and kind<10 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+   root.set_meta("quality",lod)
+ if limit<0:
+  completed=state
+  return
+ var budget=[3,6,9][lod]
  for ring in range(limit+1):
   for x in range(-ring,ring+1):
    for y in range(-ring,ring+1):
     if maxi(abs(x),abs(y))!=ring or Vector2(x,y).length()>limit+.7:continue
     var key=center+Vector2i(x,y)
-    if not chunks.has(key):
-     build(key)
-     budget-=1
-     if budget==0:return
+    if key.x<0 or key.y<0 or key.x>=96 or key.y>=64:continue
+    if chunks.has(key):
+     if lod!=0 or chunks[key].get_meta("full"):continue
+     chunks[key].queue_free()
+    build(key,lod)
+    budget-=1
+    if budget==0:return
+ completed=state
