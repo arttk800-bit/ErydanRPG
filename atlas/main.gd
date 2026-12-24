@@ -8,10 +8,11 @@ const PRESETS=[
  [Terrain.SITES[0],29.,.29,43.],
  [Vector2(38,18),15.,-.45,41.]
 ]
-const SAVES=["user://atlas.cfg","user://atlas_b.cfg"]
-const TRACKS=["user://wear.dat","user://wear_b.dat"]
-const ACTIVE="user://active.cfg"
-var slot=0
+var saves_open=false
+var records=[]
+var confirmation=""
+var message=""
+var build_id=ProjectSettings.get_setting("application/config/version")
 const GOLD=Color("f1ce94")
 const PAPER=Color("f4f0e2")
 const DARK=Color("101c20e4")
@@ -65,7 +66,6 @@ var hint=8.
 var clean=false
 var elevation=0.
 var active=0
-var hillside=false
 var capture=false
 var ui_preview=false
 var test=false
@@ -76,12 +76,16 @@ func _ready():
  capture=OS.has_feature("editor") and "--frames" in args
  ui_preview="--ui" in args
  test=OS.has_feature("editor") and "--check-map" in args
+ # An explicit Load transfers one verified snapshot to a fresh scene.
  var cfg=ConfigFile.new()
- if not test and not capture:
-  var choice=ConfigFile.new()
-  if choice.load(ACTIVE)==OK:slot=clampi(choice.get_value("game","slot",0),0,1)
- if cfg.load(SAVES[slot])==OK:
-  for k in prefs:prefs[k]=cfg.get_value("graphics",k,prefs[k])
+ var tracks=PackedByteArray()
+ if get_tree().has_meta("load_snapshot"):
+  var snapshot=get_tree().get_meta("load_snapshot")
+  get_tree().remove_meta("load_snapshot")
+  if not test and not capture and snapshot.build==build_id:
+   cfg=snapshot.cfg
+   tracks=snapshot.tracks
+   for k in prefs:prefs[k]=cfg.get_value("graphics",k,prefs[k])
  pixel.material=ShaderMaterial.new()
  pixel.material.shader=preload("res://pixel.gdshader")
  pixel.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -94,18 +98,16 @@ func _ready():
  await get_tree().process_frame
  add_child(terrain)
  terrain.prepare()
- hillside=test or capture or cfg.get_value("world","village_shelf",cfg.get_value("world","lots",[]).is_empty())
- if hillside:
-  # Ease the ledge around the original village before building the navigation grid.
-  var terrace={}
-  for x in range(30,50):
-   for z in range(4,33):
-    var weight=(1.-smoothstep(4.35,8. if x<38 else 12.,absf(x-38.)))*(1.-smoothstep(6.7,14.,absf(z-18.)))
-    if weight>.001:
-     var h=terrain.altitude(x,z)
-     terrace[Vector2i(x,z)]=lerpf(h,6.65+.058*(x-38)+.036*(z-18),weight*.966)
-  terrain.revise(terrace,false,false)
-  terrain.edits.clear()
+ # Ease the ledge around the original village before building the navigation grid.
+ var terrace={}
+ for x in range(30,50):
+  for z in range(4,33):
+   var weight=(1.-smoothstep(4.35,8. if x<38 else 12.,absf(x-38.)))*(1.-smoothstep(6.7,14.,absf(z-18.)))
+   if weight>.001:
+    var h=terrain.altitude(x,z)
+    terrace[Vector2i(x,z)]=lerpf(h,6.65+.058*(x-38)+.036*(z-18),weight*.966)
+ terrain.revise(terrace,false,false)
+ terrain.edits.clear()
  if not test and not capture:
   terrain.trenches=cfg.get_value("world","trenches",{})
   terrain.revise(cfg.get_value("world","edits",{}),false,false)
@@ -114,16 +116,14 @@ func _ready():
   world.earth=cfg.get_value("world","earth",{})
  terrain.add_child(company)
  company.setup(terrain)
+ company.pace=cfg.get_value("party","pace",0)
+ company.formation=cfg.get_value("party","formation",0)
  terrain.add_child(world)
  var data=[]
- var tracks=PackedByteArray()
  if not test and not capture:
   data=cfg.get_value("world","lots",[])
   world.stored=cfg.get_value("world","stored",{})
   world.claims=cfg.get_value("world","claims",{})
-  if FileAccess.file_exists(TRACKS[slot]):
-   var file=FileAccess.open_compressed(TRACKS[slot],FileAccess.READ)
-   if file:tracks=file.get_buffer(file.get_length())
  world.setup(terrain,company,data,tracks)
  terrain.add_child(meadow)
  meadow.setup(world)
@@ -165,19 +165,29 @@ func _ready():
  camera.fov=49
  camera.far=1200
  camera.near=.065
- preset(5 if slot==1 else 0,true)
+ preset(0 if test or capture else 5,true)
+ if cfg.has_section_key("world","view"):
+  var view=cfg.get_value("world","view")
+  focus=view[0]
+  goal=focus
+  zoom=view[1]
+  distance=zoom
+  pitch=view[2]
+  tilt=pitch
+  heading=view[3]
+  yaw=heading
+  active=-1
  camera_step(1)
  for i in 64:
   terrain.chunk(i%8*64,int(i/8)*64)
   progress=.12+.88*(i+1)/64.
   if i%5==4:await get_tree().process_frame
  terrain.clear_area(terrain.edits)
- if hillside:
-  var lane={}
-  for x in range(35,42):
-   for z in range(12,24):
-    if terrain.altitude(x,z)<7.8:lane[Vector2i(x,z)]=true
-  terrain.clear_area(lane)
+ var lane={}
+ for x in range(35,42):
+  for z in range(12,24):
+   if terrain.altitude(x,z)<7.8:lane[Vector2i(x,z)]=true
+ terrain.clear_area(lane)
  for i in world.lots.size():world.clear_trees(i)
  graphics()
  print("ATLAS_READY ",terrain.tiles.size()," tiles, ",terrain.total," instances")
@@ -198,20 +208,8 @@ func graphics():
  for m in [terrain.water,terrain.ground,terrain.sky_mat]:
   m.set_shader_parameter("wind",1. if prefs.motion else 0.)
 
- if not test and not capture:save_prefs()
 
-func switch_slot():
- if loading or test or capture:return
- if not save_prefs():return
- var choice=ConfigFile.new()
- choice.set_value("game","slot",1-slot)
- if choice.save(ACTIVE)==OK:
-  loading=true
-  get_tree().call_deferred("reload_current_scene")
-
-func save_prefs(path="",tracks_path=""):
- if path=="":path=SAVES[slot]
- if tracks_path=="":tracks_path=TRACKS[slot]
+func snapshot_config():
  prefs.camp=company.point
  var cfg=ConfigFile.new()
  for k in prefs:cfg.set_value("graphics",k,prefs[k])
@@ -222,14 +220,89 @@ func save_prefs(path="",tracks_path=""):
  cfg.set_value("world","works",world.works)
  cfg.set_value("world","earth",world.earth)
  cfg.set_value("world","edits",terrain.edits)
- cfg.set_value("world","village_shelf",hillside)
  cfg.set_value("world","trenches",terrain.trenches)
- if cfg.save(path)!=OK:return false
- var file=FileAccess.open_compressed(tracks_path,FileAccess.WRITE)
+ cfg.set_value("world","view",[focus,distance,pitch,yaw])
+ cfg.set_value("party","pace",company.pace)
+ cfg.set_value("party","formation",company.formation)
+ return cfg
+
+func slot_path(i):
+ return "user://atlas_%s_%d.sav"%[build_id,i+1]
+
+func read_record(path,header_only=false):
+ if not FileAccess.file_exists(path):return {}
+ var file=FileAccess.open_compressed(path,FileAccess.READ)
+ if not file:return {}
+ var info=file.get_var(false)
+ if not (info is Dictionary) or info.get("build","")!=build_id or not info.has("summary"):return {}
+ if header_only:return info
+ var data=file.get_var(false)
+ if not (data is Dictionary) or not (data.get("tracks") is PackedByteArray) or data.tracks.size()!=1048576:return {}
+ var cfg=ConfigFile.new()
+ if cfg.parse(data.get("state",""))!=OK:return {}
+ var lots=cfg.get_value("world","lots",[])
+ if lots.size()<1 or cfg.get_value("world","works",[]).size()!=lots.size():return {}
+ return {"cfg":cfg,"tracks":data.tracks,"build":build_id}
+
+func write_record(path):
+ var tmp=path+".tmp"
+ var file=FileAccess.open_compressed(tmp,FileAccess.WRITE)
  if not file:return false
- file.store_buffer(world.wear.get_data())
+ file.store_var({"build":build_id,"summary":"День %d · %s · %d мон."%[prefs.date,clock_text(),prefs.coins]})
+ file.store_var({"state":snapshot_config().encode_to_text(),"tracks":world.wear.get_data()})
  file.close()
- return true
+ if read_record(tmp).is_empty():return false
+ return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
+
+func open_saves():
+ saves_open=true
+ settings=true
+ confirmation=""
+ message="При запуске открывается чистая карта. Сохраняй игру вручную."
+ records.clear()
+ for i in 3:records.append(read_record(slot_path(i),true))
+
+func save_action(action):
+ var i=int(action.right(1))
+ var path=slot_path(i)
+ var writing=action.begins_with("write")
+ if (not writing or FileAccess.file_exists(path)) and confirmation!=action:
+  confirmation=action
+  message=("Заменить запись %d? " % (i+1) if writing else "Текущий мир будет закрыт. ")+"Нажми ещё раз."
+  return
+ confirmation=""
+ if writing:
+  var ok=write_record(path)
+  open_saves()
+  message="Игра сохранена в слот %d."%(i+1) if ok else "Не удалось записать игру."
+ else:
+  var record=read_record(path)
+  if record.is_empty():
+   message="Запись недоступна. Текущий мир сохранён на экране."
+   return
+  get_tree().set_meta("load_snapshot",record)
+  loading=true
+  get_tree().call_deferred("reload_current_scene")
+
+func save_panel(m):
+ hud.draw_rect(Rect2(Vector2.ZERO,hud.size),Color("0910149e"))
+ var r=Rect2(m-Vector2(456,304),Vector2(912,608))
+ hud.draw_rect(r,Color("111b1efc"))
+ hud.draw_rect(r,GOLD,false,1.5)
+ label("Сохранения   ·   "+build_id,m-Vector2(0,249),32,GOLD)
+ label("После обновления эта версия мира останется в архиве.",m-Vector2(0,204),20)
+ for i in 3:
+  var y=-130+i*106
+  var suffix=str(i)
+  var info=records[i]
+  var summary=info.get("summary","Пусто" if not FileAccess.file_exists(slot_path(i)) else "Ошибка чтения")
+  label(str(i+1),m+Vector2(-395,y),30,GOLD)
+  label(summary,m+Vector2(-195,y),21)
+  button("Подтвердить" if confirmation=="write"+suffix else "Сохранить",m+Vector2(83,y),190,"write"+suffix,confirmation=="write"+suffix)
+  if not info.is_empty():button("Подтвердить" if confirmation=="read"+suffix else "Загрузить",m+Vector2(303,y),194,"read"+suffix,confirmation=="read"+suffix)
+ label(message,m+Vector2(0,165),21,GOLD)
+ button("Назад",m+Vector2(-166,243),255,"save_back")
+ button("К карте",m+Vector2(166,243),255,"save_close",true)
 
 func preset(index,instant=false):
  follow=false
@@ -288,14 +361,12 @@ func _process(dt):
     step_clock(minf(dt,.2))
     world.progress_jobs(minf(.2,dt)*company.SPEED[company.pace])
     if world.changed:
-     save_prefs()
      world.changed=false
      hud.queue_redraw()
    var arrival=company.march(minf(.1,dt))
    if arrival>=0:
     show_lot(arrival)
     hud.queue_redraw()
-   if company.paused and prefs.camp!=company.point and not test and not capture:save_prefs()
    if follow:goal=company.point
    camera_step(minf(.1,dt))
    meadow.tend(world,focus,distance,prefs.quality,prefs.motion,capture)
@@ -312,11 +383,11 @@ func _process(dt):
 
 func _notification(what):
  if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_FOCUS_OUT:
-  if not loading and not test and not capture:save_prefs()
   fingers.clear()
   grabbed=-100
  if what==NOTIFICATION_WM_GO_BACK_REQUEST:
-  if settings:settings=false
+  if saves_open:saves_open=false
+  elif settings:settings=false
   elif shop>=0 or blueprint!=-2:command("close")
   elif clean:clean=false
   else:settings=true
@@ -414,7 +485,8 @@ func _input(e):
    tilt=clampf(tilt+e.relative.y*.16,19.,82.)
   else:drag(-1,e.position)
  elif e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
-  settings=not settings
+  if saves_open:saves_open=false
+  else:settings=not settings
   hud.queue_redraw()
 
 func command(id):
@@ -525,12 +597,19 @@ func command(id):
   "cap":
    prefs.cap=(prefs.cap+1)%CAPS.size()
    graphics()
-  "settings":settings=not settings
+  "settings":
+   confirmation=""
+   settings=not settings
   "hide":clean=not clean
-  "slot":switch_slot()
+  "saves":open_saves()
+  "save_back":saves_open=false
+  "save_close":
+   saves_open=false
+   settings=false
+  "write0","write1","write2","read0","read1","read2":save_action(id)
   "quit":
-   if not test and not capture:save_prefs()
-   get_tree().quit()
+   if confirmation=="quit":get_tree().quit()
+   else:confirmation="quit"
   "guide":
    settings=false
    hint=12
@@ -587,6 +666,9 @@ func paint():
   hud.draw_rect(Rect2(m+Vector2(-170,57),Vector2(340*progress,3)),GOLD)
   return
  if capture and not ui_preview:return
+ if saves_open:
+  save_panel(m)
+  return
  if settings:
   hud.draw_rect(Rect2(Vector2.ZERO,hud.size),Color("0910148e"))
   var r=Rect2(m-Vector2(370,317),Vector2(740,634))
@@ -597,10 +679,10 @@ func paint():
    var y=-221+i*51
    label(["Рендер","Детализация","Лимит FPS","Смена времени","Длина суток","Тени","Ветер и волны","Счётчик FPS"][i],m+Vector2(-155,y))
    button(["Пиксельный" if prefs.pixel else "Обычный",["Низкая","Средняя","Высокая"][prefs.quality],str(CAPS[prefs.cap]),clock_text(),("%d мин"%PERIOD[prefs.period] if PERIOD[prefs.period] else "Стоп"),"Вкл." if prefs.shadows else "Выкл.","Вкл." if prefs.motion else "Выкл.","Вкл." if prefs.fps else "Выкл."][i],m+Vector2(164,y),279,["pixel","quality","cap","time","period","shadows","motion","fps"][i])
-  label("Сохранение "+str(slot+1),m+Vector2(-155,187))
-  button("Открыть мир "+str(2-slot),m+Vector2(164,187),279,"slot")
+  label("Без записи!" if confirmation=="quit" else "Мир "+build_id,m+Vector2(-155,187))
+  button("Сохранения",m+Vector2(164,187),279,"saves")
   button("Управление",m+Vector2(-220,258),199,"guide")
-  button("Выйти",m+Vector2(0,258),196,"quit")
+  button("Точно выйти?" if confirmation=="quit" else "Выйти",m+Vector2(0,258),196,"quit")
   button("К карте",m+Vector2(220,258),199,"settings",true)
   return
  if clean:
@@ -892,13 +974,15 @@ func checks():
  if abs(terrain.altitude(-46,8)-terrain.altitude(-44,10))>.01:bad+=1
  print("GRADING ERRORS ",bad)
  # Exercise actual Variant and compressed trail serialization outside the player save.
- save_prefs("user://test4.cfg","user://test4.bin")
- var restored=ConfigFile.new()
- if restored.load("user://test4.cfg")!=OK or restored.get_value("world","lots")!=world.lots:bad+=1
- if restored.get_value("world","trenches")!=terrain.trenches:bad+=1
- if restored.get_value("world","works").size()!=world.works.size():bad+=1
- var cache=FileAccess.open_compressed("user://test4.bin",FileAccess.READ)
- if not cache or cache.get_buffer(cache.get_length())!=world.wear.get_data():bad+=1
+ if not write_record("user://atlas_check.sav"):bad+=1
+ var record=read_record("user://atlas_check.sav")
+ if record.cfg.get_value("world","lots")!=world.lots or record.cfg.get_value("world","trenches")!=terrain.trenches:bad+=1
+ if record.tracks!=world.wear.get_data():bad+=1
+ var current_build=build_id
+ build_id="other_build"
+ if not read_record("user://atlas_check.sav").is_empty():bad+=1
+ build_id=current_build
+ print("SAVE CHECK ",bad)
  var current=world.lots.size()-1
  var target=world.models[current].position+Vector3.UP*.6
  focus=world.lots[current][1]
@@ -959,9 +1043,9 @@ func checks():
   world.progress_jobs(3.55)
   for index in parcels.back().indices:
    if world.works[index].placed!=2:bad+=1
-  save_prefs("user://test6.cfg","user://test6.bin")
-  var cfg6=ConfigFile.new()
-  if cfg6.load("user://test6.cfg")!=OK or cfg6.get_value("world","parcels")!=parcels:bad+=1
+  if not write_record("user://atlas_check.sav"):bad+=1
+  var cfg6=read_record("user://atlas_check.sav").cfg
+  if cfg6.get_value("world","parcels")!=parcels:bad+=1
   for index in parcels.back().indices:
    if cfg6.get_value("world","works")[index].placed!=2:bad+=1
   world.progress_jobs(1400.)
@@ -1014,7 +1098,6 @@ func build_now():
  blueprint=-2
  show_lot(idx)
  note="Работы начаты"
- if not test and not capture:save_prefs()
 
 func show_group(id):
  follow=false
@@ -1137,7 +1220,6 @@ func interact(id):
     prefs.flour+=1
     note="Муки в отряде · %d" % prefs.flour
    else:note="Нужно зерно"
- if not test and not capture:save_prefs()
 
 func panel(c):
  hud.draw_rect(Rect2(c-Vector2(205,282),Vector2(410,564)),DARK)
@@ -1384,7 +1466,6 @@ func accept_area():
  reset_parcel()
  blueprint=-2
  show_group(group)
- if not test and not capture:save_prefs()
 
 func parcel_ui(m,h):
  var tip="Коснитесь первого угла"

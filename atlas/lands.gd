@@ -35,7 +35,7 @@ func setup(world,squad,data,tracks):
   for item in data:put(item[0],item[1],item[2],item[3])
  for id in groups.size():residents(id)
  if groups.size()>1:
-  lanes()
+  if tracks.is_empty():lanes()
   for i in groups[1]:
    if models[i] is Farm:decorate(i)
  if not earth.is_empty():flags=outline(earth.cells.keys(),true)

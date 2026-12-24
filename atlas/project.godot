@@ -1,5 +1,6 @@
 config_version=5
 [application]
+config/version="0.8.1"
 config/icon="res://crest.svg"
 config/name="Eirdan • Земли"
 run/main_scene="res://main.tscn"
