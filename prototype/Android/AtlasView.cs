@@ -43,7 +43,7 @@ public partial class Client
         Text(480,45,Region.Name+"   /   "+City.Name,30,Gold,false,438);
         Btn(934,15,250,"Жители и рынок",()=>Meet(Society.City(road.Sites.First(s=>s.Region==regionId&&s.City==cityId).Cell),"town"),Blue);
         TownMap();
-        Btn(992,649,400,"Выйти на поляну",()=>EnterArena(0,"town"),Blue,58);
+        Btn(992,649,400,"Старая переправа",()=>ArenaMenu("town"),Blue,58);
         Text(34,682,"Коснись номера на плане или названия в списке.",24,Muted);
     }
     void Line(PointF a,PointF b,float width,int color)

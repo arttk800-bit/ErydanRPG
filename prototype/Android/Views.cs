@@ -99,7 +99,7 @@ public partial class Client
     }
     void Test()
     {
-        Btn(255,15,260,"Экшен-арена",()=>ArenaMenu("test"),Blue);
+        Btn(255,15,260,"Переправа",()=>ArenaMenu("test"),Blue);
         Btn(552,15,162,"Замеры",()=>Go("perf"));Btn(981,15,200,"Карта",()=>Go("atlas"));Btn(730,15,235,"Велиград",()=>Go("map"));
         Box(30,99,1380,195);
         for(int s=0;s<2;s++)

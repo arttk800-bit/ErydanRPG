@@ -1,5 +1,5 @@
 using Eirdan;
-static void Check(bool ok){if(!ok) throw new Exception("invariant failed");}
+static void Check(bool ok,[System.Runtime.CompilerServices.CallerLineNumber]int line=0){if(!ok) throw new Exception("invariant failed "+line);}
 int[] party=[0,1,2,3,4,0,1,2,3,4];
 for(int i=0;i<200;i++)
 {
@@ -139,32 +139,26 @@ Console.WriteLine("Reactions, refusal and 0.3.1 load OK");
         Check(!b.Special&&b.AP==2&&attacker.Fatigue==24);
         b.Defend();Check(attacker.Guard==1&&attacker.Fatigue==0);
     }
-    var field=new Arena(0);var dir=System.Numerics.Vector2.UnitX;
-    for(int i=0;i<120;i++)field.Step(1f/60,dir,-1);
-    Check(field.Hero.Pos.X>380 && !field.Over);
-    field.Step(1f/60,dir,1);Check(field.Dash>0&&field.Energy<100);
-    float time=field.Time;field.Paused=true;field.Step(.02f,dir,0);Check(time==field.Time);
-    var duel=new Arena(1);duel.Foes[0].Pos=new(70,0);
-    duel.Step(.02f,dir,0);
-    for(int i=0;i<10;i++)duel.Step(.02f,default,-1);
-    Check(duel.Foes[0].Hp==44);
-    duel.Step(.02f,default,3);
-    for(int i=0;i<30;i++)duel.Step(.02f,default,-1);
-    Check(duel.Hero.Hp==98);
-    var crowd=new Arena(10);
-    for(int i=0;i<10;i++)crowd.Foes[i].Pos=new(80*MathF.Cos(i*.628f),80*MathF.Sin(i*.628f));
-    crowd.Step(.02f,default,2);
-    for(int i=0;i<8;i++)crowd.Step(.02f,default,-1);
-    Check(crowd.Foes.All(f=>f.Hp==30));
-    Check(!crowd.Clear(new(150,130),new(340,130)));
 }
-Console.WriteLine("Equipment, skills, arena controls, cooldowns, guard and obstacles OK");
+Console.WriteLine("Equipment and skills OK");
+foreach(bool bow in new[]{true,false})
+foreach(bool spear in new[]{true,false})
 {
-    var walk=new Arena(0);walk.Light();Check(!walk.Lit);
-    for(int i=0;i<36;i++)walk.Step(1f/60,System.Numerics.Vector2.Normalize(Arena.Hearth),-1);
-    Check(walk.Nearby);walk.Light();Check(walk.Lit);walk.Light();Check(!walk.Lit);
-    var test=new Arena(3);
-    for(int i=0;i<3600&&!test.Over;i++)test.Step(1f/60,default,-1);
-    Check(test.Over && test.Hero.Hp==0);
+    var a=new Arena(bow,spear,true);
+    Check(a.Routes(a.Hero,100,true).Count==a.Tiles.Count);
+    Check(a.Move(a.Tiles.First(t=>t.Height==4)));
+    for(int i=0;i<500;i++)a.Step(.016f);
+    Check(a.Hero.Cell.Height==4);
+    var rng=new Random(13);
+    for(int i=0;i<5000;i++){
+        a.Walk(new(rng.Next(-1,2),rng.Next(-1,2)));a.Step(.016f);
+        Check(a.Team.DistinctBy(u=>u.Cell).Count()==a.Team.Count);
+    }
+    a=new(bow,spear);
+    Check(a.Move(a.Near(new(672,360))));
+    for(int i=0;i<240&&!a.Fighting;i++)a.Step(.016f);
+    Check(a.Fighting);
+    for(int i=0;i<10000&&a.Fighting;i++){a.Step(.05f);a.Think();}
+    Check(a.Won||a.Lost);
+    Console.WriteLine($"bow={bow} spear={spear} win={a.Won}");
 }
-Console.WriteLine("Campsite proximity and real-time enemy AI OK");

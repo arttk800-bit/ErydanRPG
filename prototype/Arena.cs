@@ -1,126 +1,180 @@
 using V=System.Numerics.Vector2;
 namespace Eirdan;
 
-public class Arena
+// One graph for exploration, action costs, path previews and AI.
+public sealed class Arena
 {
-    public class Fighter(V pos)
+    public sealed class Tile(int x,int y,int z=0)
     {
-        public V Pos=pos,Face=V.UnitX;
-        public float Wind,Recover,Flash,Stride;
-        public int Hp=70;
+        public readonly V P=new(x,y);
+        public readonly int Height=z;
+        public readonly List<Tile> Next=[];
+        public void Link(Tile b){Next.Add(b);b.Next.Add(this);}
     }
-    public readonly Fighter Hero=new(new(0,0)){Hp=100};
-    public readonly List<Fighter> Foes=[];
-    public readonly (V center,float radius)[] Props=[
-        (new(-320,-115),45),(new(90,-248),40),(new(240,130),38),(new(-200,280),46),
-        (new(-225,-340),30),(new(425,-110),42),(new(-520,175),48),(new(500,295),28)];
-    public readonly float[] Cool=new float[4];
-    public readonly int Count;
-    public float Energy=100,Dash,Sweep,Guard,Time;
-    public bool Paused,Lit;
-    public static readonly V Hearth=new(-115,150);
-    public bool Nearby=>Count==0 && V.Distance(Hearth,Hero.Pos)<92;
-    public void Light(){if(Nearby && !Paused)Lit=!Lit;}
-    public bool Over=>Hero.Hp<=0||Count>0&&Foes.All(f=>f.Hp<=0);
-    public Arena(int count)
+    public sealed class Pawn(int id,Tile at)
     {
-        Count=count;
-        for(int i=0;i<count;i++)
-        {
-            float angle=i*2*MathF.PI/count;
-            Foes.Add(new(new(410*MathF.Cos(angle),315*MathF.Sin(angle))));
-        }
+        public readonly int Id=id;
+        public Tile Cell=at;
+        public V Pos=at.P;
+        public int Hp=Life(id),Energy=100;
+        public bool Guard;
+        public bool Enemy=>Id>=3;
+        public bool Bow=>Id is 1 or 5;
+        public string Name=>Names[Id];
+        public static int Life(int i)=>i switch{0=>110,1 or 5=>60,2=>85,_=>75};
+        static readonly string[] Names=["Воин","Лучница","Копейщик","Рубака","Мечник","Стрелок"];
+        public readonly Queue<Tile> Path=[];
     }
-    static V Dir(V v)=>v.LengthSquared()<.0001f?V.Zero:V.Normalize(v);
-    public bool Clear(V a,V b)
+    public readonly List<Tile> Tiles=[];
+    public readonly List<Pawn> Team=[];
+    public Pawn Hero=>Team[0];
+    public Pawn Actor=>Team[index];
+    int index;
+    public bool Fighting,Won,Lost;
+    public int AP=8;
+    public string Message="Подойди к разбойникам";
+    public float Impact;
+    public V Source,Target;
+    public bool Moving=>Team.Any(u=>u.Path.Count>0);
+    public Arena(bool bow=true,bool spear=true,bool peaceful=false)
     {
-        var d=b-a;
-        foreach(var (p,r) in Props)
+        Tile Add(int x,int y,int z=0){var c=new Tile(x,y,z);Tiles.Add(c);return c;}
+        for(int y=240;y<=600;y+=24)
+        for(int x=624-480+((y/24)%2)*48;x<=1296;x+=96)
         {
-            float t=Math.Clamp(V.Dot(p-a,d)/Math.Max(.01f,d.LengthSquared()),0,1);
-            if(V.DistanceSquared(a+d*t,p)<r*r)return false;
+            if(x<Math.Max(336,1176-2*y)||x>Math.Min(1296,1800-y))continue;
+            if(y<360&&x>816 || y<384&&x>864 || y<408&&x>1008)continue;
+            if(y>=456&&y<=576&&x>=864&&x<=1104)continue;
+            if(y>=552&&x>=816&&x<1120)continue;
+            Add(x,y);
         }
+        for(int y=120;y<=192;y+=24)
+        for(int x=1008+((y/24)%2)*48;x<=1296;x+=96)Add(x,y,4);
+        foreach(var c in Tiles)foreach(var b in Tiles)
+            if(c.Height==b.Height&&b.P.Y-c.P.Y==24&&Math.Abs(c.P.X-b.P.X)==48)c.Link(b);
+        var foot=Near(new(1008,384));
+        var top=Near(new(1104,192));
+        for(int n=1;n<4;n++){var stair=Add(1008+24*n,384-48*n,n);foot.Link(stair);foot=stair;}
+        foot.Link(top);
+        void Spawn(int id,int x,int y)=>Team.Add(new(id,Near(new(x,y))));
+        Spawn(0,480,504);
+        if(bow)Spawn(1,432,480);
+        if(spear)Spawn(2,bow?384:432,bow?504:528);
+        if(!peaceful){Spawn(3,768,312);Spawn(4,1104,432);Spawn(5,1200,144);}
+        else Message="Свободная прогулка";
+    }
+    public Tile Near(V p)=>Tiles.MinBy(c=>V.DistanceSquared(c.P,p));
+    public Pawn On(Tile c)=>Team.Find(u=>u.Hp>0&&u.Cell==c);
+    public Dictionary<Tile,Tile> Routes(Pawn u,int limit,bool occupied=false)
+    {
+        var prev=new Dictionary<Tile,Tile>{{u.Cell,null}};
+        var q=new Queue<(Tile,int)>();q.Enqueue((u.Cell,0));
+        while(q.TryDequeue(out var a))
+        {
+            if(a.Item2>=limit)continue;
+            foreach(var b in a.Item1.Next)
+                if((occupied||On(b)==null)&&prev.TryAdd(b,a.Item1))q.Enqueue((b,a.Item2+1));
+        }
+        return prev;
+    }
+    public bool Range(Pawn u,Tile c)
+    {
+        if(u.Bow)
+        {
+            var d=u.Cell.P-c.P;d.Y+=30*(u.Cell.Height-c.Height);
+            return Math.Abs(d.X)<=48*(7+u.Cell.Height)&&Math.Abs(d.Y)<=24*(7+u.Cell.Height);
+        }
+        return u.Cell.Next.Contains(c)||u.Id==2&&u.Cell.Next.Any(t=>On(t)==null&&t.Next.Contains(c));
+    }
+    public void Start()
+    {
+        if(Fighting||Lost||Won||!Team.Any(t=>t.Enemy))return;
+        foreach(var u in Team){u.Path.Clear();u.Pos=u.Cell.P;}
+        Fighting=true;Message="Засада! Выбери цель или клетку";
+    }
+    public bool Move(Tile c)
+    {
+        if(Moving||Lost||Won||On(c)!=null)return false;
+        var a=Fighting?Actor:Hero;
+        var prev=Routes(a,Fighting?AP:100);
+        if(!prev.ContainsKey(c)){Message="Нет пути или мало ОД";return false;}
+        var path=new Stack<Tile>();
+        for(var t=c;t!=a.Cell;t=prev[t])path.Push(t);
+        if(Fighting)AP-=path.Count;
+        foreach(var t in path)a.Path.Enqueue(t);
         return true;
     }
-    void Slide(Fighter f,V move)
+    public bool Hit(Pawn b,bool heavy=false)
     {
-        var p=f.Pos+move;
-        foreach(var (c,r) in Props)
-            if(V.DistanceSquared(c,p)<(r+20)*(r+20))p=c+Dir(p-c)*(r+20);
-        void Push(Fighter other)
-        {
-            if(other!=f&&other.Hp>0&&V.DistanceSquared(p,other.Pos)<44*44)p=other.Pos+Dir(p-other.Pos)*44;
-        }
-        Push(Hero);foreach(var other in Foes)Push(other);
-        f.Stride+=V.Distance(p,f.Pos)*.072f;
-        f.Pos=V.Clamp(p,new(-635,-438),new(635,438));
+        if(!Fighting||Moving||b==null||b.Hp<=0||b.Enemy==Actor.Enemy)return false;
+        var a=Actor;int cost=heavy?5:3,energy=heavy?30:12;
+        if(!Range(a,b.Cell)){Message="Цель вне досягаемости";return false;}
+        if(AP<cost||a.Energy<energy){Message="Мало ОД или сил";return false;}
+        AP-=cost;a.Energy-=energy;
+        int damage=(a.Enemy?16:26)+(heavy?19:0)+(a.Bow?2*Math.Max(0,a.Cell.Height-b.Cell.Height):0);
+        if(b.Guard)damage=(damage+1)/2;
+        b.Hp=Math.Max(0,b.Hp-damage);
+        Impact=.32f;Source=a.Pos;Target=b.Pos;Message=$"{a.Name} → {b.Name}   −{damage}";
+        Lost=Hero.Hp<=0;Won=!Team.Any(x=>x.Enemy&&x.Hp>0);
+        if(Lost||Won){Fighting=false;Message=Won?"Переправа свободна":"Поражение";}
+        return true;
     }
-    public void Step(float dt,V input,int action)
+    public void End(bool guard=false)
     {
-        if(Paused||Over)return;
-        dt=Math.Clamp(dt,0,.0334f);Time+=dt;
-        for(int i=0;i<4;i++)Cool[i]=Math.Max(0,Cool[i]-dt);
-        var h=Hero;
-        h.Flash-=dt;Sweep-=dt;Guard-=dt;Dash-=dt;
-        if(input.LengthSquared()>1)input=Dir(input);
-        if(input.LengthSquared()>.01f && Dash<=0 && h.Wind<=0)h.Face=Dir(input);
-        if(action is >=0 and <4 && Cool[action]<=0 && Dash<=0 && h.Wind<=0)
+        if(!Fighting||Moving)return;
+        if(guard&&AP<2){Message="Защита стоит 2 ОД";return;}
+        Actor.Guard=guard;
+        do index=(index+1)%Team.Count;while(Actor.Hp<=0);
+        AP=8;Actor.Guard=false;Actor.Energy=Math.Min(100,Actor.Energy+25);
+        Message="Ход • "+Actor.Name;
+    }
+    public void Think()
+    {
+        if(!Fighting||Moving)return;
+        var a=Actor;
+        var targets=Team.Where(b=>b.Hp>0&&b.Enemy!=a.Enemy).OrderBy(b=>b.Hp).ToList();
+        if(AP>=3&&Hit(targets.Find(b=>Range(a,b.Cell))))return;
+        if(AP<1||a.Energy<12){End();return;}
+        var prev=Routes(a,100);
+        var goal=targets.SelectMany(b=>b.Cell.Next).Where(prev.ContainsKey)
+            .MinBy(t=>{int n=0;while(t!=a.Cell){n++;t=prev[t];}return n;});
+        if(goal==null||goal==a.Cell){End();return;}
+        while(prev[goal]!=a.Cell)goal=prev[goal];
+        Move(goal);
+    }
+    public void Walk(V dir)
+    {
+        if(Fighting||Lost||Moving||dir.LengthSquared()<.04f)return;
+        var c=Hero.Cell.Next.MaxBy(t=>V.Dot(V.Normalize(t.P-Hero.Pos),dir));
+        if(c==null||V.Dot(V.Normalize(c.P-Hero.Pos),dir)<.25f)return;
+        if(On(c)?.Enemy==true){Start();return;}
+        Hero.Path.Enqueue(c);
+    }
+    public void Step(float dt)
+    {
+        Impact=Math.Max(0,Impact-dt);
+        if(!Fighting&&Hero.Path.TryPeek(out var next)&&Hero.Pos==Hero.Cell.P)
         {
-            float cost=action switch{0=>9,1=>20,2=>30,_=>18};
-            if(Energy>=cost)
+            var reserved=new HashSet<Tile>{next};
+            var last=Hero.Cell;
+            foreach(var u in Team.Where(t=>!t.Enemy&&t!=Hero&&t.Hp>0).OrderByDescending(t=>t.Cell==next))
             {
-                Energy-=cost;Cool[action]=action switch{0=>.44f,1=>1.35f,2=>3f,_=>1.7f};
-                if(action==1)Dash=.17f;
-                else if(action==3)Guard=.8f;
-                else
-                {
-                    if(input.LengthSquared()<.01f)
-                    {
-                        var nearest=Foes.Where(f=>f.Hp>0&&Clear(h.Pos,f.Pos)).MinBy(f=>V.DistanceSquared(f.Pos,h.Pos));
-                        if(nearest!=null)h.Face=Dir(nearest.Pos-h.Pos);
-                    }
-                    h.Wind=.11f;Sweep=action==2?.43f:0;
-                }
+                var dest=u.Cell==next?Hero.Cell:u.Cell.Next.Where(t=>!reserved.Contains(t)&&(t==Hero.Cell||On(t)==null))
+                    .MinBy(t=>V.DistanceSquared(t.P,last.P));
+                if(dest!=null&&(u.Cell==next||V.DistanceSquared(dest.P,last.P)<V.DistanceSquared(u.Cell.P,last.P)))
+                    u.Path.Enqueue(dest);
+                reserved.Add(u.Path.Count>0?u.Path.Peek():u.Cell);
+                last=u.Cell;
             }
         }
-        Slide(h,(Dash>0?h.Face*670:input*(Guard>0?93:206))*dt);
-        if(h.Wind>0&&(h.Wind-=dt)<=0)
+        foreach(var u in Team)
         {
-            foreach(var f in Foes)
-            {
-                var delta=f.Pos-h.Pos;
-                if(f.Hp<=0||delta.Length()>(Sweep>0?147:116)||!Clear(h.Pos,f.Pos))continue;
-                if(Sweep<=0&&V.Dot(Dir(delta),h.Face)<.42f)continue;
-                f.Hp=Math.Max(0,f.Hp-(Sweep>0?40:26));f.Flash=.17f;
-                Slide(f,Dir(delta)*22);
-            }
+            if(!u.Path.TryPeek(out var dest))continue;
+            var d=dest.P-u.Pos;
+            float speed=(Fighting?340:235)*dt;
+            if(d.Length()<=speed){u.Pos=dest.P;u.Cell=u.Path.Dequeue();}
+            else u.Pos+=V.Normalize(d)*speed;
         }
-        if(Dash<=0&&Guard<=0&&Cool[0]<.16f)Energy=Math.Min(100,Energy+17*dt);
-        foreach(var f in Foes)
-        {
-            if(f.Hp<=0)continue;
-            f.Flash-=dt;f.Recover-=dt;
-            V d=h.Pos-f.Pos;
-            if(f.Wind>0)
-            {
-                if((f.Wind-=dt)<=0)
-                {
-                    f.Recover=.83f;
-                    if(d.Length()<108&&V.Dot(Dir(d),f.Face)>.52f&&Dash<=0&&Clear(f.Pos,h.Pos))
-                    {h.Hp=Math.Max(0,h.Hp-(Guard>0?2:13));h.Flash=.18f;}
-                }
-            }
-            else
-            {
-                f.Face=Dir(d);
-                if(d.Length()>79||!Clear(f.Pos,h.Pos))
-                {
-                    var direction=f.Face;
-                    if(!Clear(f.Pos,f.Pos+direction*70))direction=new(-direction.Y,direction.X);
-                    Slide(f,direction*112*dt);
-                }
-                else if(f.Recover<=0)f.Wind=.56f;
-            }
-        }
+        if(!Fighting&&!Lost&&!Won&&Hero.Pos==Hero.Cell.P&&Team.Any(t=>t.Enemy&&V.Distance(t.Pos,Hero.Pos)<170))Start();
     }
 }

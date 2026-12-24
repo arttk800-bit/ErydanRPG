@@ -34,7 +34,7 @@ public partial class Client
         regionId=cityId=wardId=0;selected=encounter=null;place=null;info=-1;
         warned.Clear();pace=1;follow=true;camera=Player;lastSave=road.Minutes;
         Travel(road.ClassId<0?"choose":road.Hp<=0?"dead":"atlas");
-        Journal.Write($"INFO Eirdan 0.5.0 мир={atlas.Seed} класс={road.ClassId}");
+        Journal.Write($"INFO Eirdan 0.6.0 мир={atlas.Seed} класс={road.ClassId}");
     }
     void SaveRoad()
     {
@@ -217,7 +217,7 @@ public partial class Client
         }
         Text(238,46,$"День {road.Minutes/1440+1}   {road.Minutes/60%24:00}:{road.Minutes%60:00}",25);
         Btn(482,15,148,"Герой",()=>Go("hero"));
-        Btn(644,15,154,"Арена",()=>ArenaMenu("atlas"),Blue);Btn(812,15,141,"Тесты",()=>Go("test"));
+        Btn(644,15,154,"Мост",()=>ArenaMenu("atlas"),Blue);Btn(812,15,141,"Тесты",()=>Go("test"));
         Btn(964,15,221,"Новый мир",()=>Go("reroll"));
         DrawLand();
         RoadPanel();
