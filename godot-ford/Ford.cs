@@ -30,15 +30,26 @@ public partial class Ford: Node3D
         AddChild(sun);
         eye=new Camera3D{Projection=Camera3D.ProjectionType.Orthogonal,Size=10.4f,Current=true};
         AddChild(eye);
-        Forest();Camp();Bake();
+        if(Site==0)
+        {
+            Forest();Camp();
+            if(State!=null)
+            {
+                opened=State.Oil;lit=State.Beacon;flame.Visible=State.Fire;
+                beaconFlame.Visible=lit;lidAge=1;
+            }
+        }
+        else{eye.Size=13.8f;Village();}
+        Bake();
+        if(State!=null&&State.Minutes%1440 is <360 or >=1200)Night();
         hero=Person(false);guard=Person(true);
         var layer=new CanvasLayer();AddChild(layer);
-        panel=new FordPanel();layer.AddChild(panel);
+        panel=new FordPanel{Site=Site,RegionState=State};layer.AddChild(panel);
         panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         Simulate(0);
         if(OS.GetCmdlineUserArgs().Contains("--test"))CallDeferred(nameof(TestScene));
     }
-    static Vector3 Grid(Vector2I k)=>P(k.X*.33f,Height(k.X*.33f,k.Y*.33f),k.Y*.33f);
+    Vector3 Grid(Vector2I k)=>P(k.X*.33f,Height(k.X*.33f,k.Y*.33f),k.Y*.33f);
     static Vector2I Key(Vector3 v)=>new(RoundToInt(v.X/.33f),RoundToInt(v.Z/.33f));
     static readonly Vector2I[] Directions=[new(1,0),new(-1,0),new(0,1),new(0,-1),new(1,1),new(-1,1),new(1,-1),new(-1,-1)];
     void Travel(Vector3 goal)
@@ -84,8 +95,14 @@ public partial class Ford: Node3D
         {
             if(!t.Pressed||t.Canceled){if(finger==t.Index){finger=-1;stick=default;}return;}
             var p=t.Position;var s=panel.Size;
-            if(p.Y<105&&p.X>s.X-245){Night();return;}
-            if(p.Y>s.Y-150&&p.X>s.X-370&&ActionName()!=""){Use();return;}
+            if(State!=null&&p.Y<105&&p.X>s.X-493&&p.X<=s.X-245)
+            {
+                double now=State.Minutes%1440;
+                State.Minutes+=now<360?360-now:now<1200?1200-now:1800-now;
+                Night();Changed?.Invoke();return;
+            }
+            if(p.Y<105&&p.X>s.X-245){if(Return!=null)Return();else Night();return;}
+            if(p.Y>s.Y-150&&p.X>s.X-370&&ActionName()!=""){Use();Changed?.Invoke();return;}
             if(p.DistanceTo(panel.Pad)<154){finger=t.Index;Steer(p);return;}
             Travel(GroundPoint(p));
         }
@@ -104,15 +121,18 @@ public partial class Ford: Node3D
     }
     string ActionName()
     {
+        if(Site!=0)return NearClerk()?MailAction():"";
         if(pos.DistanceTo(Chest)<1.86f)return opened?"Осмотреть сундук":"Открыть сундук";
         if(pos.DistanceTo(Beacon)<2)return lit?"Осмотреть огонь":"Зажечь маяк";
         if(pos.DistanceTo(Fire)<2)return flame.Visible?"Потушить костёр":"Разжечь костёр";
-        if(pos.DistanceTo(guard.Root.Position)<1.9f)return "Дозорный";
+        if(NearClerk())return State==null?"Дозорный":MailAction();
         return "";
     }
     void Use()
     {
         route.Clear();velocity=Vector3.Zero;toastTime=3;
+        hero.Player.Play("Interact",.12);
+        if(Site!=0){if(NearClerk())note=State.Courier(Site);return;}
         if(pos.DistanceTo(Chest)<1.86f)
         {
             if(!opened){opened=true;lidAge=0;note="В сундуке нашлась фляга масла";}
@@ -125,13 +145,14 @@ public partial class Ford: Node3D
             else {beaconFlame.Visible=lit=true;note="Маяк зажжён. Переправа под охраной";}
         }
         else if(pos.DistanceTo(Fire)<2){flame.Visible=!flame.Visible;note=flame.Visible?"Костёр разгорелся":"Угли погасли";}
-        else if(pos.DistanceTo(guard.Root.Position)<1.9f)note="Дозорный • охраняет мост";
+        else if(NearClerk())note=State==null?"Дозорный • охраняет мост":State.Courier(Site);
         else note="Подойди ближе";
     }
     public override void _PhysicsProcess(double delta)=>Simulate((float)delta);
     void Simulate(float dt)
     {
         time+=dt;toastTime-=dt;
+        if(State!=null&&night!=(State.Minutes%1440 is <360 or >=1200))Night();
         Vector3 old=pos;
         if(route.TryPeek(out var target))
         {
@@ -150,11 +171,12 @@ public partial class Ford: Node3D
         pos.Y=Height(pos.X,pos.Z);
         if(pos!=old||dt==0)ClearSight();
         hero.Root.Position=pos;hero.Pose((pos-old)/Max(.001f,dt),dt,time);
-        var watch=P(-3+2.7f*Cos(time*.58f),0,4.7f+.54f*Sin(time*.58f));
-        guard.Pose((watch-guard.Root.Position)/Max(.001f,dt),dt,time);guard.Root.Position=watch;
+        var watch=Site!=0?Clerk:P(-3+2.7f*Cos(time*.58f),0,4.7f+.54f*Sin(time*.58f));
+        guard.Pose(Site==0?(watch-guard.Root.Position)/Max(.001f,dt):Vector3.Zero,dt,time);guard.Root.Position=watch;
+        if(Site!=0){guard.Root.Rotation=P(0,Atan2(pos.X-watch.X,pos.Z-watch.Z),0);VillageStep(dt);}
         var focus=pos+P(0,.65f,0);
         eye.Position=focus+P(13,16,13);eye.LookAt(focus);
-        Animate(dt);foreach(var m in motes)m.Visible=flame.Visible;
+        if(Site==0){Animate(dt);foreach(var m in motes)m.Visible=flame.Visible;}
         panel.UpdateView(stick,night,ActionName(),opened,lit,toastTime>0?note:"",route.Count>0?eye.UnprojectPosition(destination):new Vector2(-60,-60));
     }
 }

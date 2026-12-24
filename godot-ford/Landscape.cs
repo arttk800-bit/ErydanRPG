@@ -4,7 +4,7 @@ using static Godot.Mathf;
 
 public partial class Ford
 {
-    readonly System.Random rng = new(718);
+    System.Random rng = new(718);
     float R(float a,float b)=>a+(b-a)*rng.NextSingle();
     readonly Dictionary<string,Mesh> meshes=new();
     readonly Dictionary<string,StandardMaterial3D> colors=new();
@@ -79,8 +79,9 @@ public partial class Ford
         scenery.Clear();
     }
     const float High=2.4f;
-    static float Height(float x,float z)
+    float Height(float x,float z)
     {
+        if(Site!=0)return 0;
         if(x>=1&&x<=9&&z<=-4&&z>=-10)return High;
         if(x>=2.7f&&x<=5.3f&&z>-4&&z<0)return -z*.6f;
         return 0;
@@ -89,6 +90,7 @@ public partial class Ford
     bool Open(Vector3 p,Vector3 to)
     {
         float x=to.X,z=to.Z;
+        if(Site!=0)return VillageOpen(to);
         if(x< -14||x>10||z< -9.45f||z>8.5f)return false;
         if(x< -5.8f&&x> -10.2f&&Abs(z-3)>1.04f)return false;
         bool OnStairs(float a)=>a>=2.7f&&a<=5.3f;
