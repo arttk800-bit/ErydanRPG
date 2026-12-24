@@ -19,8 +19,8 @@ func test():
  for clock in [8.,12.,16.,22.]:
   world.light_at(clock)
   patrols.advance(1.,world.focus,29.)
-  assert(patrols.bands[0].actors.size()==5)
-  assert(patrols.bands[1].actors.size()==8)
+  assert(patrols.bands[0].batch.multimesh.visible_instance_count==5)
+  assert(patrols.bands[1].batch.multimesh.visible_instance_count==8)
   assert(patrols.bands[1].light.visible==(clock==22.))
   assert(not world.sky.shadow_enabled and world.parties.shadows)
  patrols.advance(1.,world.focus,500.)

@@ -1,14 +1,12 @@
 extends CanvasLayer
 const SAVE="user://display.cfg"
 const PAGES=["Графика","Погода","Отряды","Карта"]
-const KEYS=[["preset","shadow","grass","pixels","pixelated","effects","grade","fps"],["weather","season","snow","clock"],["limit","enemies","count","banners","scale","spacing","formation"],[]]
+const KEYS=[["preset","shadow","grass","effects","grade","fps"],["weather","season","snow","clock"],["limit","enemies","count","cap","scale","spacing","formation"],[]]
 var FIELDS={
  "preset":["Профиль",["Экономный","Средний","Высокий","Ультра","Вручную"]],
  "shadow":["Тени",["Выкл.","Мягкие","Рельеф и лес"]],
  "grass":["Трава",["Выкл.","Редкая","Густая","Очень густая"]],
- "pixelated":["Пиксельный рендер",["Выкл.","Вкл."]],
  "limit":["Свои отряды",[]],
- "pixels":["Высота рендера",["256 px","356 px","448 px","540 px"]],
  "effects":["Частицы осадков",["Выкл.","Вкл."]],
  "grade":["Фильтр «Сумерки»",["Выкл.","Мягкий","Полный"]],
  "fps":["Лимит кадров",["30 FPS","45 FPS","60 FPS","90 FPS","120 FPS"]],
@@ -19,11 +17,11 @@ var FIELDS={
  "formation":["Построение",["Авто","Колонна","Пары","Клин","Шеренги"]],
  "count":["Бойцов у всех",["Авто"]],
  "enemies":["Налётчики",[]],
- "banners":["Отображение",["С бойцами","Знамёна"]],
+ "cap":["Пешек на отряд",["32","64","100","200","300","500","750","1000"]],
  "scale":["Рост пешек",["60 %","80 %","100 %","120 %"]],
  "spacing":["Шаг колонны",["Плотный","Обычный","Свободный"]]}
 const PRESETS=[[0,0,0],[1,1,1],[2,2,2],[2,3,3]]
-var values={"pixelated":1,"limit":50,"enemies":13,"banners":0,"formation":0,"preset":2,"shadow":2,"grass":2,"pixels":2,"effects":1,"grade":1,"fps":2,"weather":0,"snow":1,"season":0,"clock":0,"count":0,"scale":0,"spacing":1}
+var values={"limit":50,"enemies":13,"cap":3,"formation":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":2,"weather":0,"snow":1,"season":0,"clock":0,"count":0,"scale":0,"spacing":1}
 var world
 var opened=false
 var launch=Button.new()
@@ -33,6 +31,14 @@ var tabs=[]
 var labels={}
 var page=0
 var orders=VBoxContainer.new()
+var speeds=HBoxContainer.new()
+const RATES=[0.,.5,1.,2.,4.]
+func speed(index):
+ world.rate=RATES[index]
+ for i in speeds.get_child_count():
+  var btn=speeds.get_child(i)
+  btn.add_theme_stylebox_override("normal",box("57442a","e3bc76") if index==i else box("101a1ae6","506364"))
+  btn.add_theme_color_override("font_color",gold if index==i else ink)
 var army=Button.new()
 var chosen=[]
 var adding=false
@@ -148,6 +154,17 @@ func setup(scene):
   tabs.append(b)
  layout.add_child(rows)
  rows.add_theme_constant_override("separation",6)
+ add_child(speeds)
+ speeds.set_anchors_preset(Control.PRESET_CENTER_TOP)
+ speeds.offset_left=-223
+ speeds.offset_right=223
+ speeds.offset_top=19
+ speeds.offset_bottom=80
+ for i in RATES.size():
+  var btn=button(Button.new(),["Ⅱ","0,5×","1×","2×","4×"][i],speed.bind(i))
+  btn.custom_minimum_size=Vector2(86,61)
+  speeds.add_child(btn)
+ speed(2)
  add_child(army)
  button(army," Войска ",cycle.bind(0))
  army.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -205,8 +222,8 @@ func setup(scene):
  notice.set_anchors_preset(Control.PRESET_CENTER_TOP)
  notice.offset_left=-388
  notice.offset_right=388
- notice.offset_top=23
- notice.offset_bottom=76
+ notice.offset_top=92
+ notice.offset_bottom=144
  notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  notice.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
  notice.add_theme_font_size_override("font_size",22)
@@ -241,8 +258,8 @@ func center_unit():
  world.follow=-1
  world.target=world.parties.sample_at(selected,selected.distance)
  world.focus=world.target
- world.width=25.
- world.span=25.
+ world.width=world.MIN_SPAN
+ world.span=world.MIN_SPAN
  world.elevation=world.flora.height(world.focus)
  world.update_camera(1.)
 func cycle(dir):
@@ -382,6 +399,7 @@ func toggle():
  panel.visible=opened
  launch.visible=!opened
  army.visible=!opened
+ speeds.visible=!opened
  world.fingers.clear()
  world.reset_pair()
 func show_page(i):
@@ -394,7 +412,6 @@ func show_page(i):
  labels.clear()
  sliders.clear()
  for k in KEYS[i]:
-  if k=="pixels" and values.pixelated==0:continue
   var line=HBoxContainer.new()
   rows.add_child(line)
   var title=label(FIELDS[k][0],ink)
@@ -426,7 +443,7 @@ func show_page(i):
    rows.add_child(shortcut)
   rows.add_child(label("Сдвиньте карту, чтобы отпустить камеру.",muted,21))
  elif i!=0:
-  var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПереправы открываются после промерзания." if i==1 else "«Авто» — 5–9 бойцов. Моряки и переправы отдельно.",muted,21)
+  var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПереправы открываются после промерзания." if i==1 else "Лимит пешек влияет только на отображение.",muted,21)
   rows.add_child(HSeparator.new())
   rows.add_child(note)
 func jump(idx):
@@ -437,9 +454,8 @@ func slide(v,k):
 func adjust(k,dir):
  values[k]=clampi(values[k]+dir,0,FIELDS[k][1].size()-1) if k in ["limit","count","enemies"] else posmod(values[k]+dir,FIELDS[k][1].size())
  if k=="preset" and values[k]<4:
-  for j in 3:values[KEYS[0][j+1]]=PRESETS[values[k]][j]
- elif k in KEYS[0].slice(1,4):values.preset=4
- if k=="pixelated":show_page(page)
+  for j in 2:values[KEYS[0][j+1]]=PRESETS[values[k]][j]
+ elif k in KEYS[0].slice(1,3):values.preset=4
  if sliders.has(k):sliders[k].set_value_no_signal(values[k])
  for key in labels:labels[key].text=FIELDS[key][1][values[key]]
  apply()
@@ -448,10 +464,8 @@ func adjust(k,dir):
  config.save(SAVE)
 func apply():
  Engine.max_fps=[30,45,60,90,120][values.fps]
- world.native=values.pixelated==0
  world.parties.configure(values.limit,values.enemies)
- world.parties.banners_only=values.banners==1
- world.pixels=[256,356,448,540][values.pixels]
+ world.parties.display_cap=int(FIELDS.cap[1][values.cap])
  world.resize()
  world.mat.set_shader_parameter("shade_mode",values.shadow)
  world.grade.set_shader_parameter("strength",[0.,.56,1.][values.grade])

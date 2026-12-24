@@ -39,15 +39,12 @@ func test():
  assert(p.limit==17+13)
  o.limit_slider.value=50
  o.show_page(0)
- o.values.pixelated=0
  o.apply()
- assert(s.vp.size==s.get_window().size)
- o.adjust("pixelated",1)
- assert(s.vp.size.y==s.pixels and o.labels.has("pixels"))
+ assert(s.vp.size.y==356 and not o.labels.has("pixels"))
  o.values.scale=3
  o.apply()
  s.visit(5)
  p.advance(.01,s.focus,s.span)
- assert(p.bands[0].actors[0].get_meta("lod")==0)
+ assert(p.bands[0].batch.multimesh.visible_instance_count>0)
  print("ARMORY, LIMIT, RENDER OK")
  quit()

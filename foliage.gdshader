@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+uniform float sim_clock;
 uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
 uniform float span;
 uniform float wind;
@@ -16,7 +17,7 @@ void vertex(){
  VERTEX*=1.-fade;
  upward=NORMAL.y;
  if(small_detail){
-  VERTEX.x+=sin(2.4*TIME+dot(MODEL_MATRIX[3].xz,vec2(.6,.4)))*wind*max(0.,VERTEX.y)*.46;
+  VERTEX.x+=sin(2.4*sim_clock+dot(MODEL_MATRIX[3].xz,vec2(.6,.4)))*wind*max(0.,VERTEX.y)*.46;
   float drift=textureLod(grain,MODEL_MATRIX[3].xz*.093/256.,0.).r;
   VERTEX*=1.-smoothstep(.05,.46,coat-drift*.19);
  }

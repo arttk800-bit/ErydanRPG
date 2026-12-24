@@ -7,7 +7,8 @@ var mat=ShaderMaterial.new()
 var flora=Flora.new()
 var target=Vector2(418,451.5)
 var focus=target
-var width=29.0
+const MIN_SPAN=38.0
+var width=MIN_SPAN
 var span=width
 var yaw=0.0
 var tilt=0.80
@@ -30,8 +31,9 @@ var hour=8.25
 var grade=ShaderMaterial.new()
 var weather=preload("res://weather.gd").new()
 var options=preload("res://options.gd").new()
-var pixels=356
-var native=false
+const PIXELS=356
+var rate=1.
+var sim_clock=0.
 var display=TextureRect.new()
 var running_clock=true
 const DAY_SECONDS=360.0
@@ -128,15 +130,14 @@ func _ready():
 
 func resize():
  var a=get_viewport().get_visible_rect().size.aspect()
- var screen=get_window().size
- vp.size=screen if native and screen.y>0 else Vector2i(round(pixels*a),pixels)
- display.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR if native else CanvasItem.TEXTURE_FILTER_NEAREST
+ vp.size=Vector2i(round(PIXELS*a),PIXELS)
  grade.set_shader_parameter("grid",Vector2(vp.size))
 
 func update_camera(delta):
  var f=1.-exp(-delta*13.)
  focus=focus.lerp(target,f)
- span=lerpf(span,width,f)
+ width=maxf(MIN_SPAN,width)
+ span=maxf(MIN_SPAN,lerpf(span,width,f))
  var aspect=vp.size.aspect()
  var max_width=maxf(1690.,1150.*aspect)
  span=minf(span,max_width)
@@ -176,27 +177,27 @@ func visit(place):
  elif place==1:
   follow=0
   target=voyages.fleet[0].pos
-  width=23.
+  width=MIN_SPAN
   yaw=-.84
  elif place==2:
   follow=1
   target=parties.sample_at(parties.fauna[0],parties.fauna[0].distance-1.6)
   tilt=1.2
-  width=10.
+  width=MIN_SPAN
  elif place==3:
   target=Vector2(418,451.5)
-  width=29.
+  width=MIN_SPAN
  elif place==5:
   follow=3
   target=parties.sample_at(parties.bands[0],parties.bands[0].distance-.78)
-  width=5.6
+  width=MIN_SPAN
   tilt=.70
   yaw=-2.2
  elif place==4:
   follow=2
   target=parties.sample_at(parties.fauna[1],parties.fauna[1].distance-.6)
   tilt=1.12
-  width=10.
+  width=MIN_SPAN
  focus=target
  span=width
  view_yaw=yaw
@@ -204,7 +205,11 @@ func visit(place):
  elevation=maxf(0.,flora.height(focus))
  update_camera(1.)
 func _process(delta):
- voyages.tick(minf(delta,.25),focus,span)
+ var dt=minf(delta,.25)*rate
+ sim_clock+=dt
+ for shader in [mat,grade,flora.material,flora.undergrowth]:
+  shader.set_shader_parameter("sim_clock",sim_clock)
+ voyages.tick(dt,focus,span)
  if follow==0:target=voyages.fleet[0].pos
  elif follow==3:
   var patrol=parties.bands[0]
@@ -215,9 +220,9 @@ func _process(delta):
   target=parties.sample_at(group,group.distance-(1.6 if follow==1 else .6))
  apply_pair()
  update_camera(minf(delta,.08))
- weather.step(minf(delta,.25))
- light_at(hour+delta*24./DAY_SECONDS if running_clock else hour)
- parties.advance(delta,focus,span)
+ weather.step(dt)
+ light_at(hour+dt*24./DAY_SECONDS if running_clock else hour)
+ parties.advance(dt,focus,span)
 
 func pan(d):
  follow=-1
@@ -226,7 +231,7 @@ func pan(d):
  target=target.clamp(Vector2.ZERO,Vector2(1535,1023))
 
 func zoom(k):
- width=clampf(width*k,4.5,maxf(1690.,1150.*vp.size.aspect()))
+ width=clampf(width*k,MIN_SPAN,maxf(1690.,1150.*vp.size.aspect()))
 
 func reset_pair():
  pose=fingers.values() if fingers.size()==2 else []
@@ -269,7 +274,7 @@ func _input(e):
  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.device!=-1 and e.button_index==MOUSE_BUTTON_LEFT):
   if e.pressed:
    tap=false
-   if options.army.get_global_rect().has_point(e.position) or options.launch.get_global_rect().has_point(e.position) or (options.orders.visible and options.orders.get_global_rect().has_point(e.position)):return
+   if options.speeds.get_global_rect().has_point(e.position) or options.army.get_global_rect().has_point(e.position) or options.launch.get_global_rect().has_point(e.position) or (options.orders.visible and options.orders.get_global_rect().has_point(e.position)):return
    press=e.position
    tap=fingers.is_empty() and not (e is InputEventScreenTouch and e.double_tap)
   else:

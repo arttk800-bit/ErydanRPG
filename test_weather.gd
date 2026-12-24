@@ -37,8 +37,8 @@ func test():
  menu.values.scale=3
  menu.apply()
  s.parties.advance(.1,s.focus,29.)
- assert(s.parties.bands[0].actors.size()==20)
- assert(is_equal_approx(s.parties.bands[0].actors[0].scale.x,1.2))
+ assert(s.parties.bands[0].batch.multimesh.visible_instance_count==20)
+ assert(is_equal_approx(s.parties.size_factor,1.2))
  var config=ConfigFile.new()
  assert(config.load(menu.SAVE)==OK and config.get_value("graphics","preset")==4)
  menu.values=initial

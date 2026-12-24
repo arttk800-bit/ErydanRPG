@@ -6,9 +6,12 @@ var bands=[]
 var roster=[]
 var limit=-1
 var nav=preload("res://navigation.gd").new()
-var banners_only=false
+var display_cap=200
+var clock=0.
+var crowd=preload("res://crowd.gd").new()
+func delay_for(lane):return fmod(lane*.377,1.)*.56
 var base_count=-1
-const DISPLAY_CAP=20
+
 func configure(own,enemy):
  limit=own+enemy
  for i in bands.size():bands[i].enabled=i<own
@@ -43,8 +46,11 @@ func release(b):
  if b.node!=null:
   b.node.queue_free()
   b.node=null
+  b.batch=null
   b.actors.clear()
 func initialize(b):
+ b.batch=null
+ b.front=0
  b.enabled=true
  b.hold=false
  b.style=0
@@ -74,7 +80,7 @@ func resize_one(b,n):
  n=clampi(n,1,1000)
  b.size=n
  b.max_size=n
- if b.node!=null and b.actors.size()!=mini(n,DISPLAY_CAP):release(b)
+
 func resize_bands(number):
  if base_count==number:return
  base_count=number
@@ -278,7 +284,7 @@ func spawn(b):
  b.light.omni_attenuation=1.5
  b.node.add_child(b.light)
 func fill_actors(b):
- for j in mini(b.size,DISPLAY_CAP):
+ for j in b.size:
   var kind=models.PEOPLE[(j+b.team)%4]
   if b.has("wild"):
    kind=models.BEARS[j%2] if b.bear else models.WOLVES[j%2]
@@ -318,31 +324,52 @@ func begin(a,b):
  var last=sample_at(b,b.distance)
  for j in 9:
   if flora.height(first.lerp(last,j/8.))<.13:return
+ var axis=first.direction_to(last)
+ if axis.length_squared()<.1:axis=Vector2.RIGHT
+ var lanes=clampi(ceili(sqrt(mini(a.size,b.size))*1.12),1,32)
+ lanes=mini(lanes,mini(a.size,b.size))
+ var strikes=[]
+ for lane in lanes:strikes.append(1.28+delay_for(lane))
  for side in [a,b]:
   side.fighting=true
   side.meet=(first+last)*.5
-  side.axis=(last-first).normalized()*(1. if side==a else -1.)
+  side.axis=axis*(1. if side==a else -1.)
+  side.line=axis
+  side.start_time=clock
+  side.front=lanes
+  side.hits=[]
+  side.hits.resize(lanes)
+  side.hits.fill(-10.)
   side.reform=0.
- encounters.append([a,b,1.3])
-
-func resolve(dt):
+ encounters.append([a,b,strikes])
+func resolve(_dt):
  for idx in range(encounters.size()-1,-1,-1):
   var duel=encounters[idx]
-  duel[2]-=dt
-  if duel[2]>0.:continue
-  duel[2]=rng.randf_range(.85,1.34)
   var a=duel[0]
   var b=duel[1]
-  var winner=a if rng.randf()<float(a.size)/(a.size+b.size) else b
-  var loser=b if winner==a else a
-  # Each exchange represents a fraction of the engaged formations.
-  var scale=maxi(ceili(mini(a.size,b.size)*.10),ceili(maxi(a.size,b.size)*.028))
-  var loss=mini(loser.size,maxi(1,roundi(scale*rng.randf_range(.8,1.3))))
-  loser.size-=loss
-  if scale>1:winner.size=maxi(1,winner.size-floori(loss*rng.randf_range(.24,.56)))
-  loser.blink=.32
-  winner.pulse=.4
-  if loser.size>0:continue
+  var elapsed=clock-a.start_time
+  var loser=null
+  var winner=null
+  for lane in mini(duel[2].size(),mini(a.size,b.size)):
+   if lane>=mini(a.size,b.size):break
+   var at=duel[2][lane]
+   if elapsed<at:continue
+   duel[2][lane]+=.59
+   var first=roundi((at-1.28-delay_for(lane))/.59)%2==0
+   var attacker=a if first else b
+   var victim=b if first else a
+   var odds=clampf(.23+.52*attacker.size/float(a.size+b.size),.25,.72)
+   if rng.randf()>odds:continue
+   victim.hits[lane]=clock
+   victim.blink=.24
+   attacker.pulse=.4
+   var loss=maxi(1,ceili(attacker.size*.058/duel[2].size()))
+   victim.size=maxi(0,victim.size-loss)
+   if victim.size==0:
+    loser=victim
+    winner=attacker
+    break
+  if loser==null:continue
   for side in [a,b]:
    side.fighting=false
    side.cooldown=22.
@@ -356,6 +383,8 @@ func resolve(dt):
   encounters.remove_at(idx)
 
 func simulate(dt):
+ if dt<=0.:return
+ clock+=dt
  move_links(dt)
  for b in roster:
   if not b.enabled:continue
@@ -390,23 +419,36 @@ func simulate(dt):
  resolve(dt)
 
 func advance(delta,focus,span):
- simulate(minf(.25,delta))
- for animal in fauna:animal.distance=fposmod(animal.distance+minf(delta,.25)*animal.speed,animal.length)
+ var remaining=delta
+ while remaining>0.:
+  var dt=minf(.1,remaining)
+  simulate(dt)
+  remaining-=dt
+ crowd.material.set_shader_parameter("sim_clock",clock)
+ for animal in fauna:animal.distance=fposmod(animal.distance+delta*animal.speed,animal.length)
  var height=size_factor*get_viewport().size.x/maxf(span,1.)
  for b in roster+crossings+fauna:
   if not b.enabled or not b.active:continue
   var head=sample_at(b,b.distance)
-  if span>380. or head.distance_to(focus)>span*.95+11.+mini(b.size,DISPLAY_CAP)*spacing:
+  var army=not b.is_link and not b.has("wild")
+  var radius=span*.76+12.+(minf(50.,sqrt(mini(b.size,display_cap))*1.8)*spacing if army else 0.)
+  if span>380. or head.distance_to(focus)>radius:
    release(b)
    continue
   if b.node==null:spawn(b)
-  var show_models=span<108. and (b.has("wild") or b.is_link or not banners_only)
+  var show_models=span<108. and not army
+  if army:
+   var cap=display_cap
+   if span>220.:cap=mini(cap,64)
+   elif span>120.:cap=mini(cap,180)
+   crowd.render(self,b,head,span,cap)
   if show_models and b.actors.is_empty():fill_actors(b)
   if not show_models and not b.actors.is_empty():
    for a in b.actors:a.queue_free()
    b.actors.clear()
   var base=Vector3(head.x,ground(head),head.y)
   b.flag.position=base
+  if b.fighting:b.flag.position-=Vector3(b.axis.x,0,b.axis.y)*b.reform*size_factor
   b.flag.scale=Vector3.ONE*size_factor*clampf(span/39.,1.,6.5)
   b.flag.rotation.y=get_viewport().get_camera_3d().rotation.y
   b.light.visible=not b.has("wild") and night>.01 and span<88.
@@ -416,13 +458,8 @@ func advance(delta,focus,span):
   if b.tag.visible:
    b.tag.pixel_size=span*.00072
    b.tag.position=base+Vector3.UP*(size_factor*2.05+span*.021)
-   if b.fighting:
-    b.tag.position+=Vector3(b.axis.x,0,b.axis.y)*(-.036*span)
-    b.tag.text="%d"%b.size
-    b.tag.modulate=Color("ff7856") if b.blink>0. else Color("fff3d4")
-   else:
-    b.tag.text=b.message
-    b.tag.modulate=Color("ffdb83")
+   b.tag.text=b.message
+   b.tag.modulate=Color("ffdb83")
   for j in b.actors.size():
    var actor=b.actors[j]
    actor.scale=Vector3.ONE*size_factor
@@ -456,15 +493,6 @@ func advance(delta,focus,span):
     else:pt=sample_at(b,b.distance-b.direction*j*gap)
    var phase=along*9.+j*.3
    var swing=0.
-   if b.reform>0.:
-    var row=floori(j/4.)
-    var across=(j%4-(mini(4,b.size-row*4)-1)*.5)*.62*size_factor
-    var dest=b.meet-b.axis*(.54+row*.63)*size_factor+Vector2(-b.axis.y,b.axis.x)*across
-    swing=sin(PI*b.pulse/.4)
-    dest+=b.axis*(swing*.17-b.blink*.26)
-    var next=pt.lerp(dest,b.reform)
-    if flora.height(next)>.11:pt=next
-    dir=dir.lerp(b.axis,b.reform)
    actor.position=Vector3(pt.x,ground(pt)+(.0 if b.hold else .028*size_factor*absf(sin(phase))),pt.y)
    actor.get_child(2).position=Vector3(pt.x,actor.position.y,pt.y)
    actor.get_child(2).visible=shadows and span<80.

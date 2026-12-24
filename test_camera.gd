@@ -19,11 +19,11 @@ func test():
  scene.pan(Vector2(50000,50000))
  assert(scene.target==Vector2.ZERO)
  scene.zoom(.001)
- assert(scene.width==4.5)
+ assert(scene.width==scene.MIN_SPAN)
  scene.target=Vector2(418,454)
  scene.focus=scene.target
- scene.width=34.
- scene.span=34.
+ scene.width=54.
+ scene.span=54.
  var center=Vector2(500,350)
  var arm=Vector2(190,0)
  scene.fingers={2:center-arm,8:center+arm}
@@ -38,7 +38,7 @@ func test():
    scene._input(drag)
   scene.apply_pair()
   assert(absf(angle_difference(scene.yaw,j*PI/36.))<.001)
-  assert(absf(scene.width-34.)<.003 and is_equal_approx(scene.tilt,.80))
+  assert(absf(scene.width-54.)<.003 and is_equal_approx(scene.tilt,.80))
  scene.reset_pair()
  for id in [2,8]:scene.fingers[id]+=Vector2(0,40)
  scene.apply_pair()
@@ -47,7 +47,7 @@ func test():
  scene.fingers[2].x-=50
  scene.fingers[8].x+=50
  scene.apply_pair()
- assert(scene.width<28 and absf(scene.yaw)<.001)
+ assert(scene.width>=scene.MIN_SPAN and scene.width<46. and absf(scene.yaw)<.001)
  scene.fingers.clear()
  scene.reset_pair()
  var tile=Vector2i(26,28)

@@ -8,6 +8,9 @@ func project(p):
 func pin(b):
  var w=ui.world
  var p=project(w.parties.sample_at(b,b.distance))
+ if b.fighting:
+  var away=project(b.meet-b.axis*3.)-project(b.meet)
+  return project(b.meet)+away.normalized()*clampf(size.x*5./w.span,64.,195.)
  var lift=clampf(w.parties.size_factor*size.x*1.98/maxf(w.span,1.),24.,160.) if w.span<=380. else 12.
  return p-Vector2(0,lift+14)
 func _process(_delta):queue_redraw()
@@ -51,7 +54,7 @@ func _draw():
    var crowded=false
    for other in used:
     if rect.intersects(other):crowded=true;break
-   if crowded and picked:
+   if crowded and (picked or b.fighting):
     for j in range(1,7):
      var moved=Rect2(rect.position+Vector2(0,32*ceili(j*.5)*(1 if j%2 else -1)),rect.size)
      if moved.position.y<0 or moved.end.y>size.y:continue

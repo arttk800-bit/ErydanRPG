@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+uniform float sim_clock;
 uniform float strength=0.56;
 uniform vec3 storm;
 uniform float density;
@@ -12,7 +13,7 @@ float hash(vec2 p){
  return fract((q.x+q.y)*q.z);
 }
 float layer(vec2 pixel,float speed,float stride,float rain,float gale){
- float s=TIME*speed;
+ float s=sim_clock*speed;
  float skew=.23+gale*1.65;
  vec2 p=vec2(pixel.x-pixel.y*skew,pixel.y-s);
  p.x+=sin(s*.042+floor(p.y/stride)*.33)*2.*(1.-rain);

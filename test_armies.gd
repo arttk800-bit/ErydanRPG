@@ -14,9 +14,9 @@ func test():
  for b in p.roster:total+=b.size
  assert(total==63000)
  p.advance(.01,s.focus,29.)
- for b in p.roster:assert(b.actors.size()<=20)
- assert(p.bands[0].actors.size()==20)
- o.values.banners=1
+ for b in p.roster:assert(b.actors.is_empty())
+ assert(p.bands[0].batch.multimesh.visible_instance_count==200)
+ o.values.cap=7
  o.values.enemies=0
  o.apply()
  p.advance(.01,s.focus,29.)

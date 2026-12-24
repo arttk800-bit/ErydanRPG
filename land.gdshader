@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+uniform float sim_clock;
 uniform sampler2D field : filter_linear,repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
 uniform sampler2D canopy_map : filter_linear_mipmap,repeat_disable;
@@ -62,8 +63,8 @@ void fragment(){
  float coast=z+(n-.5)*.24;
  vec3 c;
  if(coast<0.){
-  vec2 sea_uv=p+vec2(.31*sin(p.y*1.6+TIME*.5),.16*sin(p.x*1.7+TIME*.7));
-  float w=.62*noise2(sea_uv*vec2(1.7,5.3)+vec2(.17,TIME*.54))+.38*noise2(sea_uv.yx*vec2(2.4,1.8)-TIME*.27);
+  vec2 sea_uv=p+vec2(.31*sin(p.y*1.6+sim_clock*.5),.16*sin(p.x*1.7+sim_clock*.7));
+  float w=.62*noise2(sea_uv*vec2(1.7,5.3)+vec2(.17,sim_clock*.54))+.38*noise2(sea_uv.yx*vec2(2.4,1.8)-sim_clock*.27);
   float d=-coast;
   c=mix(vec3(.29,.48,.45),vec3(.11,.29,.33),smoothstep(.0,1.15,d));
   c=mix(c,vec3(.054,.133,.188),smoothstep(.7,8.,d));
@@ -114,7 +115,7 @@ void fragment(){
   c*=1.-dim*(.42+.58*daylight)*(1.-.68*cloud);
  }
  if(coast<0.){
-  float glitter=pow(max(0.,noise2(p*vec2(1.85,5.5)+vec2(TIME*.25,TIME*.6))),8.);
+  float glitter=pow(max(0.,noise2(p*vec2(1.85,5.5)+vec2(sim_clock*.25,sim_clock*.6))),8.);
   c+=vec3(.87,.64,.33)*glitter*.23*daylight*(1.-farview);
   float inland=texture(fresh,(p+.5)/vec2(1536.,1024.)).r;
   float frost=smoothstep(.03,.24,freeze-.27*min(-coast,1.)-.35*noise2(p*.19)-.035*small)*inland;
