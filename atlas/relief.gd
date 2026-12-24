@@ -1,0 +1,239 @@
+extends Node3D
+const N=513
+const SIDE=64
+var height=PackedFloat32Array()
+var normals=PackedVector3Array()
+var lut:ImageTexture
+var leaves=ShaderMaterial.new()
+var ground=ShaderMaterial.new()
+var water=ShaderMaterial.new()
+var sky_mat=ShaderMaterial.new()
+var sea
+var tiles=[]
+var bands=[]
+var rng=RandomNumberGenerator.new()
+var fir
+var deciduous
+var stone
+var patches=FastNoiseLite.new()
+var scatter=FastNoiseLite.new()
+var level=1
+var total=0
+
+func sample(x:int,z:int)->float:
+ return height[clampi(z,0,512)*N+clampi(x,0,512)]
+
+func altitude(x:float,z:float)->float:
+ x=clampf(x+256,0,511.9999)
+ z=clampf(z+256,0,511.9999)
+ var i=int(x)
+ var j=int(z)
+ var u=x-i
+ var v=z-j
+ var a=sample(i,j)
+ var b=sample(i+1,j)
+ var c=sample(i,j+1)
+ var d=sample(i+1,j+1)
+ if u+v<=1:return a+(b-a)*u+(c-a)*v
+ return d+(b-d)*(1-v)+(c-d)*(1-u)
+
+func prepare():
+ rng.seed=7747
+ var data=FileAccess.get_file_as_bytes("res://relief.bin")
+ assert(data.size()==N*N*2)
+ var bytes=PackedByteArray()
+ bytes.resize(N*N)
+ height.resize(N*N)
+ normals.resize(N*N)
+ for i in N*N:
+  var h=data.decode_s16(i*2)/256.
+  height[i]=h
+  bytes[i]=clampi(roundi((2.-h)*255./12),0,255)
+ for j in N:
+  for i in N:
+   normals[j*N+i]=Vector3(sample(i-1,j)-sample(i+1,j),2,sample(i,j-1)-sample(i,j+1)).normalized()
+ var img=Image.create_from_data(256,256,false,Image.FORMAT_RGBA8,FileAccess.get_file_as_bytes("res://noise.bin"))
+ img.generate_mipmaps()
+ lut=ImageTexture.create_from_image(img)
+ leaves.shader=preload("res://leaf.gdshader")
+ leaves.set_shader_parameter("lut",lut)
+ ground.shader=preload("res://ground.gdshader")
+ water.shader=preload("res://water.gdshader")
+ sky_mat.shader=preload("res://sky.gdshader")
+ for m in [ground,water,sky_mat]:m.set_shader_parameter("lut",lut)
+ water.set_shader_parameter("depth_lut",ImageTexture.create_from_image(Image.create_from_data(N,N,false,Image.FORMAT_L8,bytes)))
+ sea=MeshInstance3D.new()
+ var plane=PlaneMesh.new()
+ plane.size=Vector2(1850,1850)
+ plane.subdivide_width=150
+ plane.subdivide_depth=150
+ sea.mesh=plane
+ sea.material_override=water
+ sea.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ add_child(sea)
+ for k in [1,2,4,8]:bands.append(indices(k))
+ fir=plant(0)
+ deciduous=plant(1)
+ stone=plant(2)
+ patches.seed=2870
+ patches.frequency=.049
+ scatter.seed=308
+ scatter.frequency=.014
+
+func indices(step):
+ var idx=PackedInt32Array()
+ var width=SIDE+1
+ for j in range(0,SIDE,step):
+  for i in range(0,SIDE,step):
+   var a=j*width+i
+   var b=a+step
+   var c=a+step*width
+   var d=c+step
+   idx.append_array(PackedInt32Array([a,b,c,c,b,d]))
+ for edge in 4:
+  var offset=width*width+edge*width
+  for i in range(0,SIDE,step):
+   var a=edge_index(edge,i)
+   var b=edge_index(edge,i+step)
+   var c=offset+i
+   var d=c+step
+   idx.append_array(PackedInt32Array([a,b,c,b,d,c]))
+ return idx
+
+func edge_index(edge,i):
+ return [i,SIDE*(SIDE+1)+i,i*(SIDE+1),i*(SIDE+1)+SIDE][edge]
+
+func chunk(cx,cz):
+ var v=PackedVector3Array()
+ var n=PackedVector3Array()
+ var high=-10.
+ var cl=PackedColorArray()
+ for j in range(cz,cz+65):
+  for i in range(cx,cx+65):
+   var h=height[j*N+i]
+   high=maxf(high,h)
+   v.append(Vector3(i-256,h,j-256))
+   n.append(normals[j*N+i])
+   var density=patches.get_noise_2d(i-256,j-256)*.73+scatter.get_noise_2d(i-256,j-256)*.36
+   cl.append(Color(smoothstep(-.06,.25,density)*smoothstep(.3,1.4,h)*(1-smoothstep(16,26,h)),0,0))
+ if high<-.08:return
+ for edge in 4:
+  for i in 65:
+   var idx=edge_index(edge,i)
+   v.append(v[idx]-Vector3.UP*minf(13.,maxf(.6,v[idx].y*.58+1.6)))
+   n.append(n[idx])
+   cl.append(cl[idx])
+ var arr=[]
+ arr.resize(Mesh.ARRAY_MAX)
+ arr[Mesh.ARRAY_VERTEX]=v
+ arr[Mesh.ARRAY_NORMAL]=n
+ arr[Mesh.ARRAY_COLOR]=cl
+ arr[Mesh.ARRAY_INDEX]=bands[0]
+ var mesh=ArrayMesh.new()
+ mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr,[],{1.15:bands[1],2.65:bands[2],5.7:bands[3]})
+ var tile=MeshInstance3D.new()
+ tile.mesh=mesh
+ tile.material_override=ground
+ add_child(tile)
+ var foliage=[]
+ for j in 2:
+  for i in 2:
+   vegetation(cx+i*32-256,cz+j*32-256,foliage)
+ tiles.append([tile,foliage])
+
+func tri(st,a,b,c,color):
+ var norm=(c-a).cross(b-a).normalized()
+ if norm.y<0:norm=-norm
+ for pt in [a,b,c]:
+  st.set_color(color)
+  st.set_normal(norm)
+  st.add_vertex(pt)
+
+func ring(st,p,r,h,count,color,ragged,cap):
+ var rim=[]
+ var offset=rng.randf()*TAU
+ for j in count:
+  var angle=offset+TAU*j/count
+  var rad=r*rng.randf_range(.74,1.24)
+  if ragged and j%2:rad*=.63
+  rim.append(p+Vector3(cos(angle)*rad,rng.randf_range(-.26,.28)*h,sin(angle)*rad))
+ for j in count:
+  var a=rim[j-1]
+  var b=rim[j]
+  tri(st,a,b,p+Vector3(0,h,0),color*rng.randf_range(.79,1.08))
+  if cap:tri(st,b,a,p-Vector3.UP*h*.73,color*.78)
+
+func plant(kind):
+ var st=SurfaceTool.new()
+ st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ if kind!=2:ring(st,Vector3(0,-.17,0),.049,.97,5,Color("422f23"),false,false)
+ if kind==0:
+  for j in 6:
+   ring(st,Vector3(.013*sin(j),.13+j*.138,0),.294-j*.032,.44-.034*j,14,Color("1c3729").lightened(j*.011),true,false)
+ elif kind==1:
+  for j in 6:
+   var pt=Vector3(cos(j*2.52)*.19,.47+j*.059,sin(j*2.52)*.19)
+   ring(st,pt,.27,.273,7,Color("7d883d").darkened((5-j)*.061),false,true)
+ else:
+  ring(st,Vector3(0,.12,0),.76,.61,7,Color("8b8477"),false,true)
+ var m=st.commit()
+ var mat=StandardMaterial3D.new()
+ mat.vertex_color_use_as_albedo=true
+ mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+ mat.roughness=1.
+ m.surface_set_material(0,mat if kind==2 else leaves)
+ return m
+
+func vegetation(x,z,out):
+ var groups=[[],[],[]]
+ var base=patches.get_noise_2d(x+16,z+16)
+ for i in 575:
+  var a=x+32*rng.randf()
+  var b=z+32*rng.randf()
+  var h=altitude(a,b)
+  if h<.18 or h>42:continue
+  var norm=normals[roundi(b+256)*N+roundi(a+256)]
+  var patch=patches.get_noise_2d(a,b)
+  var region=scatter.get_noise_2d(a,b)
+  var kind=0
+  var scale_factor=rng.randf_range(1.35,3.23)
+  var col=Color.WHITE
+  if norm.y<.76 or i%23==0:
+   if rng.randf()>.11 or norm.y<.51:continue
+   kind=2
+   scale_factor*=rng.randf_range(.1,.55)
+   col=Color("b8b9b1")
+  else:
+   if h<.68 or h>25+region*12 or patch*.73+region*.36+base*.1<rng.randf_range(.017,.316):continue
+   if h<11 and region<.12 and rng.randf()<.69:
+    kind=1
+    col=Color("ec953a") if patch>.32 else Color("abbc95")
+   else:col=Color("c5dcdb") if rng.randf()<.5 else Color("fcf6c3")
+  var tr=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_factor),Vector3(a,h-.035,b))
+  groups[kind].append([tr,col*rng.randf_range(.76,1.07)])
+ for k in 3:
+  var group=groups[k]
+  if group.is_empty():continue
+  var mm=MultiMesh.new()
+  mm.transform_format=MultiMesh.TRANSFORM_3D
+  mm.use_colors=true
+  mm.mesh=[fir,deciduous,stone][k]
+  mm.instance_count=group.size()
+  for i in group.size():
+   mm.set_instance_transform(i,group[i][0])
+   mm.set_instance_color(i,group[i][1])
+  total+=group.size()
+  var node=MultiMeshInstance3D.new()
+  node.multimesh=mm
+  add_child(node)
+  out.append(node)
+
+func quality(q):
+ level=q
+ for tile in tiles:
+  tile[0].lod_bias=[.48,1.,1.62][q]
+  for item in tile[1]:
+   item.cast_shadow=0 if q==0 else 1
+   item.visibility_range_end=[114,211,395][q]
+   item.visibility_range_end_margin=7
+   item.multimesh.visible_instance_count=ceili(item.multimesh.instance_count*[.41,.79,1.][q])
