@@ -43,6 +43,7 @@ void fragment(){
  float track=texture(wear,uv/512.+.5).r;
  float edge=smoothstep(.035,.74,track*(.84+.35*rough)+.11*(grain.b-.5));
  col=mix(col,mix(vec3(.32,.204,.106),vec3(.74,.57,.34),rough)*(.87+.16*grain.g),edge*.95);
+ col=mix(col,vec3(.39,.263,.165)*(.58+rough*.68),smoothstep(.05,.95,COLOR.g)*.91);
  ALBEDO=col;
  ROUGHNESS=1.;
 }

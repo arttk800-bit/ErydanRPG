@@ -24,6 +24,10 @@ var world=preload("res://lands.gd").new()
 var selected=-1
 var page=0
 var blueprint=-2
+var fabric=2
+var annex=-1
+var span=3
+var raid=false
 var plot=Vector2.INF
 var turn=0
 var issue=""
@@ -82,6 +86,11 @@ func _ready():
  await get_tree().process_frame
  add_child(terrain)
  terrain.prepare()
+ if not test and not capture:
+  terrain.trenches=cfg.get_value("world","trenches",{})
+  terrain.revise(cfg.get_value("world","edits",{}),false,false)
+  world.works=cfg.get_value("world","works",[])
+  world.earth=cfg.get_value("world","earth",{})
  terrain.add_child(company)
  company.setup(terrain)
  terrain.add_child(world)
@@ -124,13 +133,14 @@ func _ready():
  camera.current=true
  camera.fov=49
  camera.far=1200
- camera.near=.23
+ camera.near=.065
  preset(0,true)
  camera_step(1)
  for i in 64:
   terrain.chunk(i%8*64,int(i/8)*64)
   progress=.12+.88*(i+1)/64.
   if i%5==4:await get_tree().process_frame
+ terrain.clear_area(terrain.edits)
  for i in world.lots.size():world.clear_trees(i)
  graphics()
  print("ATLAS_READY ",terrain.tiles.size()," tiles, ",terrain.total," instances")
@@ -165,6 +175,10 @@ func save_prefs(path=CFG,tracks_path="user://wear.dat"):
  cfg.set_value("world","lots",world.lots)
  cfg.set_value("world","stored",world.stored)
  cfg.set_value("world","claims",world.claims)
+ cfg.set_value("world","works",world.works)
+ cfg.set_value("world","earth",world.earth)
+ cfg.set_value("world","edits",terrain.edits)
+ cfg.set_value("world","trenches",terrain.trenches)
  cfg.save(path)
  var file=FileAccess.open_compressed(tracks_path,FileAccess.WRITE)
  if file:file.store_buffer(world.wear.get_data())
@@ -195,7 +209,7 @@ func camera_step(dt):
  var high=sin(angle)*distance
  var eye=focus+dir*radius
  var ground=terrain.altitude(eye.x,eye.y)
- var low=maxf(2.6,ground+1.65)
+ var low=lerpf(maxf(.85,ground+.61),maxf(2.6,ground+1.65),smoothstep(2.,6.,distance))
  var target=maxf(0,terrain.altitude(focus.x,focus.y))*4.
  var guard=low
  var reach=clampf(distance*.115,1.3,12.)
@@ -204,7 +218,7 @@ func camera_step(dt):
   var p=focus+offset*reach
   target+=maxf(0,terrain.altitude(p.x,p.y))
   p=eye+offset*minf(4.,reach)
-  guard=maxf(guard,terrain.altitude(p.x,p.y)+1.2)
+  guard=maxf(guard,terrain.altitude(p.x,p.y)+lerpf(.36,1.2,smoothstep(2.,6.,distance)))
  # Smooth only the terrain offset, keep zoom and tilt in sync.
  target=maxf(guard-high,target/12.+.6)
  if dt>=.9:elevation=target
@@ -212,7 +226,7 @@ func camera_step(dt):
   var rate=clampf(distance*.39,6.,66.)
   elevation=move_toward(elevation,lerpf(elevation,target,1.-exp(-dt*5.)),rate*dt)
  elevation=maxf(elevation,low-high)
- camera.position=Vector3(eye.x,clampf(high+elevation,2.6,625.),eye.y)
+ camera.position=Vector3(eye.x,clampf(high+elevation,.85,625.),eye.y)
  camera.rotation=Vector3(-angle,yaw,0)
  env.fog_density=.46/maxf(204.,distance*2.48+136.)
  sun.directional_shadow_max_distance=minf(445.,distance*1.72+45.)
@@ -221,6 +235,12 @@ func camera_step(dt):
 func _process(dt):
  if not loading:
   if not settings:
+   if not capture and not test:
+    world.progress_jobs(minf(.2,dt)*company.SPEED[company.pace])
+    if world.changed:
+     save_prefs()
+     world.changed=false
+     hud.queue_redraw()
    var arrival=company.march(minf(.1,dt))
    if arrival>=0:
     show_lot(arrival)
@@ -228,6 +248,7 @@ func _process(dt):
    if company.paused and prefs.camp!=company.point and not test and not capture:save_prefs()
    if follow:goal=company.point
    camera_step(minf(.1,dt))
+   company.marker.visible=distance>6.
    if not company.paused or company.timer>0:hud.queue_redraw()
    world.tick(minf(dt,.1),camera.position)
    if distance>23 or not fingers.is_empty() or focus.distance_to(goal)>.002 or abs(distance-zoom)>.002 or abs(yaw-heading)>.002 or abs(pitch-tilt)>.002:hud.queue_redraw()
@@ -313,7 +334,7 @@ func drag(id,p):
   var a=prev-other
   var b=p-other
   if minf(a.length(),b.length())>38:
-   zoom=clampf(zoom*a.length()/b.length(),5.,542.)
+   zoom=clampf(zoom*a.length()/b.length(),1.7,542.)
    heading=wrapf(heading+a.angle_to(b),-PI,PI)
    tilt=clampf(tilt+delta.y*47./height,19.,82.)
  if delta.length()>.3:
@@ -331,7 +352,7 @@ func _input(e):
  elif e is InputEventMouseButton and e.device!=-1:
   if e.button_index==MOUSE_BUTTON_LEFT:press(-1,e.position,e.pressed)
   elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-   zoom=clampf(zoom*(.86 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.16),5.,542.)
+   zoom=clampf(zoom*(.86 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.16),1.7,542.)
  elif e is InputEventMouseMotion and e.device!=-1:
   if not loading and not settings and not clean and shop<0 and blueprint==-2 and e.button_mask==0:
    hover=pick_lot(e.position)
@@ -349,13 +370,49 @@ func command(id):
   "close":
    clear_preview()
    blueprint=-2
+   annex=-1
    shop=-1
    selected=-1
-  "build":
+  "material":
+   fabric=(fabric+1)%3
+   if plot!=Vector2.INF:inspect_plot(plot)
+  "span":
+   span={2:3,3:5,5:2}[span]
+   if plot!=Vector2.INF:inspect_plot(plot)
+  "earth":
+   if not world.earth.is_empty():
+    world.earth.paused=not world.earth.paused
+    world.changed=true
+  "freeze":
+   var job=world.works[selected]
+   job.paused=not job.paused
+   if job.looted and not job.paused:
+    job.looted=false
+    world.renew(selected)
+   world.changed=true
+   raid=false
+  "raid":
+   if not raid:
+    raid=true
+    note="Повторите для подтверждения"
+   else:
+    var job=world.works[selected]
+    job.paused=true
+    job.looted=true
+    job.progress=maxf(0.,job.progress-.26)
+    world.renew(selected)
+    note="Часть материалов утрачена"
+    raid=false
+  "build","annex":
+   annex=selected if id=="annex" else -1
    clear_preview()
    company.paused=true
    follow=false
-   if distance>32:
+   if annex>=0:
+    goal=world.lots[annex][1]
+    zoom=17.
+    tilt=58.
+   elif distance>32:
     goal=focus if active!=0 else company.point
     zoom=22.
     tilt=52.
@@ -363,6 +420,9 @@ func command(id):
    selected=-1
    blueprint=-1
    hint=0
+  "catalog":
+   clear_preview()
+   blueprint=-1
   "turn":
    turn=(turn+1)%4
    if plot!=Vector2.INF:inspect_plot(plot)
@@ -388,7 +448,7 @@ func command(id):
    else:note=company.message
   "formation":
    company.formation=(company.formation+1)%3
-   company.pose(0.)
+   company.settled=false
    company.alert(["Клин","Шеренга","Колонна"][company.formation])
   "pace":company.pace=(company.pace+1)%3
   "pause":
@@ -500,6 +560,9 @@ func paint():
  for j in 6:
   button(["Долина","Озеро","Побережье","Обзор","Ирмград","Златое"][j],Vector2(m.x+91+(j-2.5)*175,h-58),164,j,j==active)
  button("Строить",Vector2(122,h-58),172,"build")
+ if not world.earth.is_empty():
+  var job=world.earth
+  button(("Продолжить" if job.paused else "Работы") + " %d%%"%int(job.time/job.duration*100),Vector2(156,h-144),248,"earth",job.paused)
  var occupied=[]
  for i in world.groups.size():
   if distance<22 or (world.groups[i].size()<2 and distance<32):continue
@@ -512,7 +575,7 @@ func paint():
    if abs(other.x-loc.x)<186 and abs(other.y-loc.y)<68:blocked=true
   if not blocked:
    occupied.append(loc)
-   button(world.names[i] if world.groups[i].size()>1 else "Постройка",loc,179,4+i)
+   button(world.names[i] if world.ready_count(i)>=2 else "Участок",loc,179,4+i)
  if hover>=0 and not OS.has_feature("mobile") and fingers.is_empty() and not capture:
   var row=world.lots[hover]
   var text=world.title(row[3])+"   ·   "+world.TYPES[row[0]]+"   ·   Зданий "+str(world.groups[row[3]].size())
@@ -543,56 +606,70 @@ func draw_route():
   elif hud.get_rect().has_point(pos):hud.draw_circle(pos,2.8,GOLD)
 
 func frames():
- for i in ([4,1,0] if ui_preview else [4,5,0]):
-  if ui_preview:
-   prefs.pixel=i==4
-   graphics()
-   shop=-1
-   if i==0:
-    company.order(company.GATES[1],1)
-    company.paused=true
-   hint=0
-   settings=i==1
-   hud.queue_redraw()
-  preset(i,true)
-  if ui_preview and i==4:
-   show_group(0)
-   focus=goal
-   distance=zoom
-  if ui_preview and i==0:
-   command("build")
-   command(100002)
-   inspect_plot(Vector2(-42,0))
-   focus=plot
+ if "--people" in OS.get_cmdline_user_args():
+  for i in [1,2,5,7,10,14,17,19,23,26]:
+   var actor=world.locals[0].people[i][0]
+   focus=Vector2(actor.position.x,actor.position.z)
    goal=focus
-   distance=12.
+   distance=1.74
    zoom=distance
-   tilt=45.
-   pitch=tilt
-  if ui_preview and i==1:
-   settings=false
-   show_lot(1)
-   focus=goal
-   distance=zoom
-   pitch=tilt
-   yaw=heading
-   hud.queue_redraw()
-  if not ui_preview and i==0:
-   for site in [1,0,1,0]:
-    company.order(company.GATES[site])
-    for k in 4000:
-     company.march(.05)
-     if company.paused:break
-   world.tick(.25,camera.position)
-   focus=Vector2(7,11)
-   goal=focus
-   distance=27.
-   zoom=distance
-   pitch=48.
+   pitch=20.
    tilt=pitch
-   yaw=-.62
+   yaw=actor.rotation.y+.37
    heading=yaw
+   camera_step(1)
+   await RenderingServer.frame_post_draw
+   get_viewport().get_texture().get_image().save_png(OS.get_environment("ATLAS_OUTPUT")+"/people"+str(i)+".png")
+  get_tree().quit()
+  return
+ var b=world.put(1,Vector2(-42,0),0,-1,2)
+ world.clear_trees(b)
+ for i in [0,1,2,3,4,5]:
+  hint=0
+  shop=-1
+  settings=false
+  var look=Vector2(-42,0)
+  zoom=7.
+  heading=.47
+  tilt=25.
+  if i==0:
+   look=company.point
+   zoom=2.35
+   tilt=20.
+   heading=.19
+  if i==1:
+   world.progress_jobs(28.)
+   world.works[b].paused=ui_preview
+   if ui_preview:show_lot(b)
+   zoom=6.
+  if i==2:
+   world.works[b].paused=false
+   world.progress_jobs(50.)
+  if i==3:
+   var area=world.zones(Vector2(-36,4),1,0,5)
+   world.start_soil(area,1)
+   for k in 4:world.progress_jobs(4.)
+   look=Vector2(-36,4)
+   zoom=12.
+   tilt=46.
+  if i==4:
+   look=Vector2(-11,-2)
+   zoom=25.
+   tilt=38.
+  if i==5:
+   var resident=world.locals[0].people[12][0]
+   look=Vector2(resident.position.x,resident.position.z)
+   heading=resident.rotation.y+.28
+   zoom=1.72
+   tilt=20.
+  focus=look
+  goal=focus
+  distance=zoom
+  pitch=tilt
+  yaw=heading
   camera_step(1)
+  company.marker.visible=distance>6.
+  hud.queue_redraw()
   for j in 3:await get_tree().process_frame
   await RenderingServer.frame_post_draw
   get_viewport().get_texture().get_image().save_png(OS.get_environment("ATLAS_OUTPUT")+"/view"+str(i+int(ui_preview)*10)+".png")
@@ -654,7 +731,7 @@ func checks():
  command("close")
  var count=world.groups.size()
  for x in [-42,-38]:
-  command("build")
+  command("build" if x==-42 else "annex")
   command(100000)
   inspect_plot(Vector2(x,0))
   print("LOT CHECK ",x," ",issue)
@@ -662,10 +739,55 @@ func checks():
  if world.groups.size()!=count+1 or world.groups.back().size()!=2:bad+=1
  if world.reason(0,Vector2(-42,0),0)=="":bad+=1
  if world.reason(0,Vector2(20,11),0)=="":bad+=1
+ var last=world.lots.size()-1
+ world.progress_jobs(16.)
+ if world.stage(last)!=2:bad+=1
+ show_lot(last)
+ command("freeze")
+ var progress=world.works[last].progress
+ world.progress_jobs(45.)
+ if world.works[last].progress!=progress:bad+=1
+ command("raid")
+ command("raid")
+ if not world.works[last].looted or world.works[last].progress>=progress:bad+=1
+ command("freeze")
+ world.progress_jobs(60.)
+ if not world.complete(last) or world.ready_count(world.groups.size()-1)!=2:bad+=1
+ if world.courtyard(last)!=last-1:bad+=1
+ if not company.order(world.entrance(last-1)):bad+=1
+ for k in 8000:
+  company.march(1./60)
+  if company.paused:break
+ if not world.in_yard(last):bad+=1
+ print("YARD ",world.courtyard(last)," ERRORS ",bad)
+ var strip=world.zones(Vector2(-36,4),1,0,5)
+ if world.soil_reason(strip)!="Здесь стоит отряд":bad+=1
+ if not company.order(company.GATES[0]):bad+=1
+ for k in 8000:
+  company.march(1./60)
+  if company.paused:break
+ print("DITCH ",world.soil_reason(strip))
+ world.start_soil(strip,1)
+ for j in 4:world.progress_jobs(4.)
+ if world.earth.size()>0 or terrain.trenches.size()!=11:bad+=1
+ if company.available(Vector2i(-36,4)):bad+=1
+ var route=company.grid.get_point_path(Vector2i(-36,1),Vector2i(-36,7))
+ if route.is_empty():bad+=1
+ for pt in route:
+  if terrain.trenches.has(Vector2i(pt)):bad+=1
+ print("DETOUR ",route.size()," ERRORS ",bad)
+ var pad=world.zones(Vector2(-46,8),0,0,2)
+ print("GRADE ",world.soil_reason(pad))
+ world.start_soil(pad,0)
+ for j in 4:world.progress_jobs(6.)
+ if abs(terrain.altitude(-46,8)-terrain.altitude(-44,10))>.01:bad+=1
+ print("GRADING ERRORS ",bad)
  # Exercise actual Variant and compressed trail serialization outside the player save.
  save_prefs("user://test4.cfg","user://test4.bin")
  var restored=ConfigFile.new()
  if restored.load("user://test4.cfg")!=OK or restored.get_value("world","lots")!=world.lots:bad+=1
+ if restored.get_value("world","trenches")!=terrain.trenches:bad+=1
+ if restored.get_value("world","works").size()!=world.works.size():bad+=1
  var cache=FileAccess.open_compressed("user://test4.bin",FileAccess.READ)
  if not cache or cache.get_buffer(cache.get_length())!=world.wear.get_data():bad+=1
  var current=world.lots.size()-1
@@ -725,14 +847,29 @@ func inspect_plot(p):
  clear_preview()
  if p==Vector2.INF:return
  plot=p.round()
+ if blueprint>=7:
+  var zone=world.zones(plot,blueprint-7,turn,span)
+  issue=world.soil_reason(zone)
+  ghost=world.outline(zone,issue=="")
+  return
  issue=world.reason(blueprint,plot,turn)
- ghost=world.model(blueprint,plot,turn,1 if issue=="" else -1)
+ if annex>=0 and issue=="" and plot.distance_to(world.lots[annex][1])>5.2:issue="Поставьте ближе к дому"
+ if not world.earth.is_empty():issue="Дождитесь земляных работ"
+ ghost=world.model(blueprint,plot,turn,1 if issue=="" else -1,fabric)
 
 func build_now():
  if plot==Vector2.INF:return
- issue=world.reason(blueprint,plot,turn)
+ if blueprint>=7:
+  var zone=world.zones(plot,blueprint-7,turn,span)
+  issue=world.soil_reason(zone)
+  if issue!="":return
+  world.start_soil(zone,blueprint-7)
+  command("close")
+  return
+ inspect_plot(plot)
  if issue!="":return
- var idx=world.put(blueprint,plot,turn)
+ var idx=world.put(blueprint,plot,turn,world.lots[annex][3] if annex>=0 else -1,fabric,annex)
+ annex=-1
  var group=world.lots[idx][3]
  world.clear_trees(idx)
  world.residents(group)
@@ -740,7 +877,7 @@ func build_now():
  clear_preview()
  blueprint=-2
  show_lot(idx)
- note="Основано поселение" if world.groups[group].size()==2 else "Построено"
+ note="Работы начаты"
  if not test and not capture:save_prefs()
 
 func show_group(id):
@@ -758,6 +895,7 @@ func show_group(id):
  if world.groups[id].size()==1:show_lot(world.groups[id][0])
 
 func show_lot(i):
+ raid=false
  selected=i
  shop=world.lots[i][3]
  page=int(world.groups[shop].find(i)/5)
@@ -805,7 +943,7 @@ func map_tap(p):
  else:company.order(hit)
 
 func local_access():
- return selected>=0 and company.point.distance_to(world.entrance(selected))<.8 and company.paused
+ return selected>=0 and world.complete(selected) and world.in_yard(selected) and company.paused
 
 func charge(buy):
  var lumber=world.lots[selected][0]==5
@@ -842,9 +980,9 @@ func interact(id):
    shop=-1
    company.alert("Обзор с башни")
   3:
-   var due=world.groups[shop].size()-world.claims.get(shop,0)
+   var due=world.ready_count(shop)-world.claims.get(shop,0)
    prefs.coins+=due
-   world.claims[shop]=world.groups[shop].size()
+   world.claims[shop]=world.ready_count(shop)
    note="Собрано монет · %d" % due
   4,5:charge(id=="use")
   6:
@@ -867,7 +1005,8 @@ func city_menu(c):
   for j in 5:
    if page*5+j>=members.size():break
    var idx=members[page*5+j]
-   button("%02d   %s"%[idx+1,world.TYPES[world.lots[idx][0]]],c+Vector2(0,-182+j*68),354,1000+idx)
+   var status="" if world.complete(idx) else " · %d%%"%int(world.works[idx].progress*100)
+   button("%02d   %s"%[idx+1,world.TYPES[world.lots[idx][0]]]+status,c+Vector2(0,-182+j*68),354,1000+idx)
   button("‹",c+Vector2(-128,158),92,"prev")
   label("%d / %d"%[page+1,ceili(members.size()/5.)],c+Vector2(0,158),21)
   button("›",c+Vector2(128,158),92,"next")
@@ -875,8 +1014,23 @@ func city_menu(c):
   button("К карте",c+Vector2(91,235),170,"close")
  else:
   var t=world.lots[selected][0]
-  label(world.title(shop),c-Vector2(0,244),21,GOLD)
-  label(world.TYPES[t]+" · "+str(selected+1),c-Vector2(0,198),28)
+  label(world.title(shop)+" · "+world.MATERIALS[world.works[selected].mat],c-Vector2(0,244),18,GOLD)
+  var parent=world.works[selected].parent
+  var suffix="  /  двор "+str(world.courtyard(selected)+1) if parent>=0 else ""
+  label(world.TYPES[t]+" · "+str(selected+1)+suffix,c-Vector2(0,198),22 if parent>=0 else 28)
+  var job=world.works[selected]
+  if not world.complete(selected):
+   label(world.MATERIALS[job.mat]+"   ·   "+world.STAGES[world.stage(selected)],c-Vector2(0,142),22)
+   label(("Разграблено" if job.looted else ("Приостановлено" if job.paused else "Строится"))+"   %d%%"%int(job.progress*100),c-Vector2(0,101),23,GOLD)
+   hud.draw_rect(Rect2(c-Vector2(164,69),Vector2(328,7)),Color("453d30"))
+   hud.draw_rect(Rect2(c-Vector2(164,69),Vector2(328*job.progress,7)),GOLD)
+   button("Возобновить" if job.paused else "Остановить",c-Vector2(0,11),337,"freeze")
+   if job.paused and not job.looted:button("Подтвердить" if raid else "Разграбить",c+Vector2(0,64),337,"raid")
+   label(note,c+Vector2(0,121),19)
+   button("Добавить крыло",c+Vector2(0,168),337,"annex")
+   button("Здания",c+Vector2(-91,237),168,"list")
+   button("К карте",c+Vector2(91,237),168,"close")
+   return
   label("Монеты %d   Зерно %d"%( [prefs.coins,prefs.grain]),c-Vector2(0,148),21)
   label("Лес %d   Мука %d"%[prefs.wood,prefs.flour],c-Vector2(0,115),20)
   if t!=2 and world.guarded(selected):label("Под защитой башни",c+Vector2(0,84),16,GOLD)
@@ -891,7 +1045,7 @@ func city_menu(c):
    if t==2:label("Охраняет построек · %d"%world.coverage(selected),c+Vector2(0,44),19)
    if t==3:label("По монете за новое здание",c+Vector2(0,44),19)
   label(note,c+Vector2(0,119),20,GOLD)
-  button("Строить",c+Vector2(0,166),340,"build")
+  button("Добавить крыло",c+Vector2(0,166),340,"annex")
   button("Здания",c+Vector2(-91,237),168,"list")
   button("К карте",c+Vector2(91,237),168,"close")
   var pos=world.models[selected].position+Vector3.UP*(world.HIGH[t]+1.25)
@@ -901,25 +1055,44 @@ func city_menu(c):
 
 func build_menu(m,h):
  if blueprint==-1:
-  var c=m+Vector2(0,30)
-  panel(c)
-  label("Строительство",c-Vector2(0,247),29,GOLD)
-  for i in world.TYPES.size():button(world.TYPES[i],c+Vector2(0,-191+i*61),350,100000+i)
-  button("Отмена",c+Vector2(0,237),350,"close")
+  var c=m+Vector2(0,27)
+  hud.draw_rect(Rect2(c-Vector2(362,263),Vector2(724,526)),DARK)
+  hud.draw_rect(Rect2(c-Vector2(362,263),Vector2(724,526)),GOLD,false,1.4)
+  label("План двора · корпус № %d"%(annex+1) if annex>=0 else "Строительство",c-Vector2(0,221),30,GOLD)
+  for i in world.TYPES.size():
+   button(world.TYPES[i],c+Vector2(-170+(i%2)*340,-156+int(i/2)*74),322,100000+i)
+  if annex<0:
+   button("Выровнять землю",c+Vector2(-170,140),322,100007)
+   button("Выкопать ров",c+Vector2(170,140),322,100008)
+  else:label("Выберите корпус и место рядом со зданием",c+Vector2(0,140),21)
+  button("Отмена",c+Vector2(170,66),322,"close")
+  label("Укажите место, затем подтвердите работы",c+Vector2(0,214),21,GOLD)
   return
+ if annex>=0:
+  var link=company.at(world.lots[annex][1])+Vector3.UP*.4
+  if not camera.is_position_behind(link):
+   var base=camera.unproject_position(link)
+   hud.draw_arc(base,19,0,TAU,32,GOLD,3.)
+   if plot!=Vector2.INF and not camera.is_position_behind(company.at(plot)):
+    hud.draw_dashed_line(base,camera.unproject_position(company.at(plot)),GOLD,2.,9.)
  var msg="Коснись участка земли"
+ var earthwork=blueprint>=7
  if plot!=Vector2.INF:
   msg=issue
   if msg=="":
-   var group=world.nearby(plot)
-   msg="Отдельная постройка" if group<0 else ("Основать "+world.names[group] if world.groups[group].size()==1 else world.names[group])
-   var d=world.door(blueprint,plot,turn)
-   var pt=company.at(d)
-   if not camera.is_position_behind(pt):
-    var at=camera.unproject_position(pt)
-    hud.draw_circle(at,10,GOLD)
-    label("Вход",at+Vector2(0,26),18)
- hud.draw_rect(Rect2(m.x-465,h-168,930,54),DARK)
- label(world.TYPES[blueprint]+"   ·   "+msg,Vector2(m.x,h-140),22,GOLD)
- for k in 4:
-  button(["Каталог","Поворот","Построить","Отмена"][k],Vector2(m.x+(k-1.5)*221,h-63),206,["build","turn","confirm","close"][k],k==2 and issue=="" and plot!=Vector2.INF)
+   if earthwork:msg="Работы займут %d с"%ceili(10.+world.zones(plot,blueprint-7,turn,span).size()*.46)
+   else:
+    var group=world.nearby(plot)
+    msg="Отдельный участок" if group<0 else world.names[group]
+    if annex>=0:msg="Крыло здания № %d"%(annex+1)
+    var pt=company.at(world.door(blueprint,plot,turn))
+    if not camera.is_position_behind(pt):
+     var at=camera.unproject_position(pt)
+     hud.draw_circle(at,10,GOLD)
+     label("Вход",at+Vector2(0,26),18)
+ var title=(("Ров" if blueprint==8 else "Выравнивание") if earthwork else world.TYPES[blueprint])
+ hud.draw_rect(Rect2(m.x-480,h-168,960,54),DARK)
+ label(title+"   ·   "+msg,Vector2(m.x,h-140),22,GOLD)
+ var mode=("Длина " if blueprint==8 else "Сторона ")+str(2*span+1) if earthwork else world.MATERIALS[fabric]
+ for k in 5:
+  button(["Каталог",mode,"Поворот","Начать","Отмена"][k],Vector2(m.x+(k-2.)*211,h-63),199,["catalog","span" if earthwork else "material","turn","confirm","close"][k],k==3 and issue=="" and plot!=Vector2.INF)

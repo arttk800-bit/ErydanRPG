@@ -48,13 +48,22 @@ func box(x,y,z,w,h,l,col,angle=0.):
   t=p+b*i
   face(t-a-c*i,t+a-c*i,t+a+c*i,col,t-a+c*i)
 
+var fabric=2
 func house(x,z,angle,w,l,h,idx):
  origin=Vector3(x,0,z)
  rot=Basis(Vector3.UP,angle)
- var plaster=PAINT[idx%4]
+ var plaster=["946443","a79f8c",PAINT[idx%4]][fabric]
  var roof=ROOF[idx%4] if town else ["89623d","785236","a37543"][idx%3]
  box(0,h/2,0,w,h,l,plaster)
  box(0,.1,0,w+.06,.2,l+.06,ROCK)
+ for k in int(h/.145):
+  var y=.12+k*.145
+  if fabric==0:
+   box(0,y,0,w+.035,.126,l+.036,["885638","946443","794932"][k%3])
+  elif fabric==1 or y<h*.39:
+   box(0,y,0,w+.027,.135,l+.028,["857e70","948b7a","9c9382"][k%3])
+   for side in [-1,1]:
+    for j in 4:box((j-1.6+(k%2)*.35)*w*.245,y,side*(l*.5+.016),.012,.135,.006,"685f54")
  for y in [.21,h-.04,h*.58]:
   box(0,y,0,w+.05,.052,l+.05,WOOD)
  for side in [-1,1]:
@@ -98,6 +107,9 @@ func house(x,z,angle,w,l,h,idx):
 
 func tower(x,z):
  box(x,1.18,z,1.2,2.36,1.2,ROCK)
+ for k in 16:
+  var timber=fabric==0 or (fabric==2 and k>9)
+  box(x,.08+k*.145,z,1.214,.136,1.214,["825335","754826"][k%2] if timber else ["928973","888071"][k%2])
  box(x,2.27,z,1.36,.27,1.36,"736e64")
  for i in [-1,1]:
   for j in [-1,0,1]:
@@ -109,27 +121,107 @@ func tower(x,z):
  box(x+.25,3.41,z,.51,.29,.034,"922e21")
  box(x+.15,3.41,z,.054,.29,.04,"ebbd61")
 
+# Local Y is up. Profiles carry width, depth and a forward offset.
+func section(x,y,z,profile,col,count=9):
+ var last=[]
+ for b in profile:
+  var ring=[]
+  for k in count:
+   var a=TAU*(k+.5)/count
+   ring.append(Vector3(x+cos(a)*b[1],y+b[0],z+sin(a)*b[2]+b[3]))
+  if not last.is_empty():
+   for k in count:face(last[k-1],last[k],ring[k],col,ring[k-1])
+  else:
+   for k in range(2,count):face(ring[0],ring[k],ring[k-1],col)
+  last=ring
+ for k in range(2,count):face(last[0],last[k-1],last[k],col)
+
 func walker(i):
  var root=Node3D.new()
  add_child(root)
  start()
- var coat=["933e32","4e6770","684827","c08a42","536244","673f4b"][i%6]
- box(0,.305,0,.156,.211,.105,coat)
- box(0,.24,0,.163,.03,.11,DARK)
- box(0,.47,0,.11,.125,.11,"ce966d")
- box(0,.528,-.012,.135,.064,.14,WOOD)
- if i%3==0:box(0,.534,0,.205,.034,.195,"bf8c49")
+ var military=land_ref==null
+ var coat=["793729","31545f","82502e","a2783e","47543c","623b43","3e5270"][i%7]
+ var skin=["c28a63","daa27a","ab714c","e0aa81"][i%4]
+ var hair=["432c22","a36637","392622","716457","4e3022"][i%5]
+ var boot="37271e"
+ var cloth="534332" if i%2 else "3e3933"
+ var trim="a58049" if military else "70513a"
+ var slim=(i%3==2 and not military)
+ if military:coat="284957" if i else "7e3227"
+ var shoulder=.087 if slim else (.11 if military else .092+(i%4)*.004)
+ var waist=.056 if slim else .067
+ var jaw=.033 if slim else .041
+ root.scale=Vector3.ONE*(.93+.036*(i%5))
+ # Pelvis, fitted tunic, sloping shoulders and neck
+ section(0,0,0,[[.217 if not slim else .163,.106 if slim else .087,.067,0],[.264,.078,.061,-.005],[.318,waist,.051,0],[.382,shoulder*.86,.062,.007],[.421,shoulder,.057,.003],[.444,.063,.043,.001],[.453,.039,.037,.002]],coat,12)
+ section(0,0,0,[[.297,waist+.011,.059,0],[.32,waist+.009,.058,0]],boot)
+ box(0,.307,.06,.027,.02,.008,"bb9558")
+ section(-.067,.266,.03,[[0,.019,.016,0],[.036,.025,.023,0],[.049,.016,.017,0]],trim)
+ section(0,.424,0,[[0,.034,.033,0],[.052,.028,.029,.009]],skin)
+ section(0,.417,0,[[0,.063,.049,.004],[.022,.052,.045,.004],[.036,.039,.041,.004]],trim)
+ # Sculpted jaw, cheekbones, brow and nose
+ section(0,.453,.009,[[0,.022,.024,.021],[.014,jaw,.037,.013],[.048,.049,.046,.006],[.081,.046,.048,.001],[.101,.039,.041,0],[.112,.014,.025,-.002]],skin,12)
+ section(0,.486,.057,[[0,.009,.006,.003],[.009,.008,.01,.006],[.028,.005,.006,0]],skin,6)
+ for side in [-1,1]:
+  section(side*.046,.488,.003,[[0,.005,.009,0],[.019,.008,.01,0],[.03,.004,.006,0]],skin,6)
+  box(side*.018,.507,.056,.011,.004,.004,"30271f")
+  box(side*.018,.515,.055,.019,.004,.004,hair,side*.12)
+ box(0,.48,.058,.018,.002,.003,"854f40")
+ section(0,.517,.002,[[0,.052,.052,0],[.027,.052,.055,-.004],[.048,.037,.04,-.006],[.054,.015,.017,-.008]],hair,12)
+ section(0,.481,-.027,[[0,.039,.017,0],[.044,.05,.024,0],[.071,.037,.023,0]],hair)
+ if i%3==0:
+  section(0,.436,.034,[[0,.015,.015,0],[.031,.04,.031,0],[.05,.043,.028,0]],hair)
+ elif slim:
+  section(0,.372,-.054,[[0,.018,.019,-.02],[.078,.032,.025,0],[.146,.035,.023,.014]],hair)
+ if military:
+  section(0,.516,0,[[0,.057,.064,.005],[.028,.054,.06,0],[.057,.029,.036,0],[.066,.009,.009,0]],"68737a",12)
+  section(0,.516,0,[[0,.061,.067,.004],[.01,.061,.067,.004]],"b1945f")
+  section(0,.292,-.067,[[0,.058,.022,0],[.097,.069,.032,0],[.119,.057,.028,0]],"694329")
+  for s in [-1,1]:box(s*.044,.37,.056,.012,.127,.013,"50321d",s*.15)
+ elif i%3==0:
+  section(0,.522,0,[[0,.11,.112,0],[.023,.067,.07,0],[.068,.033,.039,0]],"a47c40",12)
  finish(root)
  var limbs=[]
- for signum in [-1,1]:
+ var joints=[]
+ for side in [-1,1]:
   for arm in [false,true]:
    start()
-   box(0,-.099,0,.057,.198,.064,coat if arm else DARK)
-   box(0,-.187,.012,.06,.053,.08,"c48868" if arm else WOOD)
-   var limb=finish(root)
-   limb.position=Vector3(signum*(.106 if arm else .046),.39 if arm else .22,0)
-   limbs.append(limb)
- people.append([root,limbs,[],0,rng.randf_range(.44,.81),0.,rng.randf()*6])
+   if arm:
+    section(0,0,0,[[-.112,.02,.021,0],[-.065,.027,.027,0],[-.012,.035,.037,0],[.018,.024,.025,0]],coat)
+    if military:section(0,0,0,[[-.033,.04,.04,0],[.002,.039,.039,0],[.022,.022,.026,0]],"666965")
+   else:
+    section(0,0,0,[[-.12,.025,.029,0],[-.058,.033,.036,-.006],[.01,.038,.043,0]],cloth)
+   var upper=finish(root)
+   upper.position=Vector3(side*(shoulder-.001 if arm else .041),.418 if arm else .266,0)
+   upper.rotation.z=side*.095 if arm else side*.025
+   start()
+   if arm:
+    section(0,0,0,[[-.097,.016,.017,0],[-.038,.023,.024,0],[.009,.021,.022,0]],skin if not military else boot)
+    section(0,-.116,0,[[-.017,.012,.015,0],[.005,.02,.022,0],[.024,.016,.018,0]],skin)
+    if military and side==1:
+     box(0,.014,.024,.013,.599,.013,"6e4931")
+     section(0,.313,.024,[[0,.017,.017,0],[.076,.001,.001,0]],"b2bcc0",6)
+   else:
+    section(0,0,0,[[-.112,.019,.02,0],[-.059,.028,.029,-.006],[.012,.025,.027,0]],cloth)
+    section(0,0,0,[[-.13,.027,.047,.016],[-.109,.027,.045,.016],[-.094,.023,.026,0],[-.044,.03,.032,-.005]],boot)
+   var lower=finish(upper)
+   lower.position.y=-.107 if arm else -.123
+   limbs.append(upper)
+   joints.append(lower)
+ people.append([root,limbs,[],0,rng.randf_range(.44,.81),0.,rng.randf()*6,joints])
+
+func animate(man,phase_value,motion,dt):
+ var blend=1.-exp(-dt*24.)
+ for k in 4:
+  var signum=1 if k in [0,3] else -1
+  var wave=sin(phase_value)*signum*motion
+  var lift=maxf(0.,cos(phase_value)*signum)*motion
+  var arm=k%2==1
+  var swing=wave*.32 if arm else wave*.51-lift*.27
+  var bend=-.36+wave*.14 if arm else .08+lift*.69
+  man[1][k].rotation.x=lerpf(man[1][k].rotation.x,swing,blend)
+  man[7][k].rotation.x=lerpf(man[7][k].rotation.x,bend,blend)
 
 var land_ref
 func tick(dt):
@@ -141,13 +233,14 @@ func tick(dt):
   var dest=man[2][man[3]]
   var speed=man[4]
   if man[5]>0:
+   animate(man,0.,0.,dt)
    man[5]-=dt
    continue
   var step=pos.move_toward(dest,speed*dt)
   body.rotation.y=lerp_angle(body.rotation.y,(dest-pos).angle_to(Vector2.DOWN),minf(1,dt*13))
   man[6]+=dt*speed*17
   body.position=Vector3(step.x,land_ref.altitude(step.x,step.y)+.026+.012*abs(sin(man[6])),step.y)
-  for i in 4:man[1][i].rotation.x=sin(man[6])*.52*(1 if i in [0,3] else -1)
+  animate(man,man[6],1.,dt)
   if step.is_equal_approx(dest):
    man[3]=(man[3]+1)%man[2].size()
    if rng.randf()<.35:man[5]=rng.randf_range(.45,2.1)

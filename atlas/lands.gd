@@ -32,6 +32,7 @@ func setup(world,squad,data,tracks):
  else:
   for item in data:put(item[0],item[1],item[2],item[3])
  for id in groups.size():residents(id)
+ if not earth.is_empty():flags=outline(earth.cells.keys(),true)
 
 func seed_world():
  # Both starting settlements use the same fitting and occupancy checks.
@@ -90,6 +91,10 @@ func reason(t,p,r,seeding=false):
  if Rect2(14,8,15,6).has_point(p):return "Оставь проход к мосту"
  if p.distance_to(party.point)<2.4:return "Здесь стоит отряд"
  var levels=bounds(t,p,r)
+ for v in cells(t,p,r):
+  if land.trenches.has(v) or (not earth.is_empty() and earth.cells.has(v)):return "Идут земляные работы"
+ for v in land.trenches:
+  if p.distance_to(Vector2(v))<2.1:return "Слишком близко ко рву"
  if levels.x<.22:return "Вода под фундаментом"
  if levels.y-levels.x>1.36 or levels.y>42:return "Слишком крутой склон"
  var d=door(t,p,r)
@@ -126,10 +131,10 @@ func nearby(p):
  return group
 
 func title(id):
- if groups[id].size()==1:return "Одинокая постройка"
+ if ready_count(id)<2:return "Застройка" if groups[id].size()>1 or not complete(groups[id][0]) else "Одинокая постройка"
  return names[id]
 
-func put(t,p,r,id=-1):
+func put(t,p,r,id=-1,material=-1,parent=-1):
  if id<0:id=nearby(p)
  if id<0:id=groups.size()
  if id==groups.size():
@@ -142,14 +147,20 @@ func put(t,p,r,id=-1):
  groups[id].append(index)
  centers[id]+=(p-centers[id])/groups[id].size()
  for cell in cells(t,p,r):party.grid.set_point_solid(cell)
- models.append(model(t,p,r))
+ if works.size()<=index:
+  var wood=material if material>=0 else (1 if t in [2,3] else (index%3))
+  works.append({"mat":wood,"parent":parent,"paused":false,"looted":false,"progress":0. if material>=0 else 1.,"duration":float([26,44,35][wood]+[0,8,7,17,5,4,8][t])})
+ models.append(project(index))
  return index
 
-func model(t,p,r,preview=0):
+func model(t,p,r,preview=0,material=2,phase=5,looted=false):
  var node=Place.new()
  add_child(node)
  var levels=bounds(t,p,r)
  var size=SIZES[t]
+ node.fabric=material
+ # Seat the uphill edge partly into the ground, with a limited cut.
+ levels.y-=minf(.19,(levels.y-levels.x)*.24)
  node.position=Vector3(p.x,levels.y,p.y)
  node.rotation.y=r*PI*.5
  node.mat.vertex_color_use_as_albedo=true
@@ -164,11 +175,32 @@ func model(t,p,r,preview=0):
   node.mat.emission=Color("247249") if preview>0 else Color("a32923")
  node.start()
  var depth=levels.y-levels.x+.16
- node.box(0,-depth*.5,0,size.x+.08,depth,size.y+.08,"756e60")
+ if phase>0:foundation(node,size,depth)
+ if phase<5:
+  project_frame(node,t,size,phase,looted,material)
+  node.finish(node)
+  if not looted:
+   node.land_ref=land
+   node.walker(3)
+   var worker=node.people[0][0]
+   var offset=Vector3(.32,0,size.y*.5+.51)
+   var foot=node.position+node.basis*offset
+   offset.y=land.altitude(foot.x,foot.z)-levels.y+.018
+   worker.position=offset
+   worker.rotation.y=PI
+   node.start()
+   node.box(0,-.17,.085,.02,.02,.245,"644021")
+   node.box(0,-.17,.191,.051,.102,.049,"514a42")
+   node.finish(node.people[0][7][3])
+  return node
  var d=door(t,p,r)
  var rise=clampf(levels.y-land.altitude(d.x,d.y),0.,1.4)
  for i in 5:
-  node.box(0,-rise*i*.2-.21,size.y*.5+.09+i*.16,.56,.52,.17,"978576")
+  var tread=size.y*.5+.09+i*.16
+  var down=rise*i*.2
+  var h=land.altitude(p.x+sin(r*PI*.5)*tread,p.y+cos(r*PI*.5)*tread)
+  var thick=maxf(.15,levels.y-h-down+.16)
+  node.box(0,-down-thick*.5+.04,tread,.58,thick,.179,"978576")
  node.town=t!=0 and t!=6
  if t==2:
   node.tower(0,0)
@@ -221,7 +253,8 @@ func residents(id):
  node.mat.vertex_color_use_as_albedo=true
  node.mat.cull_mode=BaseMaterial3D.CULL_DISABLED
  node.rng.seed=83+id
- var list=groups[id]
+ var list=groups[id].filter(func(i):return complete(i))
+ if list.size()<2:return
  for j in mini(32,list.size()+3):
   var start=entrance(list[j%list.size()])
   var end=entrance(list[(j+1+j%3)%list.size()])
@@ -261,7 +294,16 @@ func tick(dt,eye):
   texture.update(wear)
   dirty=false
   wait=.18
- for node in models:
+ for i in models.size():
+  var node=models[i]
+  if not node.people.is_empty():
+   var actor=node.people[0]
+   actor[0].visible=not works[i].paused and node.position.distance_squared_to(eye)<2500
+   if actor[0].visible:
+    actor[6]+=dt*6.
+    actor[1][3].rotation.x=-.83-.58*sin(actor[6])
+    actor[7][3].rotation.x=-.74-.38*sin(actor[6])
+    actor[0].rotation.x=.13-.095*sin(actor[6])
   if node.sails:node.sails.rotation.z+=dt*.47
  for i in locals.size():
   if locals[i]:
@@ -276,5 +318,224 @@ func coverage(tower_id):
 
 func guarded(idx):
  for lot in lots:
-  if lot[0]==2 and lots[idx][1].distance_to(lot[1])<=9.:return true
+  if lot[0]==2 and complete(lots.find(lot)) and lots[idx][1].distance_to(lot[1])<=9.:return true
  return false
+
+func ready_count(id):
+ var count=0
+ for i in groups[id]:
+  if complete(i):count+=1
+ return count
+const MATERIALS=["Дерево","Камень","Смешанный"]
+const STAGES=["Разметка","Основание","Каркас","Стены","Кровля","Готово"]
+var works=[]
+var earth={}
+var changed=false
+var autosave=0.
+var flags
+
+func courtyard(i):
+ var root=i
+ while works[root].parent>=0:root=works[root].parent
+ return root
+
+func in_yard(i):
+ var root=courtyard(i)
+ for j in groups[lots[i][3]]:
+  if complete(j) and courtyard(j)==root and party.point.distance_to(entrance(j))<.8:return true
+ return false
+
+func complete(i):
+ return works[i].progress>=1.
+
+func stage(i):
+ return mini(5,int(works[i].progress*5.))
+
+func project(i):
+ var a=lots[i]
+ var job=works[i]
+ return model(a[0],a[1],a[2],0,job.mat,stage(i),job.looted)
+
+func renew(i):
+ models[i].queue_free()
+ models[i]=project(i)
+ changed=true
+
+func progress_jobs(dt):
+ var ongoing=false
+ for i in works.size():
+  var job=works[i]
+  if job.paused or complete(i):continue
+  ongoing=true
+  var previous=stage(i)
+  job.progress=minf(1.,job.progress+dt/float(job.duration))
+  if previous!=stage(i):
+   renew(i)
+   if complete(i):
+    party.alert(TYPES[lots[i][0]]+" · готово")
+    residents(lots[i][3])
+ if not earth.is_empty() and not earth.paused:
+  for v in earth.cells:
+   if Vector2(v).distance_to(party.point)<1.9:
+    earth.paused=true
+    party.alert("Отведите отряд от работ")
+    changed=true
+    return
+  ongoing=true
+  earth.time+=dt
+  var fraction=minf(1.,earth.time/earth.duration)
+  var step=int(fraction*4.)
+  if step>earth.step:
+   earth.step=step
+   excavate(step)
+   changed=true
+   if step==4:
+    earth={}
+    flags.queue_free()
+    flags=null
+    party.alert("Земляные работы завершены")
+ if ongoing:
+  autosave+=dt
+  if autosave>5.:
+   autosave=0.
+   changed=true
+
+func project_frame(node,t,size,phase,looted,mat):
+ var w=size.x
+ var l=size.y
+ var h=HIGH[t]
+ var wood="64432d" if not looted else "51463c"
+ for x in [-1,1]:
+  for z in [-1,1]:
+   var up=.43 if phase<2 else h
+   var post=node.position+node.basis*Vector3(x*w*.48,0,z*l*.48)
+   var below=maxf(0.,node.position.y-land.altitude(post.x,post.z))
+   node.box(x*w*.48,(up-below)*.5,z*l*.48,.072,up+below,.072,wood)
+   if phase==0:node.box(x*w*.48,.4,z*l*.48,.13,.06,.12,"c39456")
+  if phase>=2:
+   node.box(0,h,x*l*.48,w,.076,.08,wood)
+   node.box(x*w*.48,h,0,.076,.08,l,wood)
+  if phase>=3:
+   var col=["875a35","897f70","b49872"][mat]
+   node.box(x*w*.5,h*.47,0,.067,h*.94,l,col)
+   node.box(x*(w*.25+.1),h*.47,l*.49,w*.5-.22,h*.94,.08,col)
+   node.box(0,h*.47,-l*.49,w,h*.94,.08,col)
+   for row in int(h/.18):
+    for j in [-1,1]:
+     node.box(j*(w*.25+.1),row*.18+.078,l*.5,w*.5-.22,.155,.066,col if row%3 else "917966")
+    node.box(w*.51*x,row*.18+.084,0,.053,.155,l,col if row%3 else "917966")
+   node.origin=Vector3(0,h+l*.43,0)
+   node.rot=Basis(Vector3.RIGHT,x*atan(.86))
+   for k in 5:node.box((k-2)*w*.246,0,x*l*.33,.064,.073,l*.72,wood)
+   if phase>=4:node.box(0,.071,x*l*.33,w+.16,.065,l*.72,"734636" if mat!=1 else "504a48")
+   node.rot=Basis.IDENTITY
+   node.origin=Vector3.ZERO
+ if not looted:
+  var materials=Vector3(-w*.29,0,l*.28)
+  var site=node.position+node.basis*materials
+  var floor_y=.043 if phase>0 else land.altitude(site.x,site.z)-node.position.y
+  for k in 5:node.box(materials.x,floor_y+.032+k*.071,materials.z,.62,.06,.19,"a67a4d")
+  if phase>=2:
+   for x in [-1,1]:
+    var at=node.position+node.basis*Vector3(w*.65,0,l*.36*x)
+    var base=land.altitude(at.x,at.z)-node.position.y-.065
+    node.box(w*.65,(h+base)*.5,l*.36*x,.046,h-base,.046,wood)
+   node.box(w*.65,h*.65,0,.37,.075,l,wood)
+ else:
+  node.box(0,.1,0,w,.08,.105,"443e37",.13)
+  node.box(.27,.18,.16,.08,.6,.11,"4e4137",1.14)
+
+func foundation(node,size,depth):
+ # A footing with offset masonry courses, corner stones and a coping slab.
+ node.box(0,-depth*.5,0,size.x+.025,depth,size.y+.025,"5d574d")
+ var n=ceili(depth/.155)
+ for row in n:
+  var y=-.083-row*.155
+  for side in [-1,1]:
+   for axis in 2:
+    var span=size[axis]
+    var blocks=ceili(span/.42)+(row%2)
+    var width=span/blocks
+    for j in blocks:
+     var offset=-span*.5+width*(j+.5)
+     var col=["837868","797063","8a7f70","70695e"][(j+row*3)%4]
+     if axis==0:node.box(offset,y,side*(size.y*.5+.013),width-.009,.144,.069,col)
+     else:node.box(side*(size.x*.5+.013),y,offset,.069,.144,width-.009,col)
+ node.box(0,-.013,0,size.x+.14,.079,size.y+.14,"a1937e")
+
+func zones(p,mode,r,span):
+ var list=[]
+ for i in range(-span,span+1):
+  for j in range(-span,span+1):
+   if mode==1 and j!=0:continue
+   list.append(Vector2i(p)+(Vector2i(i,j) if r%2==0 else Vector2i(j,i)))
+ return list
+
+func soil_reason(list):
+ if not earth.is_empty():return "Уже идут земляные работы"
+ for v in list:
+  var p=Vector2(v)
+  if abs(v.x)>218 or abs(v.y)>217:return "За пределами карты"
+  if land.altitude(p.x,p.y)<.38:return "Слишком близко к воде"
+  if land.trenches.has(v):return "Здесь уже выкопан ров"
+  if Rect2(14,8,15,6).has_point(p):return "Здесь мост"
+  if p.distance_to(party.point)<3.:return "Здесь стоит отряд"
+  for i in lots.size():
+   var lot=lots[i]
+   var dist=(p-lot[1]).abs()-footprint(lot[0],lot[2])*.5
+   if maxf(dist.x,dist.y)<1.42 or p.distance_to(entrance(i))<1.6:return "Рядом здание или вход"
+ return ""
+
+func outline(list,ok):
+ var node=Place.new()
+ add_child(node)
+ node.mat.vertex_color_use_as_albedo=true
+ node.mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ node.start()
+ var col="f4c55e" if ok else "dc442e"
+ for p in list:
+  var y=land.altitude(p.x,p.y)
+  node.box(p.x,y+.25,p.y,.044,.54,.044,"6a4631")
+  node.box(p.x+.09,y+.46,p.y,.21,.115,.045,col)
+  node.box(p.x,y+.08,p.y,.6,.036,.6,col)
+ node.finish(node)
+ return node
+
+func start_soil(list,mode):
+ if soil_reason(list)!="":return
+ var originals={}
+ var sum=0.
+ for v in list:
+  originals[v]=land.altitude(v.x,v.y)
+  sum+=originals[v]
+ earth={"cells":originals,"mode":mode,"time":0.,"duration":10.+list.size()*.46,"step":0,"level":sum/list.size(),"paused":false}
+ flags=outline(list,true)
+ party.halt()
+ changed=true
+
+func excavate(step):
+ var patch={}
+ for v in earth.cells:
+  var h=earth.cells[v]
+  var end=maxf(.07,h-1.85) if earth.mode==1 else earth.level
+  patch[v]=lerpf(h,end,step*.25)
+ land.revise(patch,earth.mode==1)
+ var protect={}
+ for a in lots:
+  for id in cells(a[0],a[1],a[2]):protect[id]=true
+ for v in patch:
+  for x in range(-1,2):
+   for z in range(-1,2):
+    var cell=v+Vector2i(x,z)
+    var n=(cell.y+256)*513+cell.x+256
+    var slope=land.normals[n].y
+    var h=land.height[n]
+    party.grid.set_point_solid(cell,h<.27 or h>45 or slope<.665 or protect.has(cell) or land.trenches.has(cell))
+    party.grid.set_point_weight_scale(cell,1.+(1.-slope)*5.+maxf(0,h-10.)*.05)
+ if not party.path.is_empty():
+  var end=party.path[-1]
+  var visiting=party.visiting
+  var paused=party.paused
+  party.halt()
+  if party.order(end,visiting):party.paused=paused
+ for i in groups.size():residents(i)

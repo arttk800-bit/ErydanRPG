@@ -104,11 +104,12 @@ func indices(step):
 func edge_index(edge,i):
  return [i,SIDE*(SIDE+1)+i,i*(SIDE+1),i*(SIDE+1)+SIDE][edge]
 
-func chunk(cx,cz):
+func chunk(cx,cz,existing=null):
  var v=PackedVector3Array()
  var n=PackedVector3Array()
  var high=-10.
  var cl=PackedColorArray()
+ var modified=false
  for j in range(cz,cz+65):
   for i in range(cx,cx+65):
    var h=height[j*N+i]
@@ -116,7 +117,9 @@ func chunk(cx,cz):
    v.append(Vector3(i-256,h,j-256))
    n.append(normals[j*N+i])
    var density=patches.get_noise_2d(i-256,j-256)*.73+scatter.get_noise_2d(i-256,j-256)*.36
-   cl.append(Color(smoothstep(-.06,.25,density)*smoothstep(.3,1.4,h)*(1-smoothstep(16,26,h)),0,0))
+   var dug=edits.has(Vector2i(i-256,j-256))
+   if dug:modified=true
+   cl.append(Color(smoothstep(-.06,.25,density)*smoothstep(.3,1.4,h)*(1-smoothstep(16,26,h)),1. if dug else 0.,0))
  if high<-.08:return
  for edge in 4:
   for i in 65:
@@ -131,8 +134,12 @@ func chunk(cx,cz):
  arr[Mesh.ARRAY_COLOR]=cl
  arr[Mesh.ARRAY_INDEX]=bands[0]
  var mesh=ArrayMesh.new()
- mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr,[],{1.15:bands[1],2.65:bands[2],5.7:bands[3]})
+ mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr,[],{} if modified else {1.15:bands[1],2.65:bands[2],5.7:bands[3]})
+ if existing:
+  existing.mesh=mesh
+  return
  var tile=MeshInstance3D.new()
+ tiles_by_origin[Vector2i(cx,cz)]=tile
  tile.mesh=mesh
  tile.material_override=ground
  add_child(tile)
@@ -240,3 +247,44 @@ func quality(q):
    item.visibility_range_end=[114,211,395][q]
    item.visibility_range_end_margin=7
    item.multimesh.visible_instance_count=ceili(item.multimesh.instance_count*[.41,.79,1.][q])
+
+# Only the affected chunks are rebuilt. Each patch keeps the original foliage batch.
+var edits={}
+var trenches={}
+var tiles_by_origin={}
+
+func revise(changes,ditch=false,refresh=true):
+ var affected={}
+ for key in changes:
+  var id=Vector2i(key)
+  var x=id.x+256
+  var z=id.y+256
+  edits[id]=changes[key]
+  height[z*N+x]=changes[key]
+  if ditch:trenches[id]=true
+  for a in range(x-1,x+2):
+   for b in range(z-1,z+2):affected[Vector2i(a,b)]=true
+ var redo={}
+ for pos in affected:
+  var i=pos.x
+  var j=pos.y
+  normals[j*N+i]=Vector3(sample(i-1,j)-sample(i+1,j),2,sample(i,j-1)-sample(i,j+1)).normalized()
+  if refresh:
+   for x in [i,i-1]:
+    for z in [j,j-1]:
+     var key=Vector2i(x/64,z/64)*64
+     if tiles_by_origin.has(key):redo[key]=true
+ for key in redo:chunk(key.x,key.y,tiles_by_origin[key])
+ if refresh:clear_area(changes)
+
+func clear_area(changes):
+ if changes.is_empty():return
+ for tile in tiles:
+  for item in tile[1]:
+   var mm=item.multimesh
+   for k in mm.instance_count:
+    var tr=mm.get_instance_transform(k)
+    if tr.origin.y< -50:continue
+    if changes.has(Vector2i(roundi(tr.origin.x),roundi(tr.origin.z))):
+     tr.origin.y=-100.
+     mm.set_instance_transform(k,tr)
