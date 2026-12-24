@@ -186,9 +186,10 @@ const HORSE=2
 const NAMES=["Пехота","Лучники","Конница"]
 const RANGE=13.
 var arrows=[]
-var bolts=MultiMeshInstance3D.new()
+var bolts
 func prepare_bolts():
- if bolts.get_parent()!=null:return
+ if bolts!=null:return
+ bolts=MultiMeshInstance3D.new()
  var mm=MultiMesh.new()
  mm.transform_format=MultiMesh.TRANSFORM_3D
  var shaft=BoxMesh.new()

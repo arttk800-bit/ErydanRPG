@@ -7,7 +7,7 @@ var mat=ShaderMaterial.new()
 var flora=Flora.new()
 var target=Vector2(431,461)
 var focus=target
-const MIN_SPAN=38.0
+var MIN_SPAN=38.0
 var width=MIN_SPAN
 var span=width
 var yaw=0.0
@@ -33,7 +33,9 @@ var grade=ShaderMaterial.new()
 var weather=preload("res://weather.gd").new()
 var campaign=null
 var play_campaign=true
-var options=preload("res://options.gd").new()
+var options
+@export var personal=false
+var hero_ui
 const PIXELS=356
 var rate=1.
 var sim_clock=0.
@@ -125,6 +127,15 @@ func _ready():
  voyages.setup(parties)
  add_child(weather)
  weather.setup(self)
+ if personal:
+  hero_ui=preload("res://hero_ui.gd").new()
+  add_child(hero_ui)
+  hero_ui.setup(self)
+  weather.step(0.)
+  light_at(10.)
+  update_camera(1.)
+  return
+ options=preload("res://options.gd").new()
  add_child(options)
  options.setup(self)
  if play_campaign:
@@ -214,6 +225,9 @@ func visit(place):
  elevation=maxf(0.,flora.height(focus))
  update_camera(1.)
 func _process(delta):
+ if personal:
+  hero_ui.tick(delta)
+  return
  var dt=minf(delta,.25)*rate
  sim_clock+=dt
  for shader in [mat,grade,flora.material,flora.undergrowth]:
@@ -281,6 +295,9 @@ func _notification(what):
   reset_pair()
 
 func _input(e):
+ if personal:
+  if hero_ui!=null:hero_ui.handle(e)
+  return
  if options.opened or options.staff.visible or (campaign!=null and campaign.pop.visible):return
  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.device!=-1 and e.button_index==MOUSE_BUTTON_LEFT):
   if e.pressed:

@@ -7,6 +7,7 @@ uniform sampler2D canopy_map : filter_linear_mipmap,repeat_disable;
 uniform float side;
 uniform float span;
 uniform float wet;
+uniform bool crossing=false;
 uniform sampler2D fresh : filter_linear,repeat_disable;
 uniform float freeze;
 uniform float autumn;
@@ -96,6 +97,11 @@ void fragment(){
   c*=1.-.08*smoothstep(.14,.55,steep);
   c*=mix(vec3(.91,1.08,.96),vec3(1.09,.98,.85),autumn);
   c+=vec3(.035,.07,.0)*green;
+  if(crossing){
+   float dist=abs(p.y-455.25-.33*sin(p.x*.62))+.38*(speck-.5);
+   float trail=(1.-smoothstep(.56,1.24,dist))*(1.-smoothstep(11.,16.,abs(p.x-438.)));
+   c=mix(c,vec3(.46,.341,.226)*(.72+.5*n+.15*speck),trail*.86);
+  }
   c*=1.-.24*wet;
   float drift=.45*noise2(p*.093)+.35*noise2(p*.027)+.20*n;
   float spread=smoothstep(.04,.31,coat*1.28-.82*drift+.002*z-steep*.73);
