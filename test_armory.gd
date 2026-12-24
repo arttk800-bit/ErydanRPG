@@ -22,21 +22,22 @@ func test():
   p.models.detail(actor,24.)
   assert(actor.get_meta("lod")==1)
   actor.free()
- p.set_limit(63)
+ p.configure(50,13)
  for j in 35:p.advance(.2,s.focus,29.)
  assert(p.encounters.size()>0)
- p.set_limit(0)
+ p.configure(0,0)
  assert(p.encounters.is_empty())
  for b in p.roster:assert(not b.enabled and not b.fighting and b.node==null)
  for n in [1,3,15,37,62,63]:
-  o.values.limit=n
+  o.values.limit=mini(n,50)
+  o.values.enemies=maxi(n-50,0)
   o.apply()
   p.advance(.2,s.focus,29.)
   assert(p.roster.filter(func(b):return b.enabled).size()==n)
  o.show_page(2)
  o.limit_slider.value=17
- assert(p.limit==17)
- o.limit_slider.value=63
+ assert(p.limit==17+13)
+ o.limit_slider.value=50
  o.show_page(0)
  o.values.pixelated=0
  o.apply()

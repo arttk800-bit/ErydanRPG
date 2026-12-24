@@ -269,7 +269,7 @@ func _input(e):
  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.device!=-1 and e.button_index==MOUSE_BUTTON_LEFT):
   if e.pressed:
    tap=false
-   if options.launch.get_global_rect().has_point(e.position) or (options.orders.visible and options.orders.get_global_rect().has_point(e.position)):return
+   if options.army.get_global_rect().has_point(e.position) or options.launch.get_global_rect().has_point(e.position) or (options.orders.visible and options.orders.get_global_rect().has_point(e.position)):return
    press=e.position
    tap=fingers.is_empty() and not (e is InputEventScreenTouch and e.double_tap)
   else:

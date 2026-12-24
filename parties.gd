@@ -5,12 +5,15 @@ var night=0.
 var bands=[]
 var roster=[]
 var limit=-1
-func set_limit(n):
- if limit==n:return
- limit=n
- for i in roster.size():
-  var b=roster[i]
-  b.enabled=i<n
+var nav=preload("res://navigation.gd").new()
+var banners_only=false
+var base_count=-1
+const DISPLAY_CAP=20
+func configure(own,enemy):
+ limit=own+enemy
+ for i in bands.size():bands[i].enabled=i<own
+ for i in raiders.size():raiders[i].enabled=i<enemy
+ for b in roster:
   if not b.enabled:release(b)
  for i in range(encounters.size()-1,-1,-1):
   var duel=encounters[i]
@@ -59,19 +62,81 @@ func initialize(b):
  b.blink=0.
  b.is_link=false
  b.home=b.distance
+ b.original=b.path
+ b.orig_len=b.length
+ b.manual=false
+ b.returning=false
+ b.origin=b.distance
+ b.initial=b.size
+ b.id=0
 
+func resize_one(b,n):
+ n=clampi(n,1,1000)
+ b.size=n
+ b.max_size=n
+ if b.node!=null and b.actors.size()!=mini(n,DISPLAY_CAP):release(b)
 func resize_bands(number):
- var all=bands+raiders
- for id in all.size():
-  var b=all[id]
-  var n=number if number>0 else 5+(id*3)%5
-  if b.max_size==n:continue
-  b.size=n
-  b.max_size=n
-  if b.node!=null:
-   b.node.queue_free()
-   b.node=null
-   b.actors.clear()
+ if base_count==number:return
+ base_count=number
+ for b in roster:resize_one(b,number if number>0 else b.initial)
+func dispatch(group,dest):
+ if not nav.dry(dest):return 0
+ var sent=0
+ var taken=[]
+ for b in group:
+  if b.fighting or not b.enabled or not b.active:continue
+  var goal=dest
+  if sent>0:
+   for j in range(1,80):
+    var spot=dest+Vector2.from_angle(2.4*j)*sqrt(float(j))*2.45
+    if not nav.dry(spot) or not nav.clear_segment(dest,spot):continue
+    if not taken.any(func(q):return q.distance_to(spot)<2.1):
+     goal=spot
+     break
+  if march(b,goal) or (goal!=dest and march(b,dest)):
+   taken.append(b.path.get_point_position(b.path.point_count-1))
+   sent+=1
+ return sent
+func resume_route(b,d):
+ b.path=b.original
+ b.length=b.orig_len
+ b.distance=d
+ b.returning=false
+ b.manual=false
+ b.hold=false
+func march(b,goal,back=false):
+ if not b.enabled or not b.active or b.fighting or b.id<=0:return false
+ var here=sample_at(b,b.distance)
+ if back:
+  if not b.manual:
+   b.hold=false
+   return true
+  goal=b.original.sample_baked(b.origin)
+  if goal.distance_to(here)<.08:
+   resume_route(b,b.origin)
+   return true
+ var points=nav.plan(here,goal)
+ if points.is_empty():return false
+ var road=Curve2D.new()
+ road.bake_interval=.4
+ # Carry the previous column behind the leader into the new path.
+ for j in range(60,0,-1):road.add_point(sample_at(b,b.distance-j*.5))
+ road.add_point(here)
+ var offset=road.get_baked_length()
+ b.distances=PackedFloat32Array()
+ var along=offset
+ for i in range(1,points.size()):
+  road.add_point(points[i])
+  along+=points[i-1].distance_to(points[i])
+  b.distances.append(along)
+ if not b.manual:b.origin=b.distance
+ b.manual=true
+ b.returning=back
+ b.path=road
+ b.distance=offset
+ b.length=road.get_baked_length()
+ b.hold=false
+ return true
 var models=preload("res://figures.gd").new()
 var formation=0
 var fauna=[]
@@ -135,6 +200,7 @@ func setup(ground,field):
  footprint.subdivide_depth=6
  footprint.material=contact
  flora=ground
+ nav.terrain=ground
  cloth.vertex_color_use_as_albedo=true
  cloth.cull_mode=BaseMaterial3D.CULL_DISABLED
  for c in CLOTH:kit(Color(c))
@@ -153,7 +219,9 @@ func setup(ground,field):
   bands.append({"path":road,"distance":road.get_baked_length()-4.3 if id==0 else 0.0,"length":road.get_baked_length(),"speed":.66+.084*(id%5),"size":5+(id*3)%5,"team":id%5,"actors":[],"node":null})
 
  rng.seed=7741
- for b in bands:initialize(b)
+ for i in bands.size():
+  initialize(bands[i])
+  bands[i].id=i+1
  # Raiders approach a patrol along the reverse direction of its land route.
  for id in [1,2,6,10,14,18,22,26,30,34,38,42,46]:
   var source=bands[id]
@@ -161,13 +229,8 @@ func setup(ground,field):
   initialize(b)
   b.direction=-1.
   raiders.append(b)
- # Spread patrols over the world, keep raiders paired with enabled routes.
- for i in bands.size():
-  var patrol=bands[i if i<2 else 2+((i-2)*13)%48]
-  roster.append(patrol)
-  for enemy in raiders:
-   if enemy.path==patrol.path:roster.append(enemy)
- set_limit(roster.size())
+ roster=bands+raiders
+ configure(bands.size(),raiders.size())
  var links=FileAccess.open("res://links.bin",FileAccess.READ)
  while links.get_position()<links.get_length():
   var a=links.get_16()
@@ -214,7 +277,8 @@ func spawn(b):
  b.light.omni_range=5.5
  b.light.omni_attenuation=1.5
  b.node.add_child(b.light)
- for j in b.size:
+func fill_actors(b):
+ for j in mini(b.size,DISPLAY_CAP):
   var kind=models.PEOPLE[(j+b.team)%4]
   if b.has("wild"):
    kind=models.BEARS[j%2] if b.bear else models.WOLVES[j%2]
@@ -227,7 +291,7 @@ func spawn(b):
   b.actors.append(body)
 
 func sample_at(b,d):
- if b.is_link:return b.path.sample_baked(clampf(d,0.,b.length))
+ if b.is_link or b.manual:return b.path.sample_baked(clampf(d,0.,b.length))
  return b.path.sample_baked(fposmod(d,b.length))
 
 func ground(pt):
@@ -271,7 +335,11 @@ func resolve(dt):
   var b=duel[1]
   var winner=a if rng.randf()<float(a.size)/(a.size+b.size) else b
   var loser=b if winner==a else a
-  loser.size-=1
+  # Each exchange represents a fraction of the engaged formations.
+  var scale=maxi(ceili(mini(a.size,b.size)*.10),ceili(maxi(a.size,b.size)*.028))
+  var loss=mini(loser.size,maxi(1,roundi(scale*rng.randf_range(.8,1.3))))
+  loser.size-=loss
+  if scale>1:winner.size=maxi(1,winner.size-floori(loss*rng.randf_range(.24,.56)))
   loser.blink=.32
   winner.pulse=.4
   if loser.size>0:continue
@@ -295,7 +363,7 @@ func simulate(dt):
    b.rest-=dt
    if b.rest<=0.:
     b.size=b.max_size
-    b.distance=b.home
+    resume_route(b,b.home)
     b.active=true
     b.reform=0.
    continue
@@ -304,12 +372,18 @@ func simulate(dt):
   b.pulse=maxf(0.,b.pulse-dt)
   b.result=maxf(0.,b.result-dt)
   b.reform=move_toward(b.reform,1. if b.fighting else 0.,dt*.83)
-  if not b.fighting and not b.hold:b.distance=fposmod(b.distance+b.direction*dt*b.speed,b.length)
+  if not b.fighting and not b.hold:
+   if b.manual:
+    b.distance=minf(b.length,b.distance+dt*b.speed)
+    if b.distance>=b.length:
+     if b.returning:resume_route(b,b.origin)
+     else:b.hold=true
+   else:b.distance=fposmod(b.distance+b.direction*dt*b.speed,b.length)
  for r in raiders:
   if not r.enabled or not r.active or r.fighting or r.cooldown>0.:continue
   var pos=sample_at(r,r.distance)
   for b in bands:
-   if not b.enabled or not b.active or b.fighting or b.cooldown>0. or b.team==r.team:continue
+   if not b.enabled or not b.active or b.fighting or b.cooldown>0.:continue
    if pos.distance_squared_to(sample_at(b,b.distance))<2.56:
     begin(b,r)
     if r.fighting:break
@@ -322,10 +396,15 @@ func advance(delta,focus,span):
  for b in roster+crossings+fauna:
   if not b.enabled or not b.active:continue
   var head=sample_at(b,b.distance)
-  if span>380. or head.distance_to(focus)>span*.95+11.+b.size*spacing:
+  if span>380. or head.distance_to(focus)>span*.95+11.+mini(b.size,DISPLAY_CAP)*spacing:
    release(b)
    continue
   if b.node==null:spawn(b)
+  var show_models=span<108. and (b.has("wild") or b.is_link or not banners_only)
+  if show_models and b.actors.is_empty():fill_actors(b)
+  if not show_models and not b.actors.is_empty():
+   for a in b.actors:a.queue_free()
+   b.actors.clear()
   var base=Vector3(head.x,ground(head),head.y)
   b.flag.position=base
   b.flag.scale=Vector3.ONE*size_factor*clampf(span/39.,1.,6.5)
@@ -333,7 +412,7 @@ func advance(delta,focus,span):
   b.light.visible=not b.has("wild") and night>.01 and span<88.
   b.light.position=base+Vector3.UP
   b.light.light_energy=night*(3.4+.22*sin(b.distance*14.))
-  b.tag.visible=span<105. and (b.fighting or b.result>0.)
+  b.tag.visible=span<105. and b.result>0. and not b.fighting
   if b.tag.visible:
    b.tag.pixel_size=span*.00072
    b.tag.position=base+Vector3.UP*(size_factor*2.05+span*.021)
@@ -386,8 +465,8 @@ func advance(delta,focus,span):
     var next=pt.lerp(dest,b.reform)
     if flora.height(next)>.11:pt=next
     dir=dir.lerp(b.axis,b.reform)
-   actor.position=Vector3(pt.x,ground(pt)+.028*size_factor*absf(sin(phase)),pt.y)
+   actor.position=Vector3(pt.x,ground(pt)+(.0 if b.hold else .028*size_factor*absf(sin(phase))),pt.y)
    actor.get_child(2).position=Vector3(pt.x,actor.position.y,pt.y)
    actor.get_child(2).visible=shadows and span<80.
    actor.rotation=Vector3(swing*.72,atan2(dir.x,dir.y),b.blink*.38)
-   models.walk(actor,phase,.41 if not b.has("wild") else .34)
+   models.walk(actor,phase,0. if b.hold and not b.fighting else (.41 if not b.has("wild") else .34))
