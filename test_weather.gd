@@ -22,11 +22,15 @@ func test():
  for j in 70:w.step(.2)
  assert(w.cover>.98 and w.gale>.99)
  w.mode=1
+ w.season=2
  for j in 300:w.step(.2)
  assert(w.wet<.01 and w.cover<.01)
  w.mode=0
  w.clock=0.
- w.step(47.)
+ w.season=1
+ w.local_time=0.
+ w.active=1
+ w.step(37.)
  assert(w.rain==1.)
  menu.show_page(2)
  menu.values.count=5

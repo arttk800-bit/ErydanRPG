@@ -1,25 +1,24 @@
 extends CanvasLayer
 const SAVE="user://display.cfg"
 const PAGES=["Графика","Погода","Отряды"]
-const KEYS=[["preset","shadow","texture","grass","pixels","effects","grade","fps"],["weather","snow","water","clock"],["count","scale","spacing"]]
+const KEYS=[["preset","shadow","grass","pixels","effects","grade","fps"],["weather","season","snow","clock"],["count","scale","spacing"]]
 const FIELDS={
  "preset":["Профиль",["Экономный","Средний","Высокий","Ультра","Вручную"]],
  "shadow":["Тени",["Выкл.","Мягкие","Рельеф и лес"]],
- "texture":["Текстуры",["Низкие","Средние","Высокие"]],
  "grass":["Трава",["Выкл.","Редкая","Густая","Очень густая"]],
  "pixels":["Высота рендера",["256 px","356 px","448 px","540 px"]],
- "effects":["Частицы осадков",["Выкл.","Мало","Средне","Много"]],
+ "effects":["Частицы осадков",["Выкл.","Вкл."]],
  "grade":["Фильтр «Сумерки»",["Выкл.","Мягкий","Полный"]],
  "fps":["Лимит кадров",["30 FPS","45 FPS","60 FPS","90 FPS","120 FPS"]],
  "weather":["Погода",["Авто","Ясно","Дождь","Снег","Метель"]],
  "snow":["Снежный покров",["Выкл.","Вкл."]],
- "water":["Лужи",["Выкл.","Вкл."]],
+ "season":["Сезон",["Авто","Весна","Лето","Осень","Зима"]],
  "clock":["Время суток",["Авто","Утро","Полдень","Вечер","Ночь"]],
  "count":["Бойцов в отряде",["От 5 до 9","3","6","10","15","20"]],
  "scale":["Рост пешек",["60 %","80 %","100 %","120 %"]],
  "spacing":["Шаг колонны",["Плотный","Обычный","Свободный"]]}
-const PRESETS=[[0,0,0,0,1],[1,1,1,1,2],[2,2,2,2,2],[2,2,3,3,3]]
-var values={"preset":2,"shadow":2,"texture":2,"grass":2,"pixels":2,"effects":2,"grade":1,"fps":2,"weather":0,"snow":1,"water":1,"clock":0,"count":0,"scale":1,"spacing":1}
+const PRESETS=[[0,0,0],[1,1,1],[2,2,2],[2,3,3]]
+var values={"preset":2,"shadow":2,"grass":2,"pixels":2,"effects":1,"grade":1,"fps":2,"weather":0,"snow":1,"season":0,"clock":0,"count":0,"scale":0,"spacing":1}
 var world
 var opened=false
 var launch=Button.new()
@@ -61,6 +60,9 @@ func setup(scene):
  var config=ConfigFile.new()
  if config.load(SAVE)==OK:
   for k in values:values[k]=clampi(int(config.get_value("graphics",k,values[k])),0,FIELDS[k][1].size()-1)
+  if not config.has_section_key("graphics","season"):
+   values.scale=0
+   values.effects=int(values.effects!=0)
  add_child(launch)
  button(launch,"",toggle)
  launch.icon=load("res://gear.svg")
@@ -132,14 +134,14 @@ func show_page(i):
   line.add_child(val)
   line.add_child(button(Button.new(),"›",adjust.bind(k,1)))
  if i!=0:
-  var note=label("Автосмена каждые 45 секунд.\nСнег и лужи появляются постепенно." if i==1 else "Масштаб и численность общие для всех отрядов.\nНа дальней карте видны только знамёна.",muted,21)
+  var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПереправы открываются после промерзания." if i==1 else "Масштаб и численность общие для всех отрядов.\nНа дальней карте видны только знамёна.",muted,21)
   rows.add_child(HSeparator.new())
   rows.add_child(note)
 func adjust(k,dir):
  values[k]=posmod(values[k]+dir,FIELDS[k][1].size())
  if k=="preset" and values[k]<4:
-  for j in 5:values[KEYS[0][j+1]]=PRESETS[values[k]][j]
- elif k in KEYS[0].slice(1,6):values.preset=4
+  for j in 3:values[KEYS[0][j+1]]=PRESETS[values[k]][j]
+ elif k in KEYS[0].slice(1,4):values.preset=4
  for key in labels:labels[key].text=FIELDS[key][1][values[key]]
  apply()
  var config=ConfigFile.new()
@@ -152,11 +154,11 @@ func apply():
  world.mat.set_shader_parameter("shade_mode",values.shadow)
  world.grade.set_shader_parameter("strength",[0.,.56,1.][values.grade])
  for m in [world.mat,world.flora.material,world.flora.undergrowth]:
-  m.set_shader_parameter("bias",[2.,1.,0.][values.texture])
+  m.set_shader_parameter("bias",0.)
  world.flora.set_grass(values.grass)
- world.weather.density=[0.,.36,.79,1.32][values.effects]
+ world.weather.density=[0.,.79][values.effects]
  world.weather.mode=values.weather
- world.weather.puddles=values.water==1
+ world.weather.season=values.season
  world.weather.accumulation=values.snow==1
  world.running_clock=values.clock==0
  if values.clock:world.hour=[0.,8.25,12.,17.2,22.][values.clock]

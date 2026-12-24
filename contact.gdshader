@@ -15,7 +15,7 @@ void vertex(){
  ivec2 ij=ivec2(floor(q));
  vec2 t=fract(q);
  float h=mix(mix(level(ij),level(ij+ivec2(1,0)),t.x),mix(level(ij+ivec2(0,1)),level(ij+ivec2(1,1)),t.x),t.y);
- VERTEX=vec3(q.x,h+.026+.035*snow,q.y)-MODEL_MATRIX[3].xyz;
+ VERTEX=vec3(q.x,max(0.,h)+.026+.035*snow,q.y)-MODEL_MATRIX[3].xyz;
 }
 void fragment(){
  vec2 coord=UV*2.-1.;

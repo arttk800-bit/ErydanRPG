@@ -7,12 +7,46 @@ var size_factor=1.
 var spacing=.89
 var shadows=true
 var snow=0.
+var can_cross=false
+var crossings=[]
+var raiders=[]
+var encounters=[]
+var wins=0
+var passes=0
+var rng=RandomNumberGenerator.new()
+func on_ice():
+ for b in crossings:
+  if b.active:return true
+ return false
+func release(b):
+ if b.node!=null:
+  b.node.queue_free()
+  b.node=null
+  b.actors.clear()
+func initialize(b):
+ b.direction=1.
+ b.active=true
+ b.rest=0.
+ b.fighting=false
+ b.cooldown=0.
+ b.reform=0.
+
+ b.max_size=b.size
+ b.pulse=0.
+ b.message=""
+ b.result=0.
+ b.blink=0.
+ b.is_link=false
+ b.home=b.distance
+
 func resize_bands(number):
- for id in bands.size():
-  var b=bands[id]
+ var all=bands+raiders
+ for id in all.size():
+  var b=all[id]
   var n=number if number>0 else 5+(id*3)%5
-  if b.size==n:continue
+  if b.max_size==n:continue
   b.size=n
+  b.max_size=n
   if b.node!=null:
    b.node.queue_free()
    b.node=null
@@ -116,6 +150,29 @@ func setup(ground,field):
   var id=bands.size()
   bands.append({"path":road,"distance":road.get_baked_length()-4.3 if id==0 else 0.0,"length":road.get_baked_length(),"speed":.66+.084*(id%5),"size":5+(id*3)%5,"team":id%5,"actors":[],"node":null})
 
+ rng.seed=7741
+ for b in bands:initialize(b)
+ # Raiders approach a patrol along the reverse direction of its land route.
+ for id in [1,2,6,10,14,18,22,26,30,34,38,42,46]:
+  var source=bands[id]
+  var b={"path":source.path,"distance":10. if id==1 else source.length*(.16+.06*((id-2)/4)),"length":source.length,"speed":.83,"size":5+(id%4),"team":4 if source.team!=4 else 0,"node":null,"actors":[]}
+  initialize(b)
+  b.direction=-1.
+  raiders.append(b)
+ var links=FileAccess.open("res://links.bin",FileAccess.READ)
+ while links.get_position()<links.get_length():
+  var a=links.get_16()
+  var z=links.get_16()
+  var y=links.get_16()
+  var route=Curve2D.new()
+  route.add_point(Vector2(a,y))
+  route.add_point(Vector2(z,y))
+  var b={"path":route,"distance":0.,"length":float(z-a),"speed":1.1,"size":5,"team":2,"node":null,"actors":[]}
+  initialize(b)
+  b.is_link=true
+  b.active=false
+  crossings.append(b)
+
 func piece(parent,mesh):
  var part=MeshInstance3D.new()
  part.mesh=mesh
@@ -125,6 +182,13 @@ func spawn(b):
  b.node=Node3D.new()
  add_child(b.node)
  b.flag=piece(b.node,flags[b.team])
+ b.tag=Label3D.new()
+ b.tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+ b.tag.no_depth_test=true
+ b.tag.font_size=36
+ b.tag.outline_size=10
+ b.tag.modulate=Color("ffe1a0")
+ b.node.add_child(b.tag)
  b.light=OmniLight3D.new()
  b.light.light_color=Color("ff9c4a")
  b.light.omni_range=5.5
@@ -142,40 +206,143 @@ func spawn(b):
   b.actors.append(body)
 
 func sample_at(b,d):
+ if b.is_link:return b.path.sample_baked(clampf(d,0.,b.length))
  return b.path.sample_baked(fposmod(d,b.length))
 
+func ground(pt):
+ return maxf(0.,flora.height(pt))+.035*snow
+
+func move_links(dt):
+ for b in crossings:
+  b.rest=maxf(0.,b.rest-dt)
+  if not b.active and can_cross and b.rest<=0.:
+   b.active=true
+   b.distance=2.8 if b.direction>0 else b.length-2.8
+  if not b.active:continue
+  b.distance+=b.direction*b.speed*dt
+  var progress=b.distance if b.direction>0 else b.length-b.distance
+  if progress>=b.length-.2:
+   passes+=1
+   b.active=false
+   b.direction*=-1.
+   b.rest=4.
+   release(b)
+
+func begin(a,b):
+ var first=sample_at(a,a.distance)
+ var last=sample_at(b,b.distance)
+ for j in 9:
+  if flora.height(first.lerp(last,j/8.))<.13:return
+ for side in [a,b]:
+  side.fighting=true
+  side.meet=(first+last)*.5
+  side.axis=(last-first).normalized()*(1. if side==a else -1.)
+  side.reform=0.
+ encounters.append([a,b,1.3])
+
+func resolve(dt):
+ for idx in range(encounters.size()-1,-1,-1):
+  var duel=encounters[idx]
+  duel[2]-=dt
+  if duel[2]>0.:continue
+  duel[2]=rng.randf_range(.85,1.34)
+  var a=duel[0]
+  var b=duel[1]
+  var winner=a if rng.randf()<float(a.size)/(a.size+b.size) else b
+  var loser=b if winner==a else a
+  loser.size-=1
+  loser.blink=.32
+  winner.pulse=.4
+  if loser.size>0:continue
+  for side in [a,b]:
+   side.fighting=false
+   side.cooldown=22.
+  loser.active=false
+  loser.rest=65.
+  release(loser)
+  winner.message="Победа  ·  %d"%winner.size
+  winner.result=3.5
+  wins+=1
+  encounters.remove_at(idx)
+
+func simulate(dt):
+ move_links(dt)
+ for b in bands+raiders:
+  if not b.active:
+   b.rest-=dt
+   if b.rest<=0.:
+    b.size=b.max_size
+    b.distance=b.home
+    b.active=true
+    b.reform=0.
+   continue
+  b.cooldown=maxf(0.,b.cooldown-dt)
+  b.blink=maxf(0.,b.blink-dt)
+  b.pulse=maxf(0.,b.pulse-dt)
+  b.result=maxf(0.,b.result-dt)
+  b.reform=move_toward(b.reform,1. if b.fighting else 0.,dt*.83)
+  if not b.fighting:b.distance=fposmod(b.distance+b.direction*dt*b.speed,b.length)
+ for r in raiders:
+  if not r.active or r.fighting or r.cooldown>0.:continue
+  var pos=sample_at(r,r.distance)
+  for b in bands:
+   if not b.active or b.fighting or b.cooldown>0. or b.team==r.team:continue
+   if pos.distance_squared_to(sample_at(b,b.distance))<2.56:
+    begin(b,r)
+    if r.fighting:break
+ resolve(dt)
+
 func advance(delta,focus,span):
- for b in bands:
-  b.distance=fposmod(b.distance+delta*b.speed,b.length)
+ simulate(minf(.25,delta))
+ for b in bands+raiders+crossings:
+  if not b.active:continue
   var head=sample_at(b,b.distance)
-  if span>380. or head.distance_to(focus)>span*.95+b.size*spacing+2.:
-   if b.node!=null:
-    b.node.queue_free()
-    b.node=null
-    b.actors.clear()
+  if span>380. or head.distance_to(focus)>span*.95+11.+b.size*spacing:
+   release(b)
    continue
   if b.node==null:spawn(b)
-  var base=Vector3(head.x,flora.height(head)+.035*snow,head.y)
+  var base=Vector3(head.x,ground(head),head.y)
   b.flag.position=base
   b.flag.scale=Vector3.ONE*size_factor*clampf(span/39.,1.,6.5)
   b.flag.rotation.y=get_viewport().get_camera_3d().rotation.y
   b.light.visible=night>.01 and span<88.
   b.light.position=base+Vector3.UP
   b.light.light_energy=night*(3.4+.22*sin(b.distance*14.))
-  for j in b.size:
+  b.tag.visible=span<105. and (b.fighting or b.result>0.)
+  if b.tag.visible:
+   b.tag.pixel_size=span*.00072
+   b.tag.position=base+Vector3.UP*(size_factor*2.05+span*.021)
+   if b.fighting:
+    b.tag.position+=Vector3(b.axis.x,0,b.axis.y)*(-.036*span)
+    b.tag.text="%d"%b.size
+    b.tag.modulate=Color("ff7856") if b.blink>0. else Color("fff3d4")
+   else:
+    b.tag.text=b.message
+    b.tag.modulate=Color("ffdb83")
+  for j in b.actors.size():
    var actor=b.actors[j]
    actor.scale=Vector3.ONE*size_factor
-   actor.visible=span<108.
+   actor.visible=span<108. and j<b.size
    if not actor.visible:
     actor.get_child(2).visible=false
     continue
-   var along=b.distance-j*spacing
+   var along=b.distance-b.direction*j*(.53 if b.is_link else spacing)
    var pt=sample_at(b,along)
-   var dir=sample_at(b,along+.27)-sample_at(b,along-.27)
+   var dir=(sample_at(b,along+.27)-sample_at(b,along-.27)).normalized()*b.direction
    var phase=along*9.+j*.3
-   actor.position=Vector3(pt.x,flora.height(pt)+.035*snow+.028*size_factor*absf(sin(phase)),pt.y)
+   var swing=0.
+   if b.reform>0.:
+    var row=floori(j/4.)
+    var across=(j%4-(mini(4,b.size-row*4)-1)*.5)*.62*size_factor
+    var dest=b.meet-b.axis*(.54+row*.63)*size_factor+Vector2(-b.axis.y,b.axis.x)*across
+    swing=sin(PI*b.pulse/.4)
+    dest+=b.axis*(swing*.17-b.blink*.26)
+    var next=pt.lerp(dest,b.reform)
+    if flora.height(next)>.11:pt=next
+    dir=dir.lerp(b.axis,b.reform)
+   actor.position=Vector3(pt.x,ground(pt)+.028*size_factor*absf(sin(phase)),pt.y)
    actor.get_child(2).position=Vector3(pt.x,actor.position.y,pt.y)
    actor.get_child(2).visible=shadows and span<80.
-   actor.rotation.y=atan2(dir.x,dir.y)
+   actor.rotation=Vector3(swing*.72,atan2(dir.x,dir.y),b.blink*.38)
    actor.get_child(0).rotation.x=.55*sin(phase)
    actor.get_child(1).rotation.x=-.55*sin(phase)
