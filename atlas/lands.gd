@@ -1,0 +1,280 @@
+extends Node3D
+const Place=preload("res://settlement.gd")
+const TYPES=["Изба","Усадьба","Сторожевая башня","Ратуша","Зерновая лавка","Лесной склад","Мельница"]
+const SIZES=[Vector2(1.72,1.34),Vector2(2.24,1.61),Vector2(1.22,1.22),Vector2(3.1,1.95),Vector2(2.14,1.45),Vector2(2.26,1.63),Vector2(1.66,1.66)]
+const HIGH=[.91,1.55,2.4,2.55,1.15,1.25,2.]
+const RADIUS=10.
+var land
+var party
+var lots=[]
+var centers=[]
+var names=[]
+var groups=[]
+var models=[]
+var locals=[]
+var wear=Image.create(1024,1024,false,Image.FORMAT_R8)
+var texture
+var dirty=false
+var wait=0.
+var walk=0.
+var stored={}
+var claims={}
+
+func setup(world,squad,data,tracks):
+ land=world
+ party=squad
+ if tracks.size()==1048576:wear.set_data(1024,1024,false,Image.FORMAT_R8,tracks)
+ texture=ImageTexture.create_from_image(wear)
+ land.ground.set_shader_parameter("wear",texture)
+ party.tracked.connect(track)
+ if data.is_empty():
+  seed_world()
+ else:
+  for item in data:put(item[0],item[1],item[2],item[3])
+ for id in groups.size():residents(id)
+
+func seed_world():
+ # Both starting settlements use the same fitting and occupancy checks.
+ for id in 2:
+  var c=land.SITES[id]
+  var plans=[]
+  if id==0:
+   plans=[[3,0,-3,0],[4,-3,0,1],[5,3,0,3],[2,-9,-8,0],[2,8,7,2],[2,-8,7,2],[2,7,-7,0]]
+   for z in [-7,-3,1,5,8]:
+    for x in [-9,-6,-3,0,3,6,9]:
+     if x==0 or (abs(x)==3 and z==1):continue
+     plans.append([int((x+z)%2==0),x,z,0 if z<0 else 2])
+  else:
+   plans=[[4,2,-2,3],[0,-1,-4,0],[6,2,2,3],[0,-1,3,2],[1,1,-5,0],[0,-3,0,1],[0,2,5,3]]
+  for plan in plans:
+   var p=c+Vector2(plan[1],plan[2])
+   for offset in [Vector2.ZERO,Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+    var placed=false
+    for turn in 4:
+     var r=(plan[3]+turn)%4
+     if reason(plan[0],p+offset,r,true)=="":
+      put(plan[0],p+offset,r,id)
+      placed=true
+      break
+    if placed:break
+
+func footprint(t,r):
+ var size=SIZES[t]
+ return size if r%2==0 else Vector2(size.y,size.x)
+
+func door(t,p,r):
+ return p+[Vector2.DOWN,Vector2.RIGHT,Vector2.UP,Vector2.LEFT][r]*2
+
+func bounds(t,p,r):
+ var half=footprint(t,r)*.5
+ var low=100.
+ var high=-100.
+ for i in range(-4,5):
+  for j in range(-4,5):
+   var sample=p+Vector2(i,j)*half*.25
+   var h=land.altitude(sample.x,sample.y)
+   low=minf(low,h)
+   high=maxf(high,h)
+ return Vector2(low,high+.04)
+
+func cells(t,p,r):
+ var half=footprint(t,r)*.5+Vector2(.24,.24)
+ var list=[]
+ for i in range(-1,2):
+  for j in range(-1,2):
+   if abs(i)<=half.x and abs(j)<=half.y:list.append(Vector2i(p)+Vector2i(i,j))
+ return list
+
+func reason(t,p,r,seeding=false):
+ if abs(p.x)>218 or abs(p.y)>217:return "За пределами карты"
+ if Rect2(14,8,15,6).has_point(p):return "Оставь проход к мосту"
+ if p.distance_to(party.point)<2.4:return "Здесь стоит отряд"
+ var levels=bounds(t,p,r)
+ if levels.x<.22:return "Вода под фундаментом"
+ if levels.y-levels.x>1.36 or levels.y>42:return "Слишком крутой склон"
+ var d=door(t,p,r)
+ if not party.available(Vector2i(d)) or absf(land.altitude(d.x,d.y)-levels.y)>1.38:return "Поверни вход к ровной земле"
+ var area=footprint(t,r)*.5
+ for lot in lots:
+  var gap=(lot[1]-p).abs()-area-footprint(lot[0],lot[2])*.5
+  if gap.x<.55 and gap.y<.55:return "Здания слишком близко"
+  var blocked=(d-lot[1]).abs()-footprint(lot[0],lot[2])*.5
+  if blocked.x<.45 and blocked.y<.45:return "Вход занят"
+  blocked=(door(lot[0],lot[1],lot[2])-p).abs()-area
+  if blocked.x<.45 and blocked.y<.45:return "Перекрыт соседний вход"
+ for id in cells(t,p,r):
+  if Vector2(id) in party.GATES:return "Оставь проход"
+ if not seeding:
+  var temp=[]
+  for id in cells(t,p,r):
+   if party.available(id):
+    temp.append(id)
+    party.grid.set_point_solid(id)
+  var path=party.grid.get_id_path(Vector2i(party.point.round()),Vector2i(d))
+  for id in temp:party.grid.set_point_solid(id,false)
+  if path.is_empty():return "Отряд не доберётся до входа"
+ return ""
+
+func nearby(p):
+ var best=RADIUS+.001
+ var group=-1
+ for lot in lots:
+  var dist=p.distance_to(lot[1])
+  if dist<best:
+   group=lot[3]
+   best=dist
+ return group
+
+func title(id):
+ if groups[id].size()==1:return "Одинокая постройка"
+ return names[id]
+
+func put(t,p,r,id=-1):
+ if id<0:id=nearby(p)
+ if id<0:id=groups.size()
+ if id==groups.size():
+  groups.append([])
+  names.append(["Ирмград","Златое"][id] if id<2 else ["Ольхово","Сосновка","Речное","Каменка","Верховье"][(id-2)%5]+(" "+str(id) if id>=7 else ""))
+  centers.append(p)
+  locals.append(null)
+ var index=lots.size()
+ lots.append([t,p,r,id])
+ groups[id].append(index)
+ centers[id]+=(p-centers[id])/groups[id].size()
+ for cell in cells(t,p,r):party.grid.set_point_solid(cell)
+ models.append(model(t,p,r))
+ return index
+
+func model(t,p,r,preview=0):
+ var node=Place.new()
+ add_child(node)
+ var levels=bounds(t,p,r)
+ var size=SIZES[t]
+ node.position=Vector3(p.x,levels.y,p.y)
+ node.rotation.y=r*PI*.5
+ node.mat.vertex_color_use_as_albedo=true
+ node.mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+ node.mat.roughness=1.
+ if preview!=0:
+  node.mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+  node.mat.shading_mode=BaseMaterial3D.SHADING_MODE_PER_PIXEL
+  node.mat.vertex_color_use_as_albedo=true
+  node.mat.albedo_color=Color(.54,1,.68,.85) if preview>0 else Color(1,.26,.23,.8)
+  node.mat.emission_enabled=true
+  node.mat.emission=Color("247249") if preview>0 else Color("a32923")
+ node.start()
+ var depth=levels.y-levels.x+.16
+ node.box(0,-depth*.5,0,size.x+.08,depth,size.y+.08,"756e60")
+ var d=door(t,p,r)
+ var rise=clampf(levels.y-land.altitude(d.x,d.y),0.,1.4)
+ for i in 5:
+  node.box(0,-rise*i*.2-.21,size.y*.5+.09+i*.16,.56,.52,.17,"978576")
+ node.town=t!=0 and t!=6
+ if t==2:
+  node.tower(0,0)
+  node.box(0,.32,.615,.39,.66,.05,"543827")
+ else:node.house(0,0,0.,size.x,size.y,HIGH[t],[0,1,2,2,3,0,1][t])
+ if t==3:
+  node.box(0,3.55,0,.8,1.05,.75,"ad997c")
+  node.box(0,4.1,0,1.,.15,1.,"534743")
+  node.box(0,4.59,0,.044,1.,.044,"593920")
+  node.box(.34,4.84,0,.68,.38,.042,"9f3526")
+ if t==4 or t==5:
+  for side in [-1,1]:
+   node.box(.88*side,.45,1.32,.052,.9,.052,"533427")
+   for k in 3:node.box(side*(.5+k*.19),.17,1.11,.16,.34,.33,"cb9939" if t==4 else "775238")
+  for k in 11:node.box((k-5)*.18,.92,1.02,.18,.067,.78,"eed6a1" if k%2 else ("b44129" if t==4 else "275151"))
+ node.finish(node)
+ if t==6:
+  node.start()
+  for i in 4:
+   var a=i*PI/2+.24
+   node.box(cos(a)*.67,sin(a)*.67,0,1.38,.048,.065,"52372a",a)
+   node.box(cos(a)*.89,sin(a)*.89,.04,.95,.23,.03,"ede0b7",a)
+  node.sails=node.finish(node)
+  node.sails.position=Vector3(0,1.66,1.07)
+ return node
+
+func clear_trees(index):
+ var p=lots[index][1]
+ for tile in land.tiles:
+  for item in tile[1]:
+   var mm=item.multimesh
+   for k in mm.instance_count:
+    var tr=mm.get_instance_transform(k)
+    if tr.origin.y< -50:continue
+    if Vector2(tr.origin.x,tr.origin.z).distance_squared_to(p)<6.25:
+     tr.origin.y=-100.
+     mm.set_instance_transform(k,tr)
+
+func entrance(i):
+ var a=lots[i]
+ return door(a[0],a[1],a[2])
+
+func residents(id):
+ if locals[id]:locals[id].queue_free()
+ if groups[id].size()<2:return
+ var node=Place.new()
+ add_child(node)
+ locals[id]=node
+ node.land_ref=land
+ node.mat.vertex_color_use_as_albedo=true
+ node.mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+ node.rng.seed=83+id
+ var list=groups[id]
+ for j in mini(32,list.size()+3):
+  var start=entrance(list[j%list.size()])
+  var end=entrance(list[(j+1+j%3)%list.size()])
+  var route=party.grid.get_point_path(Vector2i(start),Vector2i(end))
+  if route.size()<2:continue
+  var back=route.slice(1,route.size()-1)
+  back.reverse()
+  route.append_array(back)
+  node.walker(j)
+  var man=node.people.back()
+  var k=(j*7)%route.size()
+  man[2]=route
+  man[3]=(k+1)%route.size()
+  man[0].position=party.at(route[k])
+
+func track(a,b):
+ var len=a.distance_to(b)
+ while walk<=len:
+  var p=a.lerp(b,walk/len)
+  walk+=.24
+  if party.on_bridge(p):continue
+  var uv=p*2.+Vector2(511.5,511.5)
+  for i in range(-2,3):
+   for j in range(-2,3):
+    var cell=uv.round()+Vector2(i,j)
+    var add=maxf(0.,1.-cell.distance_to(uv)/1.52)*.145
+    if add<.004:continue
+    var c=wear.get_pixel(int(cell.x),int(cell.y))
+    c.r=minf(1.,c.r+add)
+    wear.set_pixel(int(cell.x),int(cell.y),c)
+  dirty=true
+ walk-=len
+
+func tick(dt,eye):
+ wait-=dt
+ if dirty and wait<=0:
+  texture.update(wear)
+  dirty=false
+  wait=.18
+ for node in models:
+  if node.sails:node.sails.rotation.z+=dt*.47
+ for i in locals.size():
+  if locals[i]:
+   locals[i].visible=eye.distance_squared_to(party.at(centers[i]))<4900
+   if locals[i].visible:locals[i].tick(dt)
+
+func coverage(tower_id):
+ var count=0
+ for lot in lots:
+  if lot[0]!=2 and lot[1].distance_to(lots[tower_id][1])<=9.:count+=1
+ return count
+
+func guarded(idx):
+ for lot in lots:
+  if lot[0]==2 and lots[idx][1].distance_to(lot[1])<=9.:return true
+ return false

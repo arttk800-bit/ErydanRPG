@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled;
+uniform sampler2D wear : filter_linear,repeat_disable;
 uniform sampler2D lut : filter_linear_mipmap,repeat_enable;
 uniform float wind = 1.;
 uniform int hour=0;
@@ -39,6 +40,9 @@ void fragment(){
  col*=1.-.26*smoothstep(.53,.87,clouds);
  col*=mix(vec3(1.),vec3(.33,.51,.46),COLOR.r);
  col*=.88+.20*smoothstep(.15,.83,rough);
+ float track=texture(wear,uv/512.+.5).r;
+ float edge=smoothstep(.035,.74,track*(.84+.35*rough)+.11*(grain.b-.5));
+ col=mix(col,mix(vec3(.32,.204,.106),vec3(.74,.57,.34),rough)*(.87+.16*grain.g),edge*.95);
  ALBEDO=col;
  ROUGHNESS=1.;
 }

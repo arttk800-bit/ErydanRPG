@@ -1,5 +1,5 @@
 extends Node3D
-const SITES=[Vector2(-11,-2),Vector2(34,24)]
+const SITES=[Vector2(-11,-2),Vector2(36,18)]
 const N=513
 const SIDE=64
 var height=PackedFloat32Array()
@@ -48,13 +48,6 @@ func prepare():
  normals.resize(N*N)
  for i in N*N:
   var h=data.decode_s16(i*2)/256.
-  var pos=Vector2(i%N-256,int(i/N)-256)
-  for site in SITES:
-   var d=pos.distance_to(site)
-   var radius=12.4 if site==SITES[0] else 7.6
-   if d<radius+5.:
-    var j=(int(site.y)+256)*N+int(site.x)+256
-    h=lerpf(data.decode_s16(j*2)/256.,h,smoothstep(radius,radius+5.,d))
   height[i]=h
   bytes[i]=clampi(roundi((2.-h)*255./12),0,255)
  for j in N:
@@ -219,7 +212,7 @@ func vegetation(x,z,out):
    else:col=Color("c5dcdb") if rng.randf()<.5 else Color("fcf6c3")
   var tr=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_factor),Vector3(a,h-.035,b))
   col*=rng.randf_range(.76,1.07)
-  if Vector2(a,b).distance_to(SITES[0])<11.9 or Vector2(a,b).distance_to(SITES[1])<7.2:continue
+  if absf(b-11)<1.9 and a>15 and a<28:continue
   groups[kind].append([tr,col])
  for k in 3:
   var group=groups[k]

@@ -1,6 +1,7 @@
 extends "res://settlement.gd"
 
-const GATES=[Vector2(-11,10),Vector2(34,17)]
+signal tracked(a,b)
+const GATES=[Vector2(-11,10),Vector2(36,17)]
 const SPEED=[1,3,6]
 var grid=AStarGrid2D.new()
 var land
@@ -58,7 +59,7 @@ func setup(world):
    var h=land.height[n]
    var slope=land.normals[n].y
    if z==11 and x>=17 and x<=26:continue
-   if h<.27 or slope<.665 or h>45 or (abs(x+11)<=10 and abs(z+2)<=10) or (abs(x-34)<=6 and abs(z-24)<=6):
+   if h<.27 or slope<.665 or h>45:
     grid.set_point_solid(id)
    else:grid.set_point_weight_scale(id,1.+(1.-slope)*5.+maxf(0,h-10.)*.05)
  pose(0)
@@ -107,7 +108,9 @@ func march(dt):
    facing=lerp_angle(facing,atan2(delta.x,delta.y),minf(1,dt*11))
    var cost=maxf(1,grid.get_point_weight_scale(Vector2i(target)))
    var moved=minf(delta.length(),remaining/cost)
+   var last=point
    point=point.move_toward(target,moved)
+   if moved>0:tracked.emit(last,point)
    remaining-=moved*cost
    stride+=moved*8
   if point.distance_to(target)<.0001:
@@ -134,8 +137,7 @@ func pose(dt):
   var offset=slots[i].rotated(-facing)
   if narrow:offset.y=clampf(offset.y,-.57,.57)
   var p=point+offset
-  if near_gate(1) and p.y>17.4:p.y=17.4
-  if near_gate(0) and p.y<9.5:p.y=9.5
+  if not available(Vector2i(p.round())):p=point+offset*.22
   for k in 4:
    if on_bridge(p) or land.altitude(p.x,p.y)>.12:break
    p=p.lerp(point,.5)

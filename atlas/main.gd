@@ -20,7 +20,15 @@ var hud=Control.new()
 const Place=preload("res://settlement.gd")
 const NAMES=["Ирмград","Златое"]
 const CAPS=[30,45,60,90,120]
-var towns=[]
+var world=preload("res://lands.gd").new()
+var selected=-1
+var page=0
+var blueprint=-2
+var plot=Vector2.INF
+var turn=0
+var issue=""
+var hover=-1
+var ghost
 var shop=-1
 var note=""
 var tap=-100
@@ -28,7 +36,7 @@ var tap_start=Vector2.ZERO
 var pixel=ColorRect.new()
 var company=preload("res://company.gd").new()
 var follow=false
-var prefs={"pixel":false,"camp":Vector2(-11,10),"cap":2,"coins":20,"grain":0,"quality":1,"motion":true,"shadows":true,"fps":false,"time":0}
+var prefs={"wood":0,"flour":0,"pixel":false,"camp":Vector2(-11,10),"cap":2,"coins":20,"grain":0,"quality":1,"motion":true,"shadows":true,"fps":false,"time":0}
 var focus=Vector2.ZERO
 var yaw=0.0
 var pitch=40.
@@ -74,15 +82,19 @@ func _ready():
  await get_tree().process_frame
  add_child(terrain)
  terrain.prepare()
- for i in 2:
-  var village=Place.new()
-  terrain.add_child(village)
-  var point=Terrain.SITES[i]
-  village.position=Vector3(point.x,terrain.altitude(point.x,point.y),point.y)
-  village.build(i==0)
-  towns.append(village)
  terrain.add_child(company)
  company.setup(terrain)
+ terrain.add_child(world)
+ var data=[]
+ var tracks=PackedByteArray()
+ if not test and not capture:
+  data=cfg.get_value("world","lots",[])
+  world.stored=cfg.get_value("world","stored",{})
+  world.claims=cfg.get_value("world","claims",{})
+  if FileAccess.file_exists("user://wear.dat"):
+   var file=FileAccess.open_compressed("user://wear.dat",FileAccess.READ)
+   if file:tracks=file.get_buffer(file.get_length())
+ world.setup(terrain,company,data,tracks)
  if not test and not capture and company.available(Vector2i(prefs.camp.round())):
   company.point=prefs.camp
   company.pose(0.)
@@ -119,6 +131,7 @@ func _ready():
   terrain.chunk(i%8*64,int(i/8)*64)
   progress=.12+.88*(i+1)/64.
   if i%5==4:await get_tree().process_frame
+ for i in world.lots.size():world.clear_trees(i)
  graphics()
  print("ATLAS_READY ",terrain.tiles.size()," tiles, ",terrain.total," instances")
  loading=false
@@ -145,11 +158,16 @@ func graphics():
   m.set_shader_parameter("hour",prefs.time)
  if not test and not capture:save_prefs()
 
-func save_prefs():
+func save_prefs(path=CFG,tracks_path="user://wear.dat"):
  prefs.camp=company.point
  var cfg=ConfigFile.new()
  for k in prefs:cfg.set_value("graphics",k,prefs[k])
- cfg.save(CFG)
+ cfg.set_value("world","lots",world.lots)
+ cfg.set_value("world","stored",world.stored)
+ cfg.set_value("world","claims",world.claims)
+ cfg.save(path)
+ var file=FileAccess.open_compressed(tracks_path,FileAccess.WRITE)
+ if file:file.store_buffer(world.wear.get_data())
 
 func preset(index,instant=false):
  follow=false
@@ -205,16 +223,13 @@ func _process(dt):
   if not settings:
    var arrival=company.march(minf(.1,dt))
    if arrival>=0:
-    command(4+arrival)
+    show_lot(arrival)
+    hud.queue_redraw()
    if company.paused and prefs.camp!=company.point and not test and not capture:save_prefs()
    if follow:goal=company.point
    camera_step(minf(.1,dt))
    if not company.paused or company.timer>0:hud.queue_redraw()
-   for village in towns:
-    var close=camera.position.distance_squared_to(village.position)<4900
-    if close:village.tick(minf(dt,.1))
-    if village.people[0][0].visible!=close:
-     for person in village.people:person[0].visible=close
+   world.tick(minf(dt,.1),camera.position)
    if distance>23 or not fingers.is_empty() or focus.distance_to(goal)>.002 or abs(distance-zoom)>.002 or abs(yaw-heading)>.002 or abs(pitch-tilt)>.002:hud.queue_redraw()
   hint=maxf(0,hint-dt)
   idle+=dt
@@ -229,7 +244,7 @@ func _notification(what):
   grabbed=-100
  if what==NOTIFICATION_WM_GO_BACK_REQUEST:
   if settings:settings=false
-  elif shop>=0:shop=-1
+  elif shop>=0 or blueprint!=-2:command("close")
   elif clean:clean=false
   else:settings=true
   hud.queue_redraw()
@@ -254,18 +269,8 @@ func press(id,p,on):
   if tap==id:
    tap=-100
    if not settings and not clean and tap_start.distance_to(p)<14:
-    if shop>=0:command("close")
-    else:
-     var hit=pick_ground(p)
-     if hit==Vector2.INF:company.alert("Выбери участок суши")
-     else:
-      for i in 2:
-       if hit.distance_to(Terrain.SITES[i])<(11.5 if i==0 else 7.):
-        command(4+i)
-        return
-      if company.at(hit).y<.12:company.alert("Выбери участок суши")
-      else:company.order(hit)
-     hud.queue_redraw()
+    map_tap(p)
+    hud.queue_redraw()
   if id==grabbed:
    grabbed=-100
    for b in buttons:
@@ -328,6 +333,9 @@ func _input(e):
   elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
    zoom=clampf(zoom*(.86 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.16),5.,542.)
  elif e is InputEventMouseMotion and e.device!=-1:
+  if not loading and not settings and not clean and shop<0 and blueprint==-2 and e.button_mask==0:
+   hover=pick_lot(e.position)
+   if hover>=0:hud.queue_redraw()
   if e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
    heading+=e.relative.x*.006
    tilt=clampf(tilt+e.relative.y*.16,19.,82.)
@@ -338,7 +346,34 @@ func _input(e):
 
 func command(id):
  match id:
-  "close":shop=-1
+  "close":
+   clear_preview()
+   blueprint=-2
+   shop=-1
+   selected=-1
+  "build":
+   clear_preview()
+   company.paused=true
+   follow=false
+   if distance>32:
+    goal=focus if active!=0 else company.point
+    zoom=22.
+    tilt=52.
+   shop=-1
+   selected=-1
+   blueprint=-1
+   hint=0
+  "turn":
+   turn=(turn+1)%4
+   if plot!=Vector2.INF:inspect_plot(plot)
+  "confirm":build_now()
+  "use","other":interact(id)
+  "list":
+   var old=page
+   show_group(shop)
+   selected=-1
+   page=old
+  "prev","next":page=posmod(page+(1 if id=="next" else -1),ceili(world.groups[shop].size()/5.))
   "squad":
    follow=true
    active=-1
@@ -347,7 +382,7 @@ func command(id):
    zoom=29.
    tilt=48.
   "go":
-   if company.order(company.GATES[shop],shop):
+   if company.order(world.entrance(selected),selected):
     shop=-1
     command("squad")
    else:note=company.message
@@ -365,22 +400,6 @@ func command(id):
   "pixel":
    prefs.pixel=not prefs.pixel
    graphics()
-  "buy","sell":
-   if shop<0 or not company.near_gate(shop):return
-   var price=5 if shop==0 else 3
-   if id=="buy" and prefs.coins<price:note="Не хватает монет"
-   elif id=="sell" and prefs.grain<1:note="Нет зерна для продажи"
-   else:
-    var n=1 if id=="buy" else -1
-    prefs.coins-=n*price
-    prefs.grain+=n
-    note="Куплен мешок зерна" if n>0 else "Продан мешок зерна"
-    if not test and not capture:save_prefs()
-  "rest":
-   if shop<0 or not company.near_gate(shop):return
-   prefs.time=(prefs.time+1)%3
-   note=["Наступил день","Закат","Сумерки"][prefs.time]
-   graphics()
   "cap":
    prefs.cap=(prefs.cap+1)%CAPS.size()
    graphics()
@@ -397,10 +416,16 @@ func command(id):
    prefs[id]=not prefs[id]
    graphics()
   _:
-   shop=id-4 if id>=4 else -1
-   hint=0
-   note=""
-   preset(id)
+   if id>=100000:
+    blueprint=id-100000
+    turn=0
+   elif id>=1000:show_lot(id-1000)
+   elif id>=4:show_group(id-4)
+   else:
+    shop=-1
+    selected=-1
+    hint=0
+    preset(id)
  hud.queue_redraw()
 
 func label(s,p,sz=23,col=PAPER):
@@ -410,7 +435,7 @@ func label(s,p,sz=23,col=PAPER):
  hud.draw_string(f,base,s,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,col)
 
 func button(s,p,w,id,chosen=false):
- var bh=55 if settings and w==279 else 64
+ var bh=55 if (settings and w==279) or blueprint==-1 else 64
  var rect=Rect2(p-Vector2(w*.5,bh*.5),Vector2(w,bh))
  hud.draw_rect(rect,Color("28443ff1") if chosen else DARK)
  hud.draw_rect(rect,GOLD if chosen else Color("968568b9"),false,1.5)
@@ -460,26 +485,11 @@ func paint():
  hud.draw_colored_polygon([center-north*24,center+north.orthogonal()*7,center-north.orthogonal()*7],PAPER)
  label("С",center+north*51,18,GOLD)
  if prefs.fps:label(str(Engine.get_frames_per_second())+" FPS",Vector2(203,77),24)
+ if blueprint!=-2:
+  build_menu(m,h)
+  return
  if shop>=0:
-  var c=Vector2(w-222,m.y+18)
-  var panel=Rect2(c-Vector2(182,238),Vector2(364,476))
-  hud.draw_rect(panel,DARK)
-  hud.draw_rect(panel,GOLD,false,1.5)
-  label(NAMES[shop],c-Vector2(0,200),32,GOLD)
-  label("Город · рынок" if shop==0 else "Деревня · мельница",c-Vector2(0,158),21)
-  label("Монеты  %d    Зерно  %d" % [prefs.coins,prefs.grain],c-Vector2(0,113),23)
-  if not company.near_gate(shop):
-   label("Отряд за пределами поселения",c-Vector2(0,57),19)
-   button("Идти сюда",c+Vector2(0,18),304,"go",true)
-   label(note,c+Vector2(0,109),19,GOLD)
-   button("К карте",c+Vector2(0,193),304,"close")
-   return
-  var price=5 if shop==0 else 3
-  button("Купить зерно  −%d" % price,c-Vector2(0,56),304,"buy")
-  button("Продать зерно  +%d" % price,c+Vector2(0,18),304,"sell")
-  button("Отдохнуть",c+Vector2(0,92),304,"rest")
-  label(note,c+Vector2(0,145),19,GOLD)
-  button("К карте",c+Vector2(0,193),304,"close",true)
+  city_menu(Vector2(w-247,m.y+35))
   return
  draw_route()
  button(["Клин","Шеренга","Колонна"][company.formation],Vector2(m.x-333,56),141,"formation")
@@ -488,22 +498,33 @@ func paint():
  button("×"+str(company.SPEED[company.pace]),Vector2(m.x+99,56),90,"pace")
  button("Стоп",Vector2(m.x+216,56),128,"stop")
  for j in 6:
-  button(["Долина","Озеро","Побережье","Обзор","Ирмград","Златое"][j],Vector2(m.x+(j-2.5)*182,h-58),170,j,j==active)
- if distance>32:
-  for i in 2:
-   var pt=towns[i].position+Vector3.UP*3.
-   if camera.is_position_behind(pt):continue
-   var loc=camera.unproject_position(pt)-Vector2(0,37)
-   if loc.x<88 or loc.x>w-88 or loc.y<138 or loc.y>h-(214 if hint>0 else 136):continue
-   if i==1 and loc.distance_to(camera.unproject_position(towns[0].position+Vector3.UP*3.)-Vector2(0,37))<155:continue
-   button(NAMES[i],loc,149,4+i)
- if company.timer>0:
+  button(["Долина","Озеро","Побережье","Обзор","Ирмград","Златое"][j],Vector2(m.x+91+(j-2.5)*175,h-58),164,j,j==active)
+ button("Строить",Vector2(122,h-58),172,"build")
+ var occupied=[]
+ for i in world.groups.size():
+  if distance<22 or (world.groups[i].size()<2 and distance<32):continue
+  var pt=company.at(world.centers[i])+Vector3.UP*2.
+  if camera.is_position_behind(pt):continue
+  var loc=camera.unproject_position(pt)-Vector2(0,40)
+  if loc.x<100 or loc.x>w-100 or loc.y<139 or loc.y>h-(214 if hint>0 else 136):continue
+  var blocked=false
+  for other in occupied:
+   if abs(other.x-loc.x)<186 and abs(other.y-loc.y)<68:blocked=true
+  if not blocked:
+   occupied.append(loc)
+   button(world.names[i] if world.groups[i].size()>1 else "Постройка",loc,179,4+i)
+ if hover>=0 and not OS.has_feature("mobile") and fingers.is_empty() and not capture:
+  var row=world.lots[hover]
+  var text=world.title(row[3])+"   ·   "+world.TYPES[row[0]]+"   ·   Зданий "+str(world.groups[row[3]].size())
+  hud.draw_rect(Rect2(m.x-350,h-171,700,54),DARK)
+  label(text,Vector2(m.x,h-144),21,GOLD)
+ elif company.timer>0:
   hud.draw_rect(Rect2(m.x-232,h-173,464,60),DARK)
   label(company.message,Vector2(m.x,h-143),22,GOLD)
  elif hint>0:
   var r=Rect2(m.x-542,h-173,1084,60)
   hud.draw_rect(r,DARK)
-  label("Касание земли — идти. Один палец — сдвиг. Два — масштаб, поворот и наклон.",r.get_center(),21)
+  label("Коснись земли для марша, здания для осмотра. Две постройки рядом образуют поселение.",r.get_center(),21)
 
 func draw_route():
  var unit=company.at(company.point)+Vector3.UP*1.9
@@ -534,19 +555,42 @@ func frames():
    settings=i==1
    hud.queue_redraw()
   preset(i,true)
-  if not ui_preview and i==0:
-   company.order(company.GATES[1],1)
-   for k in 3000:
-    company.march(1./60)
-    if company.point.x>=21:break
-   company.paused=true
-   focus=company.point
+  if ui_preview and i==4:
+   show_group(0)
+   focus=goal
+   distance=zoom
+  if ui_preview and i==0:
+   command("build")
+   command(100002)
+   inspect_plot(Vector2(-42,0))
+   focus=plot
    goal=focus
-   distance=9.
+   distance=12.
    zoom=distance
-   pitch=34.
+   tilt=45.
+   pitch=tilt
+  if ui_preview and i==1:
+   settings=false
+   show_lot(1)
+   focus=goal
+   distance=zoom
+   pitch=tilt
+   yaw=heading
+   hud.queue_redraw()
+  if not ui_preview and i==0:
+   for site in [1,0,1,0]:
+    company.order(company.GATES[site])
+    for k in 4000:
+     company.march(.05)
+     if company.paused:break
+   world.tick(.25,camera.position)
+   focus=Vector2(7,11)
+   goal=focus
+   distance=27.
+   zoom=distance
+   pitch=48.
    tilt=pitch
-   yaw=-.6
+   yaw=-.62
    heading=yaw
   camera_step(1)
   for j in 3:await get_tree().process_frame
@@ -585,14 +629,14 @@ func checks():
    if Engine.max_fps!=CAPS[cap]:bad+=1
  prefs.coins=20
  prefs.grain=0
- command(5)
- command("buy")
- if prefs.grain!=0:bad+=1
+ print("LOTS ",world.groups)
+ for i in world.lots.size():
+  if not company.order(world.entrance(i)):bad+=1
  for site in [1,0]:
-  if not company.order(company.GATES[site],site):
-   bad+=1
-   print("UNREACHABLE ",site)
-   continue
+  var idx=world.groups[site][0 if site==1 else 1]
+  show_lot(idx)
+  if local_access():bad+=1
+  command("go")
   print("ROUTE ",site," ",company.path.size()," bridge ",company.path.has(Vector2(21,11)))
   if not company.path.has(Vector2(21,11)):bad+=1
   command("pause")
@@ -600,22 +644,45 @@ func checks():
   company.march(.1)
   if old!=company.point:bad+=1
   command("pause")
-  var arrived=-1
   for k in 8000:
-   arrived=company.march(1./60)
-   if arrived>=0:break
-  if arrived!=site or not company.paused:bad+=1
-  if site==1:command("buy")
- if prefs.grain!=1 or prefs.coins!=17:bad+=1
- command("close")
- command(4)
- command("sell")
- command("sell")
+   if company.march(1./60)>=0:break
+  show_lot(idx)
+  if not local_access():bad+=1
+  command("use" if site==1 else "other")
  if prefs.coins!=22 or prefs.grain!=0:bad+=1
- for village in towns:
-  var first=village.people[0][0].position
-  for k in 120:village.tick(.016)
-  if first.distance_to(village.people[0][0].position)<.1:bad+=1
+ if world.wear.get_data().count(0)>=1048576:bad+=1
+ command("close")
+ var count=world.groups.size()
+ for x in [-42,-38]:
+  command("build")
+  command(100000)
+  inspect_plot(Vector2(x,0))
+  print("LOT CHECK ",x," ",issue)
+  command("confirm")
+ if world.groups.size()!=count+1 or world.groups.back().size()!=2:bad+=1
+ if world.reason(0,Vector2(-42,0),0)=="":bad+=1
+ if world.reason(0,Vector2(20,11),0)=="":bad+=1
+ # Exercise actual Variant and compressed trail serialization outside the player save.
+ save_prefs("user://test4.cfg","user://test4.bin")
+ var restored=ConfigFile.new()
+ if restored.load("user://test4.cfg")!=OK or restored.get_value("world","lots")!=world.lots:bad+=1
+ var cache=FileAccess.open_compressed("user://test4.bin",FileAccess.READ)
+ if not cache or cache.get_buffer(cache.get_length())!=world.wear.get_data():bad+=1
+ var current=world.lots.size()-1
+ var target=world.models[current].position+Vector3.UP*.6
+ focus=world.lots[current][1]
+ goal=focus
+ distance=12.
+ zoom=distance
+ tilt=45.
+ pitch=tilt
+ camera_step(1.)
+ if pick_lot(camera.unproject_position(target))!=current:bad+=1
+ for item in world.lots.size():
+  if not company.order(world.entrance(item)):bad+=1
+ command("stop")
+ print("BUILD TEST ",bad)
+ command("close")
  preset(3,true)
  camera_step(1)
  for i in [4,5,0,3]:
@@ -624,13 +691,14 @@ func checks():
    camera_step(1./60)
    var pos=camera.position
    if pos.y<2.59 or pos.y>625.01 or pos.y<terrain.altitude(pos.x,pos.z)+1.6:bad+=1
-  if i>=4 and camera.unproject_position(towns[i-4].position).distance_to(hud.size/2)>130:bad+=1
+  if i>=4 and camera.unproject_position(company.at(terrain.SITES[i-4])).distance_to(hud.size/2)>130:bad+=1
  preset(0,true)
  camera_step(1)
  # A nearer hillside obscures this point from the valley preset.
  var hidden=Vector2(-5,12)
  var front=pick_ground(camera.unproject_position(company.at(hidden)))
- if front==Vector2.INF or front.y<14 or front.y>16:bad+=1
+ print("OCCLUSION ",front," ",bad)
+ if front==Vector2.INF or front.y<13.1 or front.y>13.4:bad+=1
  var chosen=Vector2(7,18)
  var picked=pick_ground(camera.unproject_position(company.at(chosen)))
  print("PICK ",picked," ",chosen," ",company.available(Vector2i(chosen))," ",bad)
@@ -646,3 +714,212 @@ func checks():
  if pixel.visible!=prefs.pixel:bad+=1
  print("CAMERA_FAILURES ",bad)
  get_tree().quit(1 if bad else 0)
+
+func clear_preview():
+ if ghost:
+  ghost.queue_free()
+  ghost=null
+ plot=Vector2.INF
+
+func inspect_plot(p):
+ clear_preview()
+ if p==Vector2.INF:return
+ plot=p.round()
+ issue=world.reason(blueprint,plot,turn)
+ ghost=world.model(blueprint,plot,turn,1 if issue=="" else -1)
+
+func build_now():
+ if plot==Vector2.INF:return
+ issue=world.reason(blueprint,plot,turn)
+ if issue!="":return
+ var idx=world.put(blueprint,plot,turn)
+ var group=world.lots[idx][3]
+ world.clear_trees(idx)
+ world.residents(group)
+ company.halt()
+ clear_preview()
+ blueprint=-2
+ show_lot(idx)
+ note="Основано поселение" if world.groups[group].size()==2 else "Построено"
+ if not test and not capture:save_prefs()
+
+func show_group(id):
+ follow=false
+ hint=0
+ shop=id
+ selected=-1
+ page=0
+ note=""
+ goal=world.centers[id]
+ zoom=clampf(16.+world.groups[id].size()*.55,17.,45.)
+ tilt=48.
+ heading=.21
+ active=4+id
+ if world.groups[id].size()==1:show_lot(world.groups[id][0])
+
+func show_lot(i):
+ selected=i
+ shop=world.lots[i][3]
+ page=int(world.groups[shop].find(i)/5)
+ note=""
+ follow=false
+ hint=0
+ goal=world.lots[i][1]
+ heading=world.lots[i][2]*PI*.5+.32
+ tilt=38.
+ zoom=12.5
+
+func pick_lot(screen):
+ var eye=camera.project_ray_origin(screen)
+ var ray=camera.project_ray_normal(screen)
+ var best=INF
+ var hit=-1
+ for i in world.lots.size():
+  var item=world.lots[i]
+  var size=world.footprint(item[0],item[2])
+  var b=Vector3(size.x+.22,world.HIGH[item[0]]+1.15,size.y+.22)
+  var box=AABB(world.models[i].position-Vector3(b.x*.5,.12,b.z*.5),b)
+  var pos=box.intersects_ray(eye,ray)
+  if pos!=null and pos.distance_to(eye)<best:
+   best=pos.distance_to(eye)
+   hit=i
+ if hit>=0:
+  var surface=pick_ground(screen)
+  if surface!=Vector2.INF and eye.distance_to(company.at(surface))+1.<best:return -1
+ return hit
+
+func map_tap(p):
+ if blueprint>=0:
+  inspect_plot(pick_ground(p))
+  return
+ if blueprint==-1:return
+ var idx=pick_lot(p)
+ if idx>=0:
+  show_lot(idx)
+  return
+ if shop>=0:
+  command("close")
+  return
+ var hit=pick_ground(p)
+ if hit==Vector2.INF or company.at(hit).y<.12:company.alert("Выбери участок суши")
+ else:company.order(hit)
+
+func local_access():
+ return selected>=0 and company.point.distance_to(world.entrance(selected))<.8 and company.paused
+
+func charge(buy):
+ var lumber=world.lots[selected][0]==5
+ var key="wood" if lumber else "grain"
+ var price=4 if lumber else (5 if shop==0 else 3)
+ if buy and prefs.coins<price:note="Не хватает монет"
+ elif not buy and prefs[key]<1:note="Нечего продать"
+ else:
+  var n=1 if buy else -1
+  prefs.coins-=n*price
+  prefs[key]+=n
+  note="Куплено" if buy else "Продано"
+
+func interact(id):
+ if not local_access():return
+ var type=world.lots[selected][0]
+ match type:
+  0:
+   prefs.time=(prefs.time+1)%3
+   graphics()
+   note=["Наступил день","Закат","Сумерки"][prefs.time]
+  1:
+   var value=world.stored.get(selected,0)
+   if id=="use" and prefs.grain>0:
+    world.stored[selected]=value+1
+    prefs.grain-=1
+   elif id=="other" and value>0:
+    world.stored[selected]=value-1
+    prefs.grain+=1
+   note="В доме зерна · %d" % world.stored.get(selected,0)
+  2:
+   zoom=43.
+   tilt=68.
+   shop=-1
+   company.alert("Обзор с башни")
+  3:
+   var due=world.groups[shop].size()-world.claims.get(shop,0)
+   prefs.coins+=due
+   world.claims[shop]=world.groups[shop].size()
+   note="Собрано монет · %d" % due
+  4,5:charge(id=="use")
+  6:
+   if prefs.grain>0:
+    prefs.grain-=1
+    prefs.flour+=1
+    note="Муки в отряде · %d" % prefs.flour
+   else:note="Нужно зерно"
+ if not test and not capture:save_prefs()
+
+func panel(c):
+ hud.draw_rect(Rect2(c-Vector2(205,282),Vector2(410,564)),DARK)
+ hud.draw_rect(Rect2(c-Vector2(205,282),Vector2(410,564)),GOLD,false,1.4)
+
+func city_menu(c):
+ panel(c)
+ var members=world.groups[shop]
+ if selected<0:
+  label(world.title(shop)+"  ·  "+str(members.size()),c-Vector2(0,246),24 if members.size()==1 else 30,GOLD)
+  for j in 5:
+   if page*5+j>=members.size():break
+   var idx=members[page*5+j]
+   button("%02d   %s"%[idx+1,world.TYPES[world.lots[idx][0]]],c+Vector2(0,-182+j*68),354,1000+idx)
+  button("‹",c+Vector2(-128,158),92,"prev")
+  label("%d / %d"%[page+1,ceili(members.size()/5.)],c+Vector2(0,158),21)
+  button("›",c+Vector2(128,158),92,"next")
+  button("Строить",c+Vector2(-91,235),170,"build")
+  button("К карте",c+Vector2(91,235),170,"close")
+ else:
+  var t=world.lots[selected][0]
+  label(world.title(shop),c-Vector2(0,244),21,GOLD)
+  label(world.TYPES[t]+" · "+str(selected+1),c-Vector2(0,198),28)
+  label("Монеты %d   Зерно %d"%( [prefs.coins,prefs.grain]),c-Vector2(0,148),21)
+  label("Лес %d   Мука %d"%[prefs.wood,prefs.flour],c-Vector2(0,115),20)
+  if t!=2 and world.guarded(selected):label("Под защитой башни",c+Vector2(0,84),16,GOLD)
+  var price=4 if t==5 else (5 if shop==0 else 3)
+  var actions=["Отдохнуть","Оставить зерно","Осмотреть округу","Собрать налог","Купить зерно −%d"%price,"Купить лес −4","Смолоть зерно"]
+  if not local_access():
+   label(actions[t],c-Vector2(0,36),22,GOLD)
+   button("Идти ко входу",c+Vector2(0,40),322,"go",true)
+  else:
+   button(actions[t],c-Vector2(0,35),330,"use",true)
+   if t in [1,4,5]:button("Забрать зерно" if t==1 else "Продать +%d"%price,c+Vector2(0,44),330,"other")
+   if t==2:label("Охраняет построек · %d"%world.coverage(selected),c+Vector2(0,44),19)
+   if t==3:label("По монете за новое здание",c+Vector2(0,44),19)
+  label(note,c+Vector2(0,119),20,GOLD)
+  button("Строить",c+Vector2(0,166),340,"build")
+  button("Здания",c+Vector2(-91,237),168,"list")
+  button("К карте",c+Vector2(91,237),168,"close")
+  var pos=world.models[selected].position+Vector3.UP*(world.HIGH[t]+1.25)
+  if not camera.is_position_behind(pos):
+   var loc=camera.unproject_position(pos)
+   hud.draw_colored_polygon([loc,loc+Vector2(-12,-19),loc+Vector2(12,-19)],GOLD)
+
+func build_menu(m,h):
+ if blueprint==-1:
+  var c=m+Vector2(0,30)
+  panel(c)
+  label("Строительство",c-Vector2(0,247),29,GOLD)
+  for i in world.TYPES.size():button(world.TYPES[i],c+Vector2(0,-191+i*61),350,100000+i)
+  button("Отмена",c+Vector2(0,237),350,"close")
+  return
+ var msg="Коснись участка земли"
+ if plot!=Vector2.INF:
+  msg=issue
+  if msg=="":
+   var group=world.nearby(plot)
+   msg="Отдельная постройка" if group<0 else ("Основать "+world.names[group] if world.groups[group].size()==1 else world.names[group])
+   var d=world.door(blueprint,plot,turn)
+   var pt=company.at(d)
+   if not camera.is_position_behind(pt):
+    var at=camera.unproject_position(pt)
+    hud.draw_circle(at,10,GOLD)
+    label("Вход",at+Vector2(0,26),18)
+ hud.draw_rect(Rect2(m.x-465,h-168,930,54),DARK)
+ label(world.TYPES[blueprint]+"   ·   "+msg,Vector2(m.x,h-140),22,GOLD)
+ for k in 4:
+  button(["Каталог","Поворот","Построить","Отмена"][k],Vector2(m.x+(k-1.5)*221,h-63),206,["build","turn","confirm","close"][k],k==2 and issue=="" and plot!=Vector2.INF)
