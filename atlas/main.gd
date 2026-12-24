@@ -89,6 +89,7 @@ func _ready():
  if not test and not capture:
   terrain.trenches=cfg.get_value("world","trenches",{})
   terrain.revise(cfg.get_value("world","edits",{}),false,false)
+  parcels=cfg.get_value("world","parcels",[])
   world.works=cfg.get_value("world","works",[])
   world.earth=cfg.get_value("world","earth",{})
  terrain.add_child(company)
@@ -175,6 +176,7 @@ func save_prefs(path=CFG,tracks_path="user://wear.dat"):
  cfg.set_value("world","lots",world.lots)
  cfg.set_value("world","stored",world.stored)
  cfg.set_value("world","claims",world.claims)
+ cfg.set_value("world","parcels",parcels)
  cfg.set_value("world","works",world.works)
  cfg.set_value("world","earth",world.earth)
  cfg.set_value("world","edits",terrain.edits)
@@ -368,27 +370,34 @@ func _input(e):
 func command(id):
  match id:
   "close":
-   clear_preview()
+   reset_parcel()
    blueprint=-2
    annex=-1
    shop=-1
    selected=-1
+  "scheme":
+   layout_id=(layout_id+1)%PLANS.size()
+   plan_area()
   "material":
    fabric=(fabric+1)%3
-   if plot!=Vector2.INF:inspect_plot(plot)
+   if blueprint==9:plan_area()
+   elif plot!=Vector2.INF:inspect_plot(plot)
   "span":
    span={2:3,3:5,5:2}[span]
-   if plot!=Vector2.INF:inspect_plot(plot)
+   if blueprint==9:plan_area()
+   elif plot!=Vector2.INF:inspect_plot(plot)
   "earth":
    if not world.earth.is_empty():
     world.earth.paused=not world.earth.paused
     world.changed=true
   "freeze":
    var job=world.works[selected]
+   if world.complete(selected):return
    job.paused=not job.paused
    if job.looted and not job.paused:
     job.looted=false
     world.renew(selected)
+   world.models[selected].pose_team(0.)
    world.changed=true
    raid=false
   "raid":
@@ -399,7 +408,9 @@ func command(id):
     var job=world.works[selected]
     job.paused=true
     job.looted=true
-    job.progress=maxf(0.,job.progress-.26)
+    job.placed=maxi(0,job.placed-ceili(job.total*.26))
+    job.clock=0.
+    job.progress=float(job.placed)/job.total
     world.renew(selected)
     note="Часть материалов утрачена"
     raid=false
@@ -421,11 +432,12 @@ func command(id):
    blueprint=-1
    hint=0
   "catalog":
-   clear_preview()
+   reset_parcel()
    blueprint=-1
   "turn":
    turn=(turn+1)%4
-   if plot!=Vector2.INF:inspect_plot(plot)
+   if blueprint==9:plan_area()
+   elif plot!=Vector2.INF:inspect_plot(plot)
   "confirm":build_now()
   "use","other":interact(id)
   "list":
@@ -606,73 +618,55 @@ func draw_route():
   elif hud.get_rect().has_point(pos):hud.draw_circle(pos,2.8,GOLD)
 
 func frames():
- if "--people" in OS.get_cmdline_user_args():
-  for i in [1,2,5,7,10,14,17,19,23,26]:
-   var actor=world.locals[0].people[i][0]
-   focus=Vector2(actor.position.x,actor.position.z)
-   goal=focus
-   distance=1.74
-   zoom=distance
-   pitch=20.
-   tilt=pitch
-   yaw=actor.rotation.y+.37
-   heading=yaw
-   camera_step(1)
-   await RenderingServer.frame_post_draw
-   get_viewport().get_texture().get_image().save_png(OS.get_environment("ATLAS_OUTPUT")+"/people"+str(i)+".png")
-  get_tree().quit()
-  return
- var b=world.put(1,Vector2(-42,0),0,-1,2)
+ var b=world.put(0,Vector2(-42,0),0,-1,0)
  world.clear_trees(b)
+ var site=world.models[b]
  for i in [0,1,2,3,4,5]:
   hint=0
   shop=-1
   settings=false
-  var look=Vector2(-42,0)
-  zoom=7.
-  heading=.47
-  tilt=25.
-  if i==0:
-   look=company.point
-   zoom=2.35
-   tilt=20.
-   heading=.19
-  if i==1:
-   world.progress_jobs(28.)
-   world.works[b].paused=ui_preview
-   if ui_preview:show_lot(b)
-   zoom=6.
-  if i==2:
-   world.works[b].paused=false
-   world.progress_jobs(50.)
-  if i==3:
-   var area=world.zones(Vector2(-36,4),1,0,5)
-   world.start_soil(area,1)
-   for k in 4:world.progress_jobs(4.)
-   look=Vector2(-36,4)
-   zoom=12.
-   tilt=46.
+  var look=Vector2(-42,.45)
+  zoom=5.45
+  heading=.34
+  tilt=27.
+  if i<4:
+   var entries=[]
+   for n in site.parts.size():
+    if site.parts[n][1]==3 and site.parts[n][0]==0:entries.append(n)
+   var number=[3,entries[entries.size()/2],entries.back()+5,site.parts.size()][i]
+   var job=world.works[b]
+   world.progress_jobs(maxf(0,(number-job.placed+.37)*site.interval-job.clock))
+   print("FRAME ",i," ",job.placed," of ",job.total)
+   if ui_preview:
+    show_lot(b)
+    zoom=7.
   if i==4:
-   look=Vector2(-11,-2)
-   zoom=25.
-   tilt=38.
+   command("build")
+   command(100009)
+   layout_id=1
+   fabric=2
+   mark_parcel(Vector2(-48,-14))
+   mark_parcel(Vector2(-38,-4))
+   look=Vector2(-43,-9)
+   tilt=56.
+   zoom=20.
+   heading=.07
   if i==5:
-   var resident=world.locals[0].people[12][0]
-   look=Vector2(resident.position.x,resident.position.z)
-   heading=resident.rotation.y+.28
-   zoom=1.72
-   tilt=20.
+   command("confirm")
+   world.progress_jobs(78.)
+   look=Vector2(-43,-9)
+   tilt=39.
+   zoom=15.
   focus=look
   goal=focus
   distance=zoom
   pitch=tilt
   yaw=heading
   camera_step(1)
-  company.marker.visible=distance>6.
   hud.queue_redraw()
   for j in 3:await get_tree().process_frame
   await RenderingServer.frame_post_draw
-  get_viewport().get_texture().get_image().save_png(OS.get_environment("ATLAS_OUTPUT")+"/view"+str(i+int(ui_preview)*10)+".png")
+  get_viewport().get_texture().get_image().save_png(OS.get_environment("ATLAS_OUTPUT")+"/six"+str(i+int(ui_preview)*10)+".png")
  get_tree().quit()
 
 func checks():
@@ -740,8 +734,13 @@ func checks():
  if world.reason(0,Vector2(-42,0),0)=="":bad+=1
  if world.reason(0,Vector2(20,11),0)=="":bad+=1
  var last=world.lots.size()-1
- world.progress_jobs(16.)
- if world.stage(last)!=2:bad+=1
+ world.progress_jobs(.7)
+ if world.works[last].placed!=0:bad+=1
+ world.progress_jobs(1.)
+ if world.works[last].placed!=1:bad+=1
+ world.progress_jobs(14.3)
+ if world.works[last].placed!=9:bad+=1
+ print("PIECES ",world.works[last].placed," / ",world.works[last].total)
  show_lot(last)
  command("freeze")
  var progress=world.works[last].progress
@@ -751,7 +750,7 @@ func checks():
  command("raid")
  if not world.works[last].looted or world.works[last].progress>=progress:bad+=1
  command("freeze")
- world.progress_jobs(60.)
+ world.progress_jobs(900.)
  if not world.complete(last) or world.ready_count(world.groups.size()-1)!=2:bad+=1
  if world.courtyard(last)!=last-1:bad+=1
  if not company.order(world.entrance(last-1)):bad+=1
@@ -834,6 +833,30 @@ func checks():
  if not company.paused or not company.path.is_empty():bad+=1
  command("pixel")
  if pixel.visible!=prefs.pixel:bad+=1
+ command("build")
+ command(100009)
+ for plan in 3:
+  reset_parcel()
+  layout_id=plan
+  mark_parcel(Vector2(-48,-14))
+  mark_parcel(Vector2(-38,-4))
+  print("PARCEL ",layout_id," ",pending," ",issue," ",proposals)
+  if not pending:bad+=1
+ if pending:
+  var before=world.lots.size()
+  command("confirm")
+  if world.lots.size()!=before+3:bad+=1
+  world.progress_jobs(3.55)
+  for index in parcels.back().indices:
+   if world.works[index].placed!=2:bad+=1
+  save_prefs("user://test6.cfg","user://test6.bin")
+  var cfg6=ConfigFile.new()
+  if cfg6.load("user://test6.cfg")!=OK or cfg6.get_value("world","parcels")!=parcels:bad+=1
+  for index in parcels.back().indices:
+   if cfg6.get_value("world","works")[index].placed!=2:bad+=1
+  world.progress_jobs(1400.)
+  for index in parcels.back().indices:
+   if not world.complete(index) or world.models[index].stock!=[0,0,0]:bad+=1
  print("CAMERA_FAILURES ",bad)
  get_tree().quit(1 if bad else 0)
 
@@ -858,6 +881,9 @@ func inspect_plot(p):
  ghost=world.model(blueprint,plot,turn,1 if issue=="" else -1,fabric)
 
 func build_now():
+ if blueprint==9:
+  accept_area()
+  return
  if plot==Vector2.INF:return
  if blueprint>=7:
   var zone=world.zones(plot,blueprint-7,turn,span)
@@ -905,7 +931,7 @@ func show_lot(i):
  goal=world.lots[i][1]
  heading=world.lots[i][2]*PI*.5+.32
  tilt=38.
- zoom=12.5
+ zoom=12.5 if world.complete(i) else 6.8
 
 func pick_lot(screen):
  var eye=camera.project_ray_origin(screen)
@@ -927,6 +953,9 @@ func pick_lot(screen):
  return hit
 
 func map_tap(p):
+ if blueprint==9:
+  mark_parcel(pick_ground(p))
+  return
  if blueprint>=0:
   inspect_plot(pick_ground(p))
   return
@@ -1001,7 +1030,12 @@ func city_menu(c):
  panel(c)
  var members=world.groups[shop]
  if selected<0:
-  label(world.title(shop)+"  ·  "+str(members.size()),c-Vector2(0,246),24 if members.size()==1 else 30,GOLD)
+  var title=world.title(shop)
+  for parcel in parcels:
+   if parcel.group==shop:
+    title+="  ·  "+PLANS[parcel.plan]
+    break
+  label(title+"  ·  "+str(members.size()),c-Vector2(0,246),20 if title.length()>14 else 26,GOLD)
   for j in 5:
    if page*5+j>=members.size():break
    var idx=members[page*5+j]
@@ -1026,7 +1060,12 @@ func city_menu(c):
    hud.draw_rect(Rect2(c-Vector2(164,69),Vector2(328*job.progress,7)),GOLD)
    button("Возобновить" if job.paused else "Остановить",c-Vector2(0,11),337,"freeze")
    if job.paused and not job.looted:button("Подтвердить" if raid else "Разграбить",c+Vector2(0,64),337,"raid")
-   label(note,c+Vector2(0,121),19)
+   if not job.paused:
+    var site=world.models[selected]
+    var unit=site.parts[job.placed][0]
+    label("%s   ·   %d из %d"%[site.NAMES[unit],job.placed,job.total],c+Vector2(0,57),21,GOLD)
+    label("Осталось   брёвен %d  ·  камней %d  ·  досок %d"%site.stock,c+Vector2(0,103),16)
+   else:label(note,c+Vector2(0,121),19)
    button("Добавить крыло",c+Vector2(0,168),337,"annex")
    button("Здания",c+Vector2(-91,237),168,"list")
    button("К карте",c+Vector2(91,237),168,"close")
@@ -1054,6 +1093,9 @@ func city_menu(c):
    hud.draw_colored_polygon([loc,loc+Vector2(-12,-19),loc+Vector2(12,-19)],GOLD)
 
 func build_menu(m,h):
+ if blueprint==9:
+  parcel_ui(m,h)
+  return
  if blueprint==-1:
   var c=m+Vector2(0,27)
   hud.draw_rect(Rect2(c-Vector2(362,263),Vector2(724,526)),DARK)
@@ -1066,7 +1108,7 @@ func build_menu(m,h):
    button("Выкопать ров",c+Vector2(170,140),322,100008)
   else:label("Выберите корпус и место рядом со зданием",c+Vector2(0,140),21)
   button("Отмена",c+Vector2(170,66),322,"close")
-  label("Укажите место, затем подтвердите работы",c+Vector2(0,214),21,GOLD)
+  if annex<0:button("Разметить участок  ·  3 проекта",c+Vector2(0,215),662,100009,true)
   return
  if annex>=0:
   var link=company.at(world.lots[annex][1])+Vector3.UP*.4
@@ -1085,6 +1127,7 @@ func build_menu(m,h):
     var group=world.nearby(plot)
     msg="Отдельный участок" if group<0 else world.names[group]
     if annex>=0:msg="Крыло здания № %d"%(annex+1)
+    msg+="   ·   Доставок %d"%ghost.parts.size()
     var pt=company.at(world.door(blueprint,plot,turn))
     if not camera.is_position_behind(pt):
      var at=camera.unproject_position(pt)
@@ -1096,3 +1139,149 @@ func build_menu(m,h):
  var mode=("Длина " if blueprint==8 else "Сторона ")+str(2*span+1) if earthwork else world.MATERIALS[fabric]
  for k in 5:
   button(["Каталог",mode,"Поворот","Начать","Отмена"][k],Vector2(m.x+(k-2.)*211,h-63),199,["catalog","span" if earthwork else "material","turn","confirm","close"][k],k==3 and issue=="" and plot!=Vector2.INF)
+
+# Two opposite corners define a parcel in map coordinates.
+const PLANS=["Жилой двор","Мельничный двор","Застава"]
+const SCHEMES=[[[0,-1,0,1],[1,1,0,3]],[[6,-1,-1,0],[4,1,-1,0],[0,0,1,2]],[[2,-1,-1,0],[2,1,-1,0],[0,0,1,2]]]
+var corner=Vector2.INF
+var second=Vector2.INF
+var layout_id=0
+var proposals=[]
+var parcels=[]
+var marked=[]
+var pending=false
+var parcel_cost=0
+
+func reset_parcel():
+ clear_preview()
+ corner=Vector2.INF
+ second=Vector2.INF
+ proposals=[]
+ marked=[]
+ issue=""
+ pending=false
+
+func mark_parcel(p):
+ if p==Vector2.INF:return
+ if corner==Vector2.INF or second!=Vector2.INF:
+  reset_parcel()
+  corner=p.round()
+ else:
+  second=p.round()
+  plan_area()
+
+func perimeter(a,b):
+ var low=a.min(b)
+ var high=a.max(b)
+ var list=[]
+ for x in range(int(low.x),int(high.x)+1):
+  list.append(Vector2(x,low.y))
+  list.append(Vector2(x,high.y))
+ for z in range(int(low.y)+1,int(high.y)):
+  list.append(Vector2(low.x,z))
+  list.append(Vector2(high.x,z))
+ return list
+
+func plan_area():
+ parcel_cost=0
+ clear_preview()
+ proposals=[]
+ marked=[]
+ issue=""
+ pending=false
+ if second==Vector2.INF:return
+ var low=corner.min(second)
+ var high=corner.max(second)
+ var width=high-low
+ if minf(width.x,width.y)<8 or maxf(width.x,width.y)>26:
+  issue="Нужен участок от 8 × 8 до 26 × 26"
+  return
+ var rectangle=Rect2(low,width)
+ for parcel in parcels:
+  if rectangle.intersects(Rect2(parcel.a,parcel.b-parcel.a)):
+   issue="Участок уже занят"
+ for lot in world.lots:
+  if rectangle.grow(1.).has_point(lot[1]):issue="Здесь уже есть здания"
+ if not world.earth.is_empty():issue="Дождитесь земляных работ"
+ if absf(low.x)>218 or absf(high.x)>218 or absf(low.y)>217 or absf(high.y)>217:issue="За пределами карты"
+ if issue!="":return
+ marked=perimeter(low,high)
+ var center=(low+high)*.5
+ var reserved=[]
+ for spec in SCHEMES[layout_id]:
+  var t=spec[0]
+  var dir=Vector2(spec[1],spec[2]).rotated(-turn*PI*.5)
+  var target=(center+dir*(width*.5-Vector2(2,2))).round()
+  var found=false
+  for delta in [Vector2.ZERO,Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN,Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]:
+   var p=target+delta
+   if not rectangle.grow(-1.95).has_point(p):continue
+   var close=false
+   for entry in proposals:
+    if entry[1].distance_to(p)<3.9:close=true
+   if close:continue
+   for dr in 4:
+    var r=(spec[3]+turn+dr)%4
+    if not rectangle.grow(.1).has_point(world.door(t,p,r)):continue
+    if world.reason(t,p,r,true)!="":continue
+    proposals.append([t,p,r])
+    found=true
+    break
+   if found:break
+  if not found:
+   issue="Нет места · поверните или смените участок"
+   break
+ if issue=="":
+  for entry in proposals:
+   for cell in world.cells(entry[0],entry[1],entry[2]):
+    if company.available(cell):
+     reserved.append(cell)
+     company.grid.set_point_solid(cell)
+  for entry in proposals:
+   var start=Vector2i(company.point.round())
+   var end=Vector2i(world.door(entry[0],entry[1],entry[2]))
+   if not company.available(end) or company.grid.get_id_path(start,end).is_empty():
+    issue="Нет подхода к одному из входов"
+    break
+  for cell in reserved:company.grid.set_point_solid(cell,false)
+ ghost=world.outline(marked,issue=="")
+ for entry in proposals:
+  var building=world.model(entry[0],entry[1],entry[2],1 if issue=="" else -1,fabric)
+  parcel_cost+=building.parts.size()
+  building.reparent(ghost)
+ pending=issue==""
+
+func accept_area():
+ if not pending:return
+ plan_area()
+ if not pending:return
+ var group=world.nearby((corner+second)*.5)
+ if group<0:group=world.groups.size()
+ var indices=[]
+ for design in proposals:
+  var index=world.put(design[0],design[1],design[2],group,fabric,indices[0] if not indices.is_empty() else -1)
+  indices.append(index)
+  world.clear_trees(index)
+ parcels.append({"a":corner.min(second),"b":corner.max(second),"plan":layout_id,"indices":indices,"group":group})
+ company.halt()
+ reset_parcel()
+ blueprint=-2
+ show_group(group)
+ if not test and not capture:save_prefs()
+
+func parcel_ui(m,h):
+ var tip="Коснитесь первого угла"
+ if corner!=Vector2.INF:
+  var pos=company.at(corner)
+  if not camera.is_position_behind(pos):
+   var at=camera.unproject_position(pos)
+   hud.draw_circle(at,10,GOLD)
+   hud.draw_arc(at,16,0,TAU,24,GOLD,2.)
+  tip="Укажите противоположный угол · от 8 до 26 клеток"
+ if second!=Vector2.INF:
+  var dims=(corner-second).abs()
+  tip="%d × %d   ·   "%[dims.x,dims.y]+(issue if issue!="" else "Зданий %d   ·   Доставок %d   ·   Касание земли сбросит границы"%[proposals.size(),parcel_cost])
+ hud.draw_rect(Rect2(m.x-557,h-165,1114,52),DARK)
+ label(tip,Vector2(m.x,h-139),21,GOLD)
+ for k in 6:
+  button(["Каталог",PLANS[layout_id],world.MATERIALS[fabric],"Поворот","Начать","Отмена"][k],Vector2(m.x+(k-2.5)*218,h-63),208,["catalog","scheme","material","turn","confirm","close"][k],k==4 and pending)

@@ -1,4 +1,5 @@
 extends Node3D
+const Site=preload("res://site.gd")
 const Place=preload("res://settlement.gd")
 const TYPES=["Изба","Усадьба","Сторожевая башня","Ратуша","Зерновая лавка","Лесной склад","Мельница"]
 const SIZES=[Vector2(1.72,1.34),Vector2(2.24,1.61),Vector2(1.22,1.22),Vector2(3.1,1.95),Vector2(2.14,1.45),Vector2(2.26,1.63),Vector2(1.66,1.66)]
@@ -153,7 +154,16 @@ func put(t,p,r,id=-1,material=-1,parent=-1):
  models.append(project(index))
  return index
 
-func model(t,p,r,preview=0,material=2,phase=5,looted=false):
+func model(t,p,r,preview=0,material=2):
+ if preview!=0:
+  var template=Site.new()
+  add_child(template)
+  template.configure(land,t,p,r,{"progress":1.,"mat":material},SIZES[t],HIGH[t],bounds(t,p,r))
+  template.mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+  template.mat.albedo_color=Color(.54,1,.68,.85) if preview>0 else Color(1,.26,.23,.8)
+  template.mat.emission_enabled=true
+  template.mat.emission=Color("247249") if preview>0 else Color("a32923")
+  return template
  var node=Place.new()
  add_child(node)
  var levels=bounds(t,p,r)
@@ -166,33 +176,9 @@ func model(t,p,r,preview=0,material=2,phase=5,looted=false):
  node.mat.vertex_color_use_as_albedo=true
  node.mat.cull_mode=BaseMaterial3D.CULL_DISABLED
  node.mat.roughness=1.
- if preview!=0:
-  node.mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-  node.mat.shading_mode=BaseMaterial3D.SHADING_MODE_PER_PIXEL
-  node.mat.vertex_color_use_as_albedo=true
-  node.mat.albedo_color=Color(.54,1,.68,.85) if preview>0 else Color(1,.26,.23,.8)
-  node.mat.emission_enabled=true
-  node.mat.emission=Color("247249") if preview>0 else Color("a32923")
  node.start()
  var depth=levels.y-levels.x+.16
- if phase>0:foundation(node,size,depth)
- if phase<5:
-  project_frame(node,t,size,phase,looted,material)
-  node.finish(node)
-  if not looted:
-   node.land_ref=land
-   node.walker(3)
-   var worker=node.people[0][0]
-   var offset=Vector3(.32,0,size.y*.5+.51)
-   var foot=node.position+node.basis*offset
-   offset.y=land.altitude(foot.x,foot.z)-levels.y+.018
-   worker.position=offset
-   worker.rotation.y=PI
-   node.start()
-   node.box(0,-.17,.085,.02,.02,.245,"644021")
-   node.box(0,-.17,.191,.051,.102,.049,"514a42")
-   node.finish(node.people[0][7][3])
-  return node
+ foundation(node,size,depth)
  var d=door(t,p,r)
  var rise=clampf(levels.y-land.altitude(d.x,d.y),0.,1.4)
  for i in 5:
@@ -235,7 +221,7 @@ func clear_trees(index):
    for k in mm.instance_count:
     var tr=mm.get_instance_transform(k)
     if tr.origin.y< -50:continue
-    if Vector2(tr.origin.x,tr.origin.z).distance_squared_to(p)<6.25:
+    if Vector2(tr.origin.x,tr.origin.z).distance_squared_to(p)<(8.7 if works[index].has("placed") else 6.25):
      tr.origin.y=-100.
      mm.set_instance_transform(k,tr)
 
@@ -296,14 +282,8 @@ func tick(dt,eye):
   wait=.18
  for i in models.size():
   var node=models[i]
-  if not node.people.is_empty():
-   var actor=node.people[0]
-   actor[0].visible=not works[i].paused and node.position.distance_squared_to(eye)<2500
-   if actor[0].visible:
-    actor[6]+=dt*6.
-    actor[1][3].rotation.x=-.83-.58*sin(actor[6])
-    actor[7][3].rotation.x=-.74-.38*sin(actor[6])
-    actor[0].rotation.x=.13-.095*sin(actor[6])
+  if node is Site:
+   node.visible=node.position.distance_squared_to(eye)<380000
   if node.sails:node.sails.rotation.z+=dt*.47
  for i in locals.size():
   if locals[i]:
@@ -349,12 +329,19 @@ func complete(i):
  return works[i].progress>=1.
 
 func stage(i):
- return mini(5,int(works[i].progress*5.))
+ if complete(i):return 5
+ if works[i].placed==0:return 0
+ return models[i].parts[works[i].placed][1]
 
 func project(i):
  var a=lots[i]
  var job=works[i]
- return model(a[0],a[1],a[2],0,job.mat,stage(i),job.looted)
+ if job.has("placed") or not complete(i):
+  var site=Site.new()
+  add_child(site)
+  site.configure(land,a[0],a[1],a[2],job,SIZES[a[0]],HIGH[a[0]],bounds(a[0],a[1],a[2]))
+  return site
+ return model(a[0],a[1],a[2],0,job.mat)
 
 func renew(i):
  models[i].queue_free()
@@ -367,13 +354,10 @@ func progress_jobs(dt):
   var job=works[i]
   if job.paused or complete(i):continue
   ongoing=true
-  var previous=stage(i)
-  job.progress=minf(1.,job.progress+dt/float(job.duration))
-  if previous!=stage(i):
-   renew(i)
-   if complete(i):
-    party.alert(TYPES[lots[i][0]]+" · готово")
-    residents(lots[i][3])
+  if models[i].advance(dt) and complete(i):
+   changed=true
+   party.alert(TYPES[lots[i][0]]+" · готово")
+   residents(lots[i][3])
  if not earth.is_empty() and not earth.paused:
   for v in earth.cells:
    if Vector2(v).distance_to(party.point)<1.9:
@@ -399,51 +383,6 @@ func progress_jobs(dt):
   if autosave>5.:
    autosave=0.
    changed=true
-
-func project_frame(node,t,size,phase,looted,mat):
- var w=size.x
- var l=size.y
- var h=HIGH[t]
- var wood="64432d" if not looted else "51463c"
- for x in [-1,1]:
-  for z in [-1,1]:
-   var up=.43 if phase<2 else h
-   var post=node.position+node.basis*Vector3(x*w*.48,0,z*l*.48)
-   var below=maxf(0.,node.position.y-land.altitude(post.x,post.z))
-   node.box(x*w*.48,(up-below)*.5,z*l*.48,.072,up+below,.072,wood)
-   if phase==0:node.box(x*w*.48,.4,z*l*.48,.13,.06,.12,"c39456")
-  if phase>=2:
-   node.box(0,h,x*l*.48,w,.076,.08,wood)
-   node.box(x*w*.48,h,0,.076,.08,l,wood)
-  if phase>=3:
-   var col=["875a35","897f70","b49872"][mat]
-   node.box(x*w*.5,h*.47,0,.067,h*.94,l,col)
-   node.box(x*(w*.25+.1),h*.47,l*.49,w*.5-.22,h*.94,.08,col)
-   node.box(0,h*.47,-l*.49,w,h*.94,.08,col)
-   for row in int(h/.18):
-    for j in [-1,1]:
-     node.box(j*(w*.25+.1),row*.18+.078,l*.5,w*.5-.22,.155,.066,col if row%3 else "917966")
-    node.box(w*.51*x,row*.18+.084,0,.053,.155,l,col if row%3 else "917966")
-   node.origin=Vector3(0,h+l*.43,0)
-   node.rot=Basis(Vector3.RIGHT,x*atan(.86))
-   for k in 5:node.box((k-2)*w*.246,0,x*l*.33,.064,.073,l*.72,wood)
-   if phase>=4:node.box(0,.071,x*l*.33,w+.16,.065,l*.72,"734636" if mat!=1 else "504a48")
-   node.rot=Basis.IDENTITY
-   node.origin=Vector3.ZERO
- if not looted:
-  var materials=Vector3(-w*.29,0,l*.28)
-  var site=node.position+node.basis*materials
-  var floor_y=.043 if phase>0 else land.altitude(site.x,site.z)-node.position.y
-  for k in 5:node.box(materials.x,floor_y+.032+k*.071,materials.z,.62,.06,.19,"a67a4d")
-  if phase>=2:
-   for x in [-1,1]:
-    var at=node.position+node.basis*Vector3(w*.65,0,l*.36*x)
-    var base=land.altitude(at.x,at.z)-node.position.y-.065
-    node.box(w*.65,(h+base)*.5,l*.36*x,.046,h-base,.046,wood)
-   node.box(w*.65,h*.65,0,.37,.075,l,wood)
- else:
-  node.box(0,.1,0,w,.08,.105,"443e37",.13)
-  node.box(.27,.18,.16,.08,.6,.11,"4e4137",1.14)
 
 func foundation(node,size,depth):
  # A footing with offset masonry courses, corner stones and a coping slab.
