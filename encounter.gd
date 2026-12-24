@@ -34,6 +34,17 @@ var stam=100.
 var cooldown={}
 var cast={}
 var order="Рядом"
+var stance="Оборона"
+var stick=Vector2.ZERO
+var targeting=2
+var manual=-1
+var chase=true
+var stopped=false
+var executions=0
+var mutiny=false
+var result=""
+var resolve_at=0.
+const SLOTS=[Vector2(1,-1),Vector2(1,1),Vector2(.1,-1.7),Vector2(.1,1.7),Vector2(1.9,-1.15),Vector2(1.9,1.15)]
 var post=START
 var patron_angry=false
 
@@ -56,7 +67,7 @@ func free_spot(pt):
   if nav.dry(q):return q
  return pt
 func spawn(title,side,job,pt,hp):
- var a={"id":people.size(),"title":title,"side":side,"job":job,"pos":free_spot(pt),"face":Vector2.LEFT,"hp":float(hp),"maxhp":float(hp),"state":0,"bleed":0.,"ready":.25,"hit":-2.,"swing":-2.,"walk":0.,"moving":false,"path":PackedVector2Array(),"foe":-1,"guard":0.,"ward":0.,"shield":0.,"stun":0.,"slow":0.,"think":0.,"dash":Vector2.ZERO,"rushing":false,"ram":false,"until":0.,"repath":0.,"going":false,"hold":pt,"kills":0}
+ var a={"id":people.size(),"title":title,"side":side,"job":job,"pos":free_spot(pt),"face":Vector2.LEFT,"hp":float(hp),"maxhp":float(hp),"state":0,"ready":.25,"hit":-2.,"swing":-2.,"walk":0.,"moving":false,"path":PackedVector2Array(),"foe":-1,"guard":0.,"ward":0.,"shield":0.,"stun":0.,"slow":0.,"think":0.,"dash":Vector2.ZERO,"rushing":false,"ram":false,"until":0.,"repath":0.,"going":false,"hold":pt,"kills":0}
  people.append(a)
  return a
 func start(job):
@@ -69,6 +80,18 @@ func start(job):
   var a=spawn("Дозор %d"%(i+1),2,1 if i%4==3 else 0,Vector2(447+i*.76,455.+(i%2)*.7),74)
   a.face=Vector2.LEFT
   a.going=true
+ for i in range(2,6):
+  spawn(["Ян","Мира","Рик","Веста"][i-2],0,1 if i>=4 else 0,START+SLOTS[i],82)
+ for i in 12:
+  spawn("Налётчик %d"%(i+1),1,1 if i%5==4 else 3,Vector2(426.9-(i%6)*.8,453.6+floori(i/6.)*3.1),62)
+ for i in 8:
+  var scout=spawn("Дозор %d"%(i+9),2,1 if i%3==2 else 0,Vector2(447.+(i%4)*.79,454.+floori(i/4.)*2.6),74)
+  scout.going=true
+ var slot=0
+ for a in people:
+  if a.side==0 and a!=hero:
+   a.slot=SLOTS[slot]
+   slot+=1
  note("У переправы разбойники. С востока идёт дозор.")
 func path(a,q):
  var dest=free_spot(q)
@@ -83,12 +106,16 @@ func move_hero(pt):
   return false
  cast.clear()
  hero.foe=-1
+ manual=-1
+ stopped=false
  hero.going=true
  return true
 func available():return hero!=null and hero.state==0 and not hero.rushing and not ended
 func target_hero(a):
  if not available() or a==hero or a.state!=0:return
  cancel()
+ manual=a.id
+ stopped=false
  hero.foe=a.id
  hero.going=false
  hero.path.clear()
@@ -97,6 +124,9 @@ func cancel():
  cast.clear()
  if hero!=null:hero.path.clear()
 func stop():
+ stopped=true
+ manual=-1
+ stick=Vector2.ZERO
  cancel()
  hero.going=false
  hero.foe=-1
@@ -127,12 +157,26 @@ func hurt(src,b,amt):
  if amt<=0.:return
  b.hit=time
  if b.state==1:
-  b.bleed-=amt*.42
+  b.state=2
+  src.kills+=1
+  note(src.title+" добивает бойца «"+b.title+"»")
+  if src==hero:
+   executions+=1
+   if b.side==0:
+    mutiny=true
+    stance="Не атаковать"
+    command("Отход")
+    note("Свои отказываются сражаться после добивания союзника")
+  if b==hero:
+   ended=true
+   result="Герой погиб"
   return
  b.hp=maxf(0.,b.hp-amt)
  if b.hp<=0.:
   b.state=1
-  b.bleed=16.
+  b.shield=0.
+  b.guard=0.
+  b.ward=0.
   b.path.clear()
   b.rushing=false
   b.foe=-1
@@ -143,7 +187,7 @@ func heal(a,amount):
  var gain=minf(amount,a.maxhp-a.hp)
  a.hp+=gain
  a.state=0
- a.bleed=0.
+ a.think=0.
  if a.side==2 and gain>0.:aided+=1
  effect(a.pos,.69,"76ffae",.55)
  note(a.title+"  +%d ОЗ"%ceili(gain))
@@ -171,6 +215,7 @@ func request(key,pt,id=-1):
  if spec[6]=="heal":
   pt=people[id].pos
   hero.foe=-1
+  manual=-1
  if spec[6] in ["area","self"]:pt=hero.pos
  hero.path.clear()
  hero.going=false
@@ -227,7 +272,7 @@ func launch(src,k,pt,amount):
 func collision(s,pt):
  if nav.kind(pt)==0:return -2
  for b in people:
-  if b!=s.src and b.state==0 and b.pos.distance_squared_to(pt)<.13:return b.id
+  if b!=s.src and (not b.state or (b.state==1 and s.get("key","")!="Стрела")) and b.pos.distance_squared_to(pt)<.13:return b.id
  return -1
 func forecast(pt):
  var d=hero.pos.distance_to(pt)
@@ -277,12 +322,24 @@ func closest(a,r):
  return choice
 func think(a):
  a.think=time+.32+.02*(a.id%4)
- if a!=hero:
+ if a==hero:
+  if a.going or stopped:return
+  if manual>=0 and people[manual].state:manual=-1
+  if targeting==1:manual=-1
+  a.foe=manual
+  if a.foe<0:
+   a.path.clear()
+   if targeting!=0:a.foe=closest(a,8.5 if ranged(a) else 1.28)
+   return
+ else:
   var aggro=10.
-  if a.side==0:aggro=13. if order=="В атаку" else 6.
+  if a.side==0:
+   aggro=14. if stance=="Агрессия" or order=="В атаку" else 5.
+   if stance=="Не атаковать" or order=="Отход" or mutiny:aggro=0.
+  var previous=a.foe
   a.foe=closest(a,aggro)
-  if a.side==0 and order=="Отход":a.foe=-1
-  if a.side==0 and order=="В атаку" and hero.foe>=0 and people[hero.foe].state==0:a.foe=hero.foe
+  if previous!=-1 and a.foe<0:a.path.clear()
+  if a.side==0 and aggro>0. and order=="В атаку" and hero.foe>=0 and people[hero.foe].state==0:a.foe=hero.foe
  if a.foe>=0 and people[a.foe].state!=0:
   a.foe=-1
   a.path.clear()
@@ -291,7 +348,7 @@ func think(a):
   var b=people[a.foe]
   var dist=a.pos.distance_to(b.pos)
   var reach=8.5 if ranged(a) else 1.22
-  var hold=a.side==0 and a!=hero and order=="Стоять"
+  var hold=(a.side==0 and a!=hero and order=="Стоять") or (a==hero and not chase)
   if a.side==2 and not patrol_entered:
    patrol_entered=true
    note("Дозор вступил в бой")
@@ -307,22 +364,15 @@ func think(a):
   if hero.state==1 and a.pos.distance_to(hero.pos)<2. and a.ready<time:
    heal(hero,25.)
    a.ready=time+10.
-  var dest=hero.pos+Vector2(.94,-1. if a.id==1 else 1.)
-  if order=="Отход":dest=post+Vector2(6.,a.id)
+  var dest=hero.pos+a.slot
+  if order=="Отход":dest=post+Vector2(6.,0.)+a.slot
   if order=="Стоять":dest=a.hold
   if a.pos.distance_to(dest)>1.1:path(a,dest)
   else:a.path.clear()
  elif a==hero:a.path.clear()
 func act(a):
  a.moving=false
- if a.state:
-  if a.state==1:
-   a.bleed-=DT
-   if a.bleed<=0.:
-    a.state=2
-    note(a.title+" погиб")
-    if a==hero:ended=true
-  return
+ if a.state:return
  if time<a.stun:return
  if a==hero and not cast.is_empty():
   if time>=cast.end:apply_cast()
@@ -334,7 +384,27 @@ func act(a):
    a.rushing=false
    if a.ram:blast(a,a.pos,1.35,23.,"Таран")
   return
- if time>=a.think:think(a)
+ if a==hero and stick.length_squared()>.01:
+  a.path.clear()
+  a.going=false
+  var delta=stick*2.7*DT*(.74 if a.hp<a.maxhp*.3 else 1.)*(.34 if time<a.slow else 1.)
+  for step in [delta,Vector2(delta.x,0.),Vector2(0.,delta.y)]:
+   if step.is_zero_approx() or not nav.dry(a.pos+step):continue
+   var blocked=false
+   for other in people:
+    if other!=a and not other.state and other.pos.distance_squared_to(a.pos+step)<minf(.30,other.pos.distance_squared_to(a.pos)):
+     blocked=true
+     break
+   if not blocked:
+    a.face=step.normalized()
+    a.pos+=step
+    a.walk+=step.length()*8.
+    a.moving=true
+    break
+  if time>=a.think:
+   think(a)
+   a.path.clear()
+ elif time>=a.think:think(a)
  if not a.path.is_empty():
   var speed=2.7 if a==hero else (1.3 if a.side==2 else 1.65)
   if a.side==0 and a!=hero:speed=2.9
@@ -361,7 +431,7 @@ func act(a):
  var dist=a.pos.distance_to(b.pos)
  if dist>(8.5 if ranged(a) else 1.29) or not nav.clear_segment(a.pos,b.pos):return
  a.face=a.pos.direction_to(b.pos)
- if a!=hero:
+ if a!=hero or manual<0:
   for ally in people:
    if ally==a or ally.state or enemy(a,ally):continue
    var offset=ally.pos-a.pos
@@ -369,7 +439,7 @@ func act(a):
    if along<=0. or along>=dist:continue
    if absf(offset.cross(a.face))<.43 or (dist<=1.5 and offset.normalized().dot(a.face)>.84):
     a.ready=time+.28
-    if ranged(a) and not (a.side==0 and order=="Стоять"):
+    if a!=hero and ranged(a) and not (a.side==0 and order=="Стоять"):
      var side=a.face.orthogonal()*(1. if offset.cross(a.face)<0. else -1.)
      path(a,a.pos+side*.84)
     return
@@ -397,3 +467,14 @@ func advance(dt):
   stam=minf(100.,stam+DT*6.)
   for a in people:act(a)
   fly()
+  if not ended and time>=resolve_at:
+   resolve_at=time+.5
+   var threats=false
+   var active=false
+   for a in people:
+    if a.state:continue
+    if enemy(hero,a):threats=true
+    else:active=true
+   if (not threats or not active) and areas.is_empty() and shots.is_empty():
+    ended=true
+    result="Поле за вами" if active else "Отряд разбит"

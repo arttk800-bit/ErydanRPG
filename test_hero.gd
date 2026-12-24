@@ -31,6 +31,9 @@ func go():
   quit(1)
   return
  await process_frame
+ ui.movement=0
+ ui.aiming=0
+ sim.targeting=0
  var p=sim.hero.pos+Vector2(2,0)
  tap(ui.screen(p))
  verify(sim.hero.going,"Tap to walk")
@@ -77,9 +80,56 @@ func go():
  verify(battle.patron_angry,"Retaliation")
  var fatal=sample(0)
  fatal.hurt(fatal.people[3],fatal.hero,200.)
- fatal.people[1].state=2
- fatal.people[2].state=2
- fatal.advance(17.)
- verify(fatal.ended and fatal.hero.state==2,"Death")
+ for a in fatal.people:
+  if a!=fatal.hero:a.stun=50.
+ fatal.advance(30.)
+ verify(not fatal.ended and fatal.hero.state==1,"No timed death")
+ fatal.hurt(fatal.people[3],fatal.hero,1.)
+ verify(fatal.ended and fatal.hero.state==2,"Death on second hit")
+ var loyal=sample(2)
+ loyal.hurt(loyal.hero,loyal.people[1],200.)
+ loyal.hurt(loyal.hero,loyal.people[1],1.)
+ verify(loyal.mutiny and loyal.stance=="Не атаковать","Refusal after ally execution")
+ verify(sim.people.size()==40,"40 participants")
+ var auto=sample(2)
+ auto.targeting=1
+ auto.think(auto.hero)
+ verify(auto.hero.foe==auto.closest(auto.hero,8.5),"Nearest")
+ auto.targeting=2
+ auto.target_hero(auto.people[4])
+ auto.think(auto.hero)
+ verify(auto.hero.foe==4,"Manual target priority")
+ ui.action("Приказы")
+ ui.action("Не атаковать")
+ sim.think(sim.people[1])
+ verify(sim.people[1].foe==-1,"No attack")
+ ui.action("Готово")
+ ui.movement=1
+ ui.aiming=1
+ await process_frame
+ ui.queue_redraw()
+ await process_frame
+ var button_pos=Vector2(ui.size.x-638,ui.size.y-87)
+ var base=ui.stick_center()
+ touch(0,base+Vector2.LEFT*60,true)
+ touch(1,button_pos,true)
+ verify(ui.aimer==1 and ui.mover==0 and sim.stick.x<0,"Two fingers")
+ touch(1,button_pos,false)
+ verify(sim.cast.is_empty() and ui.aimer==null,"Aim cancellation")
+ touch(1,button_pos,true)
+ touch(1,button_pos+Vector2.LEFT*50,false)
+ verify(not sim.cast.is_empty() and ui.mover==0,"Stick cast")
+ touch(0,base,false)
+ verify(sim.stick==Vector2.ZERO,"Release")
+ var full=sample(2)
+ full.advance(120.)
+ verify(full.ended and full.patrol_entered and not full.patron_angry,"Full encounter, no unintended patrol fight")
+ verify(ui.icons.size()==sim.SKILLS.size(),"All icons")
  if not failed:print("HERO TESTS OK")
  quit(1 if failed else 0)
+func touch(id,p,v):
+ var event=InputEventScreenTouch.new()
+ event.position=p
+ event.pressed=v
+ event.index=id
+ ui.handle(event)

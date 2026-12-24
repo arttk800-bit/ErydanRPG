@@ -291,6 +291,9 @@ func apply_pair():
 
 func _notification(what):
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+  if personal and hero_ui!=null and hero_ui.sim!=null:
+   hero_ui.reset_controls()
+   if hero_ui.sim.hero!=null:hero_ui.paused=true
   fingers.clear()
   reset_pair()
 
