@@ -10,3 +10,5 @@
 *.keystore
 *.jks
 /Logs-Android.txt
+/Assets/Probe.unity
+/Assets/Probe.unity.meta
