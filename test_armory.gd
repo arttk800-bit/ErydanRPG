@@ -5,7 +5,7 @@ func test():
  root.add_child(s)
  var p=s.parties
  var o=s.options
- assert(p.roster.size()==63)
+ assert(p.roster.size()==6)
  for name in p.models.PEOPLE:
   var actor=p.models.actor(p,name)
   var prev=10000
@@ -22,22 +22,11 @@ func test():
   p.models.detail(actor,24.)
   assert(actor.get_meta("lod")==1)
   actor.free()
- p.configure(50,13)
- for j in 35:p.advance(.2,s.focus,29.)
- assert(p.encounters.size()>0)
- p.configure(0,0)
- assert(p.encounters.is_empty())
- for b in p.roster:assert(not b.enabled and not b.fighting and b.node==null)
- for n in [1,3,15,37,62,63]:
-  o.values.limit=mini(n,50)
-  o.values.enemies=maxi(n-50,0)
-  o.apply()
-  p.advance(.2,s.focus,29.)
-  assert(p.roster.filter(func(b):return b.enabled).size()==n)
- o.show_page(2)
- o.limit_slider.value=17
- assert(p.limit==17+13)
- o.limit_slider.value=50
+ p.reset(1,1,1000)
+ p.display_cap=1000
+ p.advance(.01,s.focus,61.)
+ assert(p.bands[0].batch.multimesh.visible_instance_count==1000)
+ p.reset(3,3,100)
  o.show_page(0)
  o.apply()
  assert(s.vp.size.y==356 and not o.labels.has("pixels"))

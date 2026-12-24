@@ -5,32 +5,26 @@ func test():
  root.add_child(s)
  s.set_process(false)
  var p=s.parties
- p.configure(1,0)
- p.resize_bands(64)
+ p.reset(1,1,32)
  var b=p.bands[0]
- var focus=Vector2(414,452)
+ var r=p.raiders[0]
+ p.command(r,"Держать")
  p.ice_state(true)
- p.advance(.01,focus,38.)
- var end=Vector2(406,452)
- assert(p.march(b,end))
+ b.center=Vector2(406,452)
+ b.anchor=b.center
+ for j in b.size:
+  var f=b.feet[j]
+  f.pos=b.center+p.slot(b,j)
+  f.last=f.pos
+ assert(p.command(b,"Марш",Vector2(425,452)))
  var crossed={}
- for t in 260:
-  var prev=[]
-  for f in b.feet:prev.append(f.pos)
-  var dt=.0 if t==35 else .15
-  p.advance(dt,focus,38.)
-  for i in b.feet.size():
-   var foot=b.feet[i]
-   assert(p.nav.dry(foot.pos))
-   assert(foot.pos.distance_to(prev[i])<=dt*3.+.0001)
-   if p.nav.kind(foot.pos)==2:crossed[i]=true
- var far=0
- for f in b.feet:
-  if f.pos.distance_to(end)>8.:far+=1
- print("crossed ",crossed.size()," far ",far)
- assert(crossed.size()>=60 and far<4 and b.hold)
- p.configure(0,0)
- p.advance(.1,focus,38.)
- for party in p.roster:assert(party.node==null)
+ for t in 230:
+  p.simulate()
+  for f in b.feet:
+   assert(p.nav.dry(f.pos))
+   assert(f.pos.distance_to(f.last)<.31)
+   if p.nav.kind(f.pos)==2:crossed[f]=true
+ print("crossed ",crossed.size())
+ assert(crossed.size()>=30)
  print("MOTION OK")
  quit()

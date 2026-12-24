@@ -25,15 +25,11 @@ func test():
  s.options.select_at(pos*root.get_visible_rect().size/Vector2(s.vp.size))
  assert(s.options.selected==b)
  var at=b.distance
- s.options.stop_order()
- for i in 5:
-  p.advance(.1,s.focus,s.span)
-  assert(is_equal_approx(at,b.distance))
-  s.options.formation_order()
-  for actor in b.actors:
-   assert(p.flora.height(Vector2(actor.position.x,actor.position.z))>.05)
- s.options.stop_order()
- p.advance(.1,s.focus,s.span)
+ s.options.issue("Держать")
+ p.advance(.2,s.focus,s.span)
+ assert(b.order=="Держать" and b.distance==at)
+ s.options.issue("Авто")
+ p.advance(.3,s.focus,s.span)
  assert(b.distance>at)
- print("VOYAGES, FIGURES AND ORDERS OK")
+ print("VOYAGES AND ORDERS OK")
  quit()

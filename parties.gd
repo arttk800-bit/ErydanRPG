@@ -4,182 +4,47 @@ var flora
 var night=0.
 var bands=[]
 var roster=[]
-var limit=-1
 var nav=preload("res://navigation.gd").new()
 var display_cap=200
 var clock=0.
 var crowd=preload("res://crowd.gd").new()
-func delay_for(lane):return fmod(lane*.377,1.)*.56
-var base_count=-1
-
-func configure(own,enemy):
- limit=own+enemy
- for i in bands.size():bands[i].enabled=i<own
- for i in raiders.size():raiders[i].enabled=i<enemy
- for b in roster:
-  if not b.enabled:release(b)
- for i in range(encounters.size()-1,-1,-1):
-  var duel=encounters[i]
-  if duel[0].enabled and duel[1].enabled:continue
-  for b in [duel[0],duel[1]]:
-   b.fighting=false
-   b.reform=0.
-   b.cooldown=2.
-  encounters.remove_at(i)
-
-var size_factor=1.
-var spacing=.89
+var size_factor=.6
+var spacing=.576
 var shadows=true
 var snow=0.
 var can_cross=false
-
 var raiders=[]
-var encounters=[]
-var wins=0
-
 var rng=RandomNumberGenerator.new()
-func on_ice():
- for b in bands:
-  if b.enabled and b.active and (b.get("tail_ice",false) or (b.manual and nav.kind(sample_at(b,b.distance))==2)):return true
- return false
+var accumulator=0.
+var outcome=""
+var ice_users=false
+const FIELD=Vector2(431,461)
+const TICK=.15
+func on_ice():return ice_users
 func ice_state(allow):
  if allow==can_cross:return
  can_cross=allow
  nav.load_season(allow)
- for b in bands:
-  if not b.manual:continue
-  var here=sample_at(b,b.distance)
-  if nav.kind(here)==2 and not allow:
-   # A stopped unit caught by thaw must finish the crossing before stopping.
-   b.replan=false
-   b.evacuate=true
-   b.hold=false
-  else:
-   b.evacuate=false
-   b.replan=true
-func reroute(b):
- b.replan=false
- var paused=b.hold and not b.blocked
- if b.distance>=b.length:return
- var goal=b.path.get_point_position(b.path.point_count-1)
- if not march(b,goal,b.returning):
-  b.hold=true
-  b.message="Путь закрыт"
-  b.result=4.
-  b.blocked=true
- else:b.hold=paused
+ for b in roster:
+  if not b.active:continue
+  if not allow and nav.kind(b.anchor)==2:b.anchor=nearest_land(b.center)
+  if not b.route.is_empty():b.replan=true
 func release(b):
  if b.node!=null:
   b.node.queue_free()
   b.node=null
   b.batch=null
   b.actors.clear()
-  b.erase("feet")
-  b.tail_ice=false
 func initialize(b):
- b.blocked=false
- b.replan=false
- b.evacuate=false
  b.batch=null
- b.front=0
+ b.active=true
  b.enabled=true
  b.hold=false
- b.style=0
- b.direction=1.
- b.active=true
- b.rest=0.
  b.fighting=false
- b.cooldown=0.
- b.reform=0.
-
- b.max_size=b.size
- b.pulse=0.
- b.message=""
  b.result=0.
  b.blink=0.
- b.home=b.distance
- b.original=b.path
- b.orig_len=b.length
- b.manual=false
- b.returning=false
- b.origin=b.distance
- b.initial=b.size
  b.id=0
-
-func resize_one(b,n):
- n=clampi(n,1,1000)
- b.size=n
- b.max_size=n
-
-func resize_bands(number):
- if base_count==number:return
- base_count=number
- for b in roster:resize_one(b,number if number>0 else b.initial)
-func dispatch(group,dest):
- if nav.kind(dest)!=1:return 0
- var sent=0
- var taken=[]
- for b in group:
-  if b.fighting or not b.enabled or not b.active:continue
-  var goal=dest
-  if sent>0:
-   for j in range(1,80):
-    var spot=dest+Vector2.from_angle(2.4*j)*sqrt(float(j))*2.45
-    if nav.kind(spot)!=1 or not nav.clear_segment(dest,spot):continue
-    if not taken.any(func(q):return q.distance_to(spot)<2.1):
-     goal=spot
-     break
-  if march(b,goal) or (goal!=dest and march(b,dest)):
-   taken.append(b.path.get_point_position(b.path.point_count-1))
-   sent+=1
- return sent
-func resume_route(b,d):
- b.blocked=false
- b.evacuate=false
- b.replan=false
- b.path=b.original
- b.length=b.orig_len
- b.distance=d
- b.returning=false
- b.manual=false
- b.hold=false
-func march(b,goal,back=false):
- if not b.enabled or not b.active or b.fighting or b.id<=0:return false
- var here=sample_at(b,b.distance)
- if back:
-  if not b.manual:
-   b.hold=false
-   return true
-  goal=b.original.sample_baked(b.origin)
-  if goal.distance_to(here)<.08:
-   resume_route(b,b.origin)
-   return true
- if nav.kind(goal)!=1:return false
- var points=nav.plan(here,goal)
- if points.is_empty():return false
- var road=Curve2D.new()
- road.bake_interval=.4
- # Carry the previous column behind the leader into the new path.
- for j in range(60,0,-1):road.add_point(sample_at(b,b.distance-j*.5))
- road.add_point(here)
- var offset=road.get_baked_length()
- b.distances=PackedFloat32Array()
- var along=offset
- for i in range(1,points.size()):
-  road.add_point(points[i])
-  along+=points[i-1].distance_to(points[i])
-  b.distances.append(along)
- if not b.manual:b.origin=b.distance
- b.blocked=false
- b.evacuate=false
- b.replan=false
- b.manual=true
- b.returning=back
- b.path=road
- b.distance=offset
- b.length=road.get_baked_length()
- b.hold=false
- return true
+ b.direction=1.
 var models=preload("res://figures.gd").new()
 var formation=0
 var fauna=[]
@@ -261,19 +126,7 @@ func setup(ground,field):
   var id=bands.size()
   bands.append({"path":road,"distance":road.get_baked_length()-4.3 if id==0 else 0.0,"length":road.get_baked_length(),"speed":.66+.084*(id%5),"size":5+(id*3)%5,"team":id%5,"actors":[],"node":null})
 
- rng.seed=7741
- for i in bands.size():
-  initialize(bands[i])
-  bands[i].id=i+1
- # Raiders approach a patrol along the reverse direction of its land route.
- for id in [1,2,6,10,14,18,22,26,30,34,38,42,46]:
-  var source=bands[id]
-  var b={"path":source.path,"distance":10. if id==1 else source.length*(.16+.06*((id-2)/4)),"length":source.length,"speed":.83,"size":5+(id%4),"team":4 if source.team!=4 else 0,"node":null,"actors":[]}
-  initialize(b)
-  b.direction=-1.
-  raiders.append(b)
- roster=bands+raiders
- configure(bands.size(),raiders.size())
+ for b in bands:initialize(b)
  # Independent packs use already validated dry paths.
  for id in [0,1,6,9,20,23,29,31,42,45]:
   var source=bands[id]
@@ -283,6 +136,7 @@ func setup(ground,field):
   b.wild=true
   b.bear=bear
   fauna.append(b)
+ bands.clear()
 
 func piece(parent,mesh):
  var part=MeshInstance3D.new()
@@ -320,124 +174,253 @@ func fill_actors(b):
   b.actors.append(body)
 
 func sample_at(b,d):
- if b.manual:return b.path.sample_baked(clampf(d,0.,b.length))
+ if b.has("center"):return b.center
  return b.path.sample_baked(fposmod(d,b.length))
 
 func ground(pt):
  return maxf(0.,flora.height(pt))+.035*snow
 
-func begin(a,b):
- var first=sample_at(a,a.distance)
- var last=sample_at(b,b.distance)
- for j in 9:
-  if flora.height(first.lerp(last,j/8.))<.13:return
- var axis=first.direction_to(last)
- if axis.length_squared()<.1:axis=Vector2.RIGHT
- var lanes=clampi(ceili(sqrt(mini(a.size,b.size))*1.12),1,32)
- lanes=mini(lanes,mini(a.size,b.size))
- var strikes=[]
- for lane in lanes:strikes.append(1.28+delay_for(lane))
- for side in [a,b]:
-  side.fighting=true
-  side.meet=(first+last)*.5
-  side.axis=axis*(1. if side==a else -1.)
-  side.line=axis
-  side.start_time=clock
-  side.front=lanes
-  side.hits=[]
-  side.hits.resize(lanes)
-  side.hits.fill(-10.)
-  side.reform=0.
- encounters.append([a,b,strikes])
-func resolve(_dt):
- for idx in range(encounters.size()-1,-1,-1):
-  var duel=encounters[idx]
-  var a=duel[0]
-  var b=duel[1]
-  var elapsed=clock-a.start_time
-  var loser=null
-  var winner=null
-  for lane in mini(duel[2].size(),mini(a.size,b.size)):
-   if lane>=mini(a.size,b.size):break
-   var at=duel[2][lane]
-   if elapsed<at:continue
-   duel[2][lane]+=.59
-   var first=roundi((at-1.28-delay_for(lane))/.59)%2==0
-   var attacker=a if first else b
-   var victim=b if first else a
-   var odds=clampf(.23+.52*attacker.size/float(a.size+b.size),.25,.72)
-   if rng.randf()>odds:continue
-   victim.hits[lane]=clock
-   victim.blink=.24
-   attacker.pulse=.4
-   var loss=maxi(1,ceili(attacker.size*.058/duel[2].size()))
-   victim.size=maxi(0,victim.size-loss)
-   if victim.size==0:
-    loser=victim
-    winner=attacker
-    break
-  if loser==null:continue
-  for side in [a,b]:
-   side.fighting=false
-   side.cooldown=22.
-  loser.active=false
-  loser.rest=65.
-  loser.hold=false
-  release(loser)
-  winner.message="Победа  ·  %d"%winner.size
-  winner.result=3.5
-  wins+=1
-  encounters.remove_at(idx)
-
-func simulate(dt):
- if dt<=0.:return
- clock+=dt
- var budget=1
+func reset(own,enemy,n):
+ outcome=""
+ clock=0.
+ accumulator=0.
+ ice_users=false
+ rng.seed=7741
+ for b in roster:release(b)
+ roster.clear()
+ bands.clear()
+ raiders.clear()
+ var used={}
+ for side in 2:
+  var count=enemy if side else own
+  for i in count:
+   var face=Vector2.DOWN if side else Vector2.UP
+   var start=FIELD+Vector2((i-(count-1)*.5)*8.,0)-face*7.
+   var b={"id":0 if side else i+1,"num":i,"team":side,"node":null,"actors":[],"feet":[],"center":start,"anchor":start,"home":start,"face":face,"distance":0.,"size":n,"initial":n,"style":0,"width":0,"order":"Авто" if side else "Держать","target":-1,"route":PackedVector2Array(),"replan":false,"morale":100.,"hits":0,"kills":0,"contact":-5.,"retreat":false,"next":0.,"flee":false,"goal":start}
+   initialize(b)
+   b.id=0 if side else i+1
+   roster.append(b)
+   if side:raiders.append(b)
+   else:bands.append(b)
+   for j in n:
+    var pt=start+slot(b,j)
+    for k in 120:
+     if nav.kind(pt)==1 and not used.has(Vector2i((pt/.38).round())):break
+     pt=start+slot(b,j)+Vector2.from_angle(k*2.4)*sqrt(k+1)*.51
+    if nav.kind(pt)!=1:pt=nearest_land(start)
+    used[Vector2i((pt/.38).round())]=true
+    var f=crowd.Foot.new(pt,face,j)
+    f.team=side
+    f.ready=rng.randf()
+    b.feet.append(f)
+   b.anchor=nearest_land(start)
+   b.center=b.anchor
+   b.home=b.anchor
+func nearest_land(pt):
+ if nav.kind(pt)==1:return pt
+ for i in 200:
+  var q=pt+Vector2.from_angle(i*2.4)*sqrt(i+1)*.35
+  if nav.kind(q)==1:return q
+ return pt
+func style(b):return b.style if b.style else (formation if formation else 4)
+func slot(b,j):
+ var mode=style(b)
+ var cols=clampi(ceili(sqrt(b.size)*[1.,.35,.8,1.,1.4][mode]),1,b.size)
+ if b.width:cols=mini(b.width,b.size)
+ var row=j/cols
+ var x=j%cols-(mini(cols,b.size-row*cols)-1)*.5
+ var z=row-(ceili(float(b.size)/cols)-1)*.5
+ if mode==3:z+=absf(x)*.92-cols*.23
+ return (Vector2(-b.face.y,b.face.x)*x-b.face*z)*spacing
+func route_to(b,dest):
+ var start=b.anchor
+ if start.distance_to(b.center)>2. and nav.dry(b.center):start=b.center
+ if not nav.dry(start):start=nearest_land(b.center)
+ if start.distance_to(dest)<.05:
+  b.anchor=start
+  b.goal=dest
+  b.route=PackedVector2Array([dest])
+  b.replan=false
+  return true
+ var road=nav.plan(start,dest,28000)
+ if road.is_empty():return false
+ b.anchor=start
+ road.remove_at(0)
+ b.route=road
+ b.goal=dest
+ b.replan=false
+ return true
+func command(b,order,point=Vector2.ZERO,idx=-1):
+ if not b.active or b.flee:return false
+ if order=="Марш" or order=="Отход":
+  if order=="Отход" and point==Vector2.ZERO:
+   point=nearest_land(b.center-b.face*9.)
+  if not nav.dry(point) or not route_to(b,point):return false
+ else:
+  b.route.clear()
+  b.anchor=b.center if nav.dry(b.center) else nearest_land(b.center)
+ b.order=order
+ b.target=idx
+ b.next=clock
+ b.retreat=order=="Отход"
+ b.width=0
+ for f in b.feet:f.way.clear()
+ return true
+func nearest(b):
+ var best=-1
+ var dist=INF
+ for i in roster.size():
+  var other=roster[i]
+  if not other.active or b.team==other.team:continue
+  var d=other.center.distance_squared_to(b.center)
+  if d<dist:
+   dist=d
+   best=i
+ return best
+func direct(b):
+ if b.order in ["Авто","Атака","Следом","Фланг"] and clock>=b.next:
+  b.next=clock+1.2
+  if b.order=="Авто" or b.target<0 or not roster[b.target].active:
+   if b.order in ["Следом","Фланг"]:
+    command(b,"Держать")
+    return
+   b.target=nearest(b)
+  if b.target>=0:
+   var other=roster[b.target]
+   var dest=other.center
+   if b.order=="Следом":dest-=other.face*6.
+   if b.order=="Фланг":dest+=Vector2(-other.face.y,other.face.x)*7.*(1. if b.num>=other.num else -1.)
+   if not nav.dry(dest):dest=nearest_land(dest)
+   if b.anchor.distance_to(dest)>.55:route_to(b,dest)
+   else:b.route.clear()
+ if b.replan:
+  b.replan=false
+  if not nav.dry(b.goal) or not route_to(b,b.goal):
+   b.route.clear()
+   b.order="Держать"
+   b.retreat=false
+ if b.route.is_empty():return
+ var dir=b.anchor.direction_to(b.route[0])
+ if not b.retreat and not b.width and not b.fighting:b.face=b.face.rotated(clampf(b.face.angle_to(dir),-.21,.21))
+ var speed=1.48 if b.retreat else (1.14 if style(b)==1 else .9)
+ if b.anchor.distance_to(b.center)>4.8 and not b.retreat:
+  if b.anchor.distance_to(b.route[0])>b.center.distance_to(b.route[0]):b.anchor=nearest_land(b.center)
+  else:return
+ var prev=b.anchor
+ b.anchor=b.anchor.move_toward(b.route[0],TICK*speed)
+ b.distance+=prev.distance_to(b.anchor)
+ if b.anchor.is_equal_approx(b.route[0]):
+  b.route.remove_at(0)
+  if b.route.is_empty() and b.order in ["Марш","Отход"]:
+   b.order="Держать"
+   b.retreat=false
+func simulate():
+ if outcome!="":return
+ clock+=TICK
+ var grid={}
+ var occupied={}
+ var damage=[]
+ crowd.budget=5
+ ice_users=false
  for b in roster:
-  if not b.enabled:continue
-  if not b.active:
-   b.rest-=dt
-   if b.rest<=0.:
-    b.size=b.max_size
-    resume_route(b,b.home)
-    b.active=true
-    b.reform=0.
+  if not b.active:continue
+  direct(b)
+  for f in b.feet:
+   var key=Vector2i((f.pos/1.1).floor())
+   if not grid.has(key):grid[key]=[]
+   grid[key].append(f)
+   var cell=Vector2i((f.pos/.37).round())
+   occupied[cell]=occupied.get(cell,0)+1
+   f.last=f.pos
+   f.old_angle=f.angle
+ for b in roster:
+  if not b.active:continue
+  var center=Vector2.ZERO
+  var mode=style(b)
+  for j in b.size:
+   var f=b.feet[j]
+   var goal=b.anchor+slot(b,j)
+   var look=b.face
+   var target=null
+   var best=1.21
+   var key=Vector2i((f.last/1.1).floor())
+   var push=Vector2.ZERO
+   for dx in range(-1,2):
+    for dy in range(-1,2):
+     var bucket=grid.get(key+Vector2i(dx,dy))
+     if bucket==null:continue
+     for g in bucket:
+      if g==f:continue
+      var d=f.last.distance_squared_to(g.last)
+      if d<.19:push+=(f.last-g.last)*(.19-d)*8.
+      if g.team!=b.team and d<best:
+       best=d
+       target=g
+   var speed=1.9 if b.retreat else 1.38
+   var engage=target!=null and not b.retreat and nav.clear_segment(f.last,target.last)
+   if engage:
+    look=f.last.direction_to(target.last)
+    goal=target.last-look*.49
+    f.way.clear()
+    if best<.60:
+     b.contact=clock
+     if clock>=f.ready:
+      f.ready=clock+2.1+rng.randf()*.95
+      f.swing=clock
+      var facing=Vector2(sin(target.old_angle),cos(target.old_angle))
+      var flank=look.dot(facing)>-.35
+      var high=clampf(ground(f.last)-ground(target.last),-.4,.4)
+      var chance=.39+high*.3+(.33 if flank else 0.)+(.09 if mode==3 else 0.)+b.morale*.001
+      if rng.randf()<chance:damage.append([b,target,2 if flank else 1])
+   elif not nav.dry(goal):
+    goal=crowd.nearby(nav,goal,b.anchor)
+   if nav.kind(f.pos)==2:ice_users=true
+   if not can_cross and nav.kind(f.pos)==2:
+    goal=nearest_land(f.pos)
+    if nav.kind(goal)!=1:goal=b.home
+   crowd.move(f,goal+push,look,speed,TICK,nav,occupied,.37)
+   if engage:
+    f.angle=rotate_toward(f.old_angle,atan2(look.x,look.y),TICK*4.3)
+   elif b.order=="Держать" and f.pos.distance_squared_to(goal)<.3:
+    f.angle=rotate_toward(f.old_angle,atan2(b.face.x,b.face.y),TICK*4.3)
+   center+=f.pos
+  b.center=center/b.size
+  b.fighting=clock-b.contact<.6
+ for event in damage:
+  var victim=event[1]
+  if victim.hp<=0:continue
+  victim.hp-=event[2]
+  victim.hit=clock
+  event[0].hits+=1
+  if victim.hp<=0:event[0].kills+=1
+ var alive=[0,0]
+ for b in roster:
+  if not b.active:continue
+  if damage.size():b.feet=b.feet.filter(func(f):return f.hp>0)
+  var losses=b.size-b.feet.size()
+  b.size=b.feet.size()
+  b.morale=clampf(b.morale-losses*115./b.initial+(.0 if b.fighting else .18),0.,100.)
+  if b.size==0 or (b.flee and b.route.is_empty()):
+   b.active=false
+   release(b)
    continue
-  b.cooldown=maxf(0.,b.cooldown-dt)
-  b.blink=maxf(0.,b.blink-dt)
-  b.pulse=maxf(0.,b.pulse-dt)
-  b.result=maxf(0.,b.result-dt)
-  b.reform=move_toward(b.reform,1. if b.fighting else 0.,dt*.83)
-  if b.replan and not b.fighting and budget>0:
-   budget-=1
-   reroute(b)
-  if not b.fighting and not b.hold and not b.blocked and not b.replan:
-   if b.manual:
-    b.distance=minf(b.length,b.distance+dt*b.speed)
-    if b.evacuate and nav.kind(sample_at(b,b.distance))==1:
-     b.evacuate=false
-     b.replan=true
-    if b.distance>=b.length:
-     if b.returning:resume_route(b,b.origin)
-     else:b.hold=true
-   else:b.distance=fposmod(b.distance+b.direction*dt*b.speed,b.length)
- for r in raiders:
-  if not r.enabled or not r.active or r.fighting or r.cooldown>0.:continue
-  var pos=sample_at(r,r.distance)
-  for b in bands:
-   if not b.enabled or not b.active or b.fighting or b.cooldown>0.:continue
-   if pos.distance_squared_to(sample_at(b,b.distance))<2.56:
-    begin(b,r)
-    if r.fighting:break
- resolve(dt)
+  if b.morale<18. and not b.flee:
+   b.route.clear()
+   command(b,"Отход",nearest_land(b.center+Vector2(0,12 if b.id else -12)))
+   b.flee=true
+  alive[b.team]+=b.size
+ if alive[0]==0 or alive[1]==0:
+  outcome="Ничья" if alive[0]==alive[1] else ("Победа" if alive[0] else "Поражение")
+  for b in roster:
+   for f in b.feet:
+    f.last=f.pos
+    f.old_angle=f.angle
 
 func advance(delta,focus,span):
- var remaining=delta
- while remaining>0.:
-  var dt=minf(.1,remaining)
-  simulate(dt)
-  remaining-=dt
- crowd.budget=6
+ accumulator+=delta
+ while accumulator>=TICK:
+  simulate()
+  accumulator-=TICK
  for animal in fauna:animal.distance=fposmod(animal.distance+delta*animal.speed,animal.length)
  var height=size_factor*get_viewport().size.x/maxf(span,1.)
  for b in roster+fauna:
@@ -461,7 +444,7 @@ func advance(delta,focus,span):
    b.actors.clear()
   var base=Vector3(head.x,ground(head),head.y)
   b.flag.position=base
-  if b.fighting:b.flag.position-=Vector3(b.axis.x,0,b.axis.y)*b.reform*size_factor
+
   b.flag.scale=Vector3.ONE*size_factor*clampf(span/39.,1.,6.5)
   b.flag.rotation.y=get_viewport().get_camera_3d().rotation.y
   b.light.visible=not b.has("wild") and night>.01 and span<88.

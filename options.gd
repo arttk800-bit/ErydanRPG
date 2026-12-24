@@ -1,12 +1,12 @@
 extends CanvasLayer
-const SAVE="user://display.cfg"
+const SAVE="user://tactics.cfg"
 const PAGES=["Графика","Погода","Отряды","Карта"]
 const KEYS=[["preset","shadow","grass","effects","grade","fps"],["weather","season","snow","clock"],["limit","enemies","count","cap","scale","spacing","formation"],[]]
 var FIELDS={
  "preset":["Профиль",["Экономный","Средний","Высокий","Ультра","Вручную"]],
  "shadow":["Тени",["Выкл.","Мягкие","Рельеф и лес"]],
  "grass":["Трава",["Выкл.","Редкая","Густая","Очень густая"]],
- "limit":["Свои отряды",[]],
+ "limit":["Свои подразделения",[]],
  "effects":["Частицы осадков",["Выкл.","Вкл."]],
  "grade":["Фильтр «Сумерки»",["Выкл.","Мягкий","Полный"]],
  "fps":["Лимит кадров",["30 FPS","45 FPS","60 FPS","90 FPS","120 FPS"]],
@@ -14,14 +14,14 @@ var FIELDS={
  "snow":["Снежный покров",["Выкл.","Вкл."]],
  "season":["Сезон",["Авто","Весна","Лето","Осень","Зима"]],
  "clock":["Время суток",["Авто","Утро","Полдень","Вечер","Ночь"]],
- "formation":["Построение",["Авто","Колонна","Пары","Клин","Шеренги"]],
- "count":["Бойцов у всех",["Авто"]],
- "enemies":["Налётчики",[]],
+ "formation":["Построение",["Авто","Колонна","Блок","Клин","Шеренги"]],
+ "count":["В подразделении",["100"]],
+ "enemies":["Враг",[]],
  "cap":["Пешек на отряд",["32","64","100","200","300","500","750","1000"]],
  "scale":["Рост пешек",["60 %","80 %","100 %","120 %"]],
  "spacing":["Шаг колонны",["Плотный","Обычный","Свободный"]]}
 const PRESETS=[[0,0,0],[1,1,1],[2,2,2],[2,3,3]]
-var values={"limit":50,"enemies":13,"cap":3,"formation":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":2,"weather":0,"snow":1,"season":0,"clock":0,"count":0,"scale":0,"spacing":1}
+var values={"limit":3,"enemies":3,"cap":3,"formation":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":2,"weather":0,"snow":1,"season":0,"clock":0,"count":0,"scale":0,"spacing":1}
 var world
 var opened=false
 var launch=Button.new()
@@ -42,23 +42,15 @@ func speed(index):
 var army=Button.new()
 var chosen=[]
 var adding=false
-var aiming=false
-var cursor=0
 var multi=Button.new()
-var march_button=Button.new()
 var commands=HBoxContainer.new()
-var editor=HBoxContainer.new()
-var size_slider=HSlider.new()
-var size_value=Label.new()
 var notice=Label.new()
 var hide_at=0
 var markers=preload("res://markers.gd").new()
 var sliders={}
 var limit_slider
 var selected=null
-var order_hold=Button.new()
 var order_form=Button.new()
-var status=Label.new()
 var ink=Color("f1e4c8")
 var gold=Color("eac780")
 var muted=Color("afbfbc")
@@ -89,8 +81,8 @@ func label(t,color,sz=23):
 func setup(scene):
  world=scene
  if FIELDS.limit[1].is_empty():
-  for n in 51:FIELDS.limit[1].append(str(n))
-  for n in 14:FIELDS.enemies[1].append(str(n))
+  for n in 4:FIELDS.limit[1].append(str(n))
+  for n in 4:FIELDS.enemies[1].append(str(n))
   for n in range(1,1001):FIELDS.count[1].append(str(n))
  markers.ui=self
  add_child(markers)
@@ -100,19 +92,6 @@ func setup(scene):
  var config=ConfigFile.new()
  if config.load(SAVE)==OK:
   for k in values:values[k]=clampi(int(config.get_value("graphics",k,values[k])),0,FIELDS[k][1].size()-1)
-  if not config.has_section_key("graphics","enemies"):
-   values.count=[0,3,6,10,15,20][clampi(values.count,0,5)]
-   var old=int(config.get_value("graphics","limit",63))
-   values.limit=0
-   values.enemies=0
-   for i in 50:
-    if values.limit+values.enemies>=old:break
-    values.limit+=1
-    var index=i if i<2 else 2+((i-2)*13)%48
-    if values.limit+values.enemies<old and index in [1,2,6,10,14,18,22,26,30,34,38,42,46]:values.enemies+=1
-  if not config.has_section_key("graphics","season"):
-   values.scale=0
-   values.effects=int(values.effects!=0)
  add_child(launch)
  button(launch,"",toggle)
  launch.icon=load("res://gear.svg")
@@ -164,60 +143,49 @@ func setup(scene):
   var btn=button(Button.new(),["Ⅱ","0,5×","1×","2×","4×"][i],speed.bind(i))
   btn.custom_minimum_size=Vector2(86,61)
   speeds.add_child(btn)
- speed(2)
+ speed(0)
  add_child(army)
- button(army," Войска ",cycle.bind(0))
- army.set_anchors_preset(Control.PRESET_TOP_LEFT)
+ button(army," Войска ",open_army)
  army.position=Vector2(22,20)
  army.custom_minimum_size=Vector2(140,67)
  add_child(orders)
  orders.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
- orders.offset_left=-550
- orders.offset_right=550
- orders.offset_top=-152
- orders.offset_bottom=-16
- var info=HBoxContainer.new()
- info.alignment=BoxContainer.ALIGNMENT_CENTER
- orders.add_child(info)
- info.add_child(button(Button.new(),"‹",cycle.bind(-1)))
- info.add_child(status)
- status.custom_minimum_size.x=316
- status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- status.add_theme_font_size_override("font_size",22)
- status.add_theme_color_override("font_color",ink)
- status.add_theme_stylebox_override("normal",box("101a1afa","a68b5c"))
- status.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
- info.add_child(button(Button.new(),"›",cycle.bind(1)))
- info.add_child(button(Button.new(),"  Найти  ",center_unit))
- info.add_child(button(multi,"  + Отряд  ",toggle_group))
- info.add_child(button(Button.new(),"  Состав  ",edit_size))
- info.add_child(button(Button.new(),"×",dismiss))
+ orders.offset_left=-560
+ orders.offset_right=560
+ orders.offset_top=-147
+ orders.offset_bottom=-14
+ var line=HBoxContainer.new()
+ line.alignment=BoxContainer.ALIGNMENT_CENTER
+ orders.add_child(line)
+ line.add_child(button(Button.new()," Все ",all_units))
+ for i in 3:
+  var card=button(Button.new(),"",pick.bind(i))
+  card.add_theme_font_size_override("font_size",20)
+  card.custom_minimum_size.x=238
+  card.button_down.connect(start_card.bind(i))
+  var morale_bar=ColorRect.new()
+  morale_bar.name="Morale"
+  morale_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  morale_bar.position=Vector2(7,51)
+  card.add_child(morale_bar)
+  cards.append(card)
+  line.add_child(card)
+ line.add_child(button(multi," + ",toggle_group))
+ line.add_child(button(Button.new()," Найти ",center_unit))
+ line.add_child(button(Button.new(),"×",dismiss))
  orders.add_child(commands)
  commands.alignment=BoxContainer.ALIGNMENT_CENTER
- commands.add_child(button(march_button,"  Марш  ",aim))
- commands.add_child(button(order_hold,"",stop_order))
- commands.add_child(button(Button.new(),"  В патруль  ",patrol))
- commands.add_child(button(order_form,"",formation_order))
- order_hold.custom_minimum_size.x=180
- order_form.custom_minimum_size.x=232
- orders.add_child(editor)
- editor.alignment=BoxContainer.ALIGNMENT_CENTER
- editor.add_child(button(Button.new(),"−",step_size.bind(-1)))
- editor.add_child(size_slider)
- size_slider.min_value=1
- size_slider.max_value=1000
- size_slider.custom_minimum_size=Vector2(400,55)
- size_slider.value_changed.connect(func(v):size_value.text="  %d  "%int(v))
- editor.add_child(size_value)
- size_value.custom_minimum_size.x=108
- size_value.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
- size_value.add_theme_stylebox_override("normal",box("101a1afa","a68b5c"))
- size_value.add_theme_font_size_override("font_size",24)
- editor.add_child(button(Button.new(),"+",step_size.bind(1)))
- editor.add_child(button(Button.new(),"  Применить  ",commit_size))
- editor.add_child(button(Button.new(),"×",close_editor))
- close_editor()
+ for item in ["Держать","Атака","Отход","Следом","Фланг","Авто","Линия"]:
+  var btn=button(Button.new()," "+item+" ",issue.bind(item))
+  btn.add_theme_font_size_override("font_size",21)
+  commands.add_child(btn)
+ commands.add_child(button(order_form," Строй ",formation_order))
+ order_form.add_theme_font_size_override("font_size",21)
  orders.hide()
+ add_child(context)
+ for order in ["Марш","Отход","Отмена"]:
+  context.add_child(button(Button.new()," "+order+" ",context_order.bind(order)))
+ context.hide()
  add_child(notice)
  notice.set_anchors_preset(Control.PRESET_CENTER_TOP)
  notice.offset_left=-388
@@ -233,104 +201,152 @@ func setup(scene):
  notice.hide()
  show_page(0)
  apply()
+ restart()
 func hint(msg):
  notice.text=msg
  notice.show()
  hide_at=Time.get_ticks_msec()+3300
+var context=HBoxContainer.new()
+var location=Vector2.ZERO
+var cards=[]
+var mode=""
+var last_pick=-1
+var last_ms=-1000
+var pressed_ms=0
+var drawing=false
+var line_start=Vector2.ZERO
+var line_end=Vector2.ZERO
+var result=""
+func context_order(order):
+ context.hide()
+ if order!="Отмена":send(order,location)
+func long_press(point):
+ if not orders.visible or mode!="":return
+ location=ground_point(point)
+ if not world.parties.nav.dry(location):
+  hint("Выберите свободное место")
+  return
+ context.show()
+ context.reset_size()
+ context.position=(point-Vector2(context.size.x*.5,84)).clamp(Vector2(4,4),get_viewport().get_visible_rect().size-context.size-Vector2(4,4))
 func dismiss():
- selected=null
- chosen.clear()
+ context.hide()
+ mode=""
  adding=false
- aiming=false
+ drawing=false
  notice.hide()
- close_editor()
  orders.hide()
-func select_band(b):
- if not adding:chosen.clear()
+func open_army():
+ if world.parties.outcome!="":
+  restart()
+  return
+ if orders.visible:
+  dismiss()
+  return
+ if chosen.is_empty():all_units()
+ orders.show()
+func restart():
+ dismiss()
+ chosen.clear()
+ selected=null
+ world.parties.reset(maxi(1,values.limit),maxi(1,values.enemies),values.count if values.count else 100)
+ world.visit(3)
+ speed(0)
+ result=""
+ army.text=" Войска "
+ all_units()
+func all_units():
+ context.hide()
+ chosen=world.parties.bands.filter(func(b):return b.active and not b.flee)
+ selected=chosen.back() if chosen.size() else null
+ mode=""
+ adding=false
+ orders.show()
+func start_card(_i):pressed_ms=Time.get_ticks_msec()
+func pick(i):
+ context.hide()
+ if i>=world.parties.bands.size():return
+ var b=world.parties.bands[i]
+ if not b.active or b.flee:return
+ if mode in ["Следом","Фланг"]:
+  send(mode,Vector2.ZERO,world.parties.roster.find(b))
+  return
+ var now=Time.get_ticks_msec()
+ if not adding and (not pressed_ms or now-pressed_ms<450):chosen.clear()
  if chosen.has(b):
   if chosen.size()>1:chosen.erase(b)
  else:chosen.append(b)
  selected=chosen.back()
  orders.show()
- close_editor()
+ mode=""
+ notice.hide()
+ if last_pick==i and now-last_ms<350:center_unit()
+ last_pick=i
+ last_ms=now
+ pressed_ms=0
 func center_unit():
  if selected==null:return
  world.follow=-1
- world.target=world.parties.sample_at(selected,selected.distance)
+ world.target=selected.center
  world.focus=world.target
  world.width=world.MIN_SPAN
  world.span=world.MIN_SPAN
  world.elevation=world.flora.height(world.focus)
  world.update_camera(1.)
-func cycle(dir):
- var start=selected.id-1 if selected!=null else -1
- if dir==0:
-  dir=1
-  start=-1
-  adding=false
- aiming=false
- if adding and selected!=null:start=cursor
- for i in range(1,51):
-  var idx=posmod(start+dir*i,50)
-  var b=world.parties.bands[idx]
-  if not b.enabled or not b.active:continue
-  cursor=idx
-  if adding and chosen.has(b):continue
-  select_band(b)
-  center_unit()
-  return
- hint("Все доступные отряды выбраны" if adding else "Включите свои отряды в настройках или дождитесь подкрепления")
 func toggle_group():
- close_editor()
  adding=not adding
- cursor=selected.id-1
- aiming=false
- if adding:hint("Касайтесь знамён для выбора группы или листайте стрелками")
- else:notice.hide()
-func edit_size():
- if chosen.any(func(b):return b.fighting):
-  hint("Состав нельзя изменить во время боя")
-  return
- aiming=false
- adding=false
- commands.hide()
- editor.show()
- size_slider.value=selected.size
- size_value.text="  %d  "%selected.size
- hint("Численность каждого выбранного отряда")
-func step_size(dir):size_slider.value+=dir
-func close_editor():
- editor.hide()
- commands.show()
-func commit_size():
- if chosen.any(func(b):return b.fighting):
-  hint("Состав нельзя изменить во время боя")
- else:
-  for b in chosen:world.parties.resize_one(b,int(size_slider.value))
- close_editor()
-func aim():
- aiming=not aiming
- adding=false
- if aiming:hint("Выберите берег  ·  Лёд проходим" if world.parties.can_cross else "Выберите точку на суше  ·  Вода непроходима")
- else:notice.hide()
-func patrol():
- aiming=false
- var n=0
- for b in chosen:
-  if world.parties.march(b,Vector2.ZERO,true):n+=1
- hint("Возврат к патрулированию  ·  %d из %d"%[n,chosen.size()])
-func stop_order():
- aiming=false
- if selected==null:return
- var hold=chosen.any(func(b):return not b.fighting and not b.hold)
- for b in chosen:
-  if b.fighting:continue
-  if not hold and b.manual and b.distance>=b.length:world.parties.march(b,Vector2.ZERO,true)
-  elif not b.evacuate and not b.blocked:b.hold=hold
+ mode=""
 func formation_order():
- if selected==null:return
+ if not selected:return
  var style=(selected.style+1)%5
- for b in chosen:b.style=style
+ for b in chosen:
+  b.style=style
+  b.width=0
+func issue(order):
+ context.hide()
+ mode="" if mode==order else order
+ adding=false
+ if mode=="":notice.hide()
+ elif mode=="Линия":hint("Проведите линию фронта по земле")
+ elif mode in ["Следом","Фланг"]:hint("Выберите другое своё подразделение")
+ elif mode=="Атака":hint("Коснитесь врага или его красной метки")
+ elif mode=="Отход":hint("Укажите место отхода")
+ else:send(order)
+func send(order,point=Vector2.ZERO,idx=-1):
+ var p=world.parties
+ var n=0
+ var axis=Vector2.RIGHT
+ if chosen.size()>1:axis=chosen[0].center.direction_to(chosen[-1].center)
+ if axis.length_squared()<.2:axis=Vector2.RIGHT
+ for i in chosen.size():
+  var b=chosen[i]
+  if p.roster.find(b)==idx:continue
+  var dest=point
+  if order in ["Марш","Отход"]:
+   dest+=axis*(i-(chosen.size()-1)*.5)*7.
+   if not p.nav.dry(dest):dest=p.nearest_land(dest)
+  if p.command(b,order,dest,idx):n+=1
+ if n:mode=""
+ hint(order+"  ·  %d из %d"%[n,chosen.size()] if n else "Приказ недоступен. Проверьте цель и путь")
+func finish_line():
+ drawing=false
+ var length=line_start.distance_to(line_end)
+ if length<1. or chosen.is_empty():
+  mode=""
+  hint("Линия отменена")
+  return
+ var axis=line_start.direction_to(line_end)
+ var normal=Vector2(-axis.y,axis.x)
+ var n=0
+ for i in chosen.size():
+  var b=chosen[i]
+  var dest=line_start.lerp(line_end,(i+.5)/chosen.size())
+  if not world.parties.command(b,"Марш",dest):continue
+  b.face=normal if normal.dot(b.face)>=0. else -normal
+  b.width=clampi(roundi(length/chosen.size()/world.parties.spacing),ceili(b.size/30.),b.size)
+  n+=1
+ mode=""
+ hint("Линия фронта  ·  %d из %d"%[n,chosen.size()])
 func ground_point(screen):
  var cam=world.camera
  var uv=screen*Vector2(world.vp.size)/get_viewport().get_visible_rect().size
@@ -347,52 +363,61 @@ func ground_point(screen):
  return Vector2(p.x,p.z)
 func select_at(point):
  if opened:return
- if aiming:
-  var dest=ground_point(point)
-  var n=world.parties.dispatch(chosen,dest)
-  if n>0:
-   aiming=false
-   hint("Приказ принят  ·  %d из %d"%[n,chosen.size()])
-  else:hint("Нет пути или идёт бой. Укажите свободное место на берегу")
+ var p=world.parties
+ var b=null
+ for hit in markers.hits:
+  if hit[0].has_point(point):b=hit[1]
+ var dist=46.
+ if b==null:
+  for unit in p.roster:
+   if not unit.active:continue
+   var d=markers.project(unit.center).distance_to(point)
+   if d<dist:
+    dist=d
+    b=unit
+ if b!=null and mode!="Отход":
+  if b.id:
+   if mode=="Атака":return
+   pressed_ms=0
+   pick(b.num)
+  elif orders.visible:send("Атака",Vector2.ZERO,p.roster.find(b))
   return
- var nearest=54.
- var choice=null
- for b in world.parties.bands:
-  if b.node==null or not b.active or not b.enabled:continue
-  var pixel=world.camera.unproject_position(b.flag.position+Vector3.UP*b.flag.scale.y)
-  var d=point.distance_to(pixel*get_viewport().get_visible_rect().size/Vector2(world.vp.size))
-  if d<nearest:
-   nearest=d
-   choice=b
- if nearest>6:
-  for i in range(markers.hits.size()-1,-1,-1):
-   var hit=markers.hits[i]
-   if hit[0].has_point(point):
-    choice=hit[1]
-    break
- if choice!=null:select_band(choice)
- elif not adding:dismiss()
+ if not orders.visible or mode in ["Атака","Следом","Фланг"]:return
+ var dest=ground_point(point)
+ if not p.nav.dry(dest):
+  hint("Нужна свободная земля или крепкий лёд")
+  return
+ send("Отход" if mode=="Отход" else "Марш",dest)
 func _process(_dt):
  if Time.get_ticks_msec()>hide_at:notice.hide()
- if selected==null:return
- chosen=chosen.filter(func(b):return b.active and b.enabled)
- if chosen.is_empty():
+ var p=world.parties
+ if result!=p.outcome:
+  result=p.outcome
   dismiss()
-  return
- selected=chosen.back()
- var total=0
- var busy=0
- for b in chosen:
-  total+=b.size
-  if b.fighting:busy+=1
- var state="Бой" if selected.fighting else ("Стоит" if selected.hold else ("Марш" if selected.manual else "Патруль"))
- status.text="№ %d  ·  %d  ·  %s"%[selected.id,total,state] if chosen.size()==1 else "Отряды  %d   ·   Бойцы  %d"%[chosen.size(),total]
- multi.text="  Готово  " if adding else "  + Отряд  "
- order_hold.text="В бою" if busy==chosen.size() else ("Стоять" if chosen.any(func(b):return not b.fighting and not b.hold) else "В путь")
- order_hold.disabled=busy==chosen.size()
- order_form.text="Строй · "+FIELDS.formation[1][selected.style]
- march_button.text="  Отмена  " if aiming else "  Марш  "
- march_button.disabled=busy==chosen.size() and not aiming
+  speed(0)
+  army.text=" Новый бой "
+  hint(result+"  ·  «Новый бой» для повтора")
+ chosen=chosen.filter(func(b):return b.active and not b.flee)
+ selected=chosen.back() if chosen.size() else null
+ if not orders.visible:return
+ for i in cards.size():
+  var card=cards[i]
+  card.visible=i<p.bands.size()
+  if not card.visible:continue
+  var b=p.bands[i]
+  card.disabled=not b.active or b.flee
+  var state="Выбыл" if not b.active else ("Бегство" if b.flee else ("Бой" if b.fighting and not b.retreat else b.order))
+  card.text=["I","II","III"][i]+"  ·  %d  ·  "%b.size+state
+  var bar=card.get_node("Morale")
+  bar.size=Vector2((card.size.x-14)*b.morale*.01,3.)
+  bar.color=Color("89bfa6") if b.morale>40 else Color("ef9269")
+  var picked=chosen.has(b)
+  if card.get_meta("picked",-1)!=int(picked):
+   card.set_meta("picked",int(picked))
+   card.add_theme_stylebox_override("normal",box("594628","efc777") if picked else box("142325","566b65"))
+  card.add_theme_color_override("font_color",Color("ffa387") if b.fighting else ink)
+ multi.text=" ✓ " if adding else " + "
+ order_form.text=" Строй · "+FIELDS.formation[1][selected.style]+" " if selected else " Строй "
 func toggle():
  dismiss()
  opened=!opened
@@ -419,7 +444,7 @@ func show_page(i):
   line.add_child(title)
   if k in ["limit","count","enemies"]:
    var slider=HSlider.new()
-   slider.min_value=0
+   slider.min_value=0 if k=="count" else 1
    slider.max_value=FIELDS[k][1].size()-1
    slider.value=values[k]
    slider.custom_minimum_size=Vector2(166,52)
@@ -435,15 +460,17 @@ func show_page(i):
   labels[k]=val
   line.add_child(val)
   line.add_child(button(Button.new(),"›",adjust.bind(k,1)))
+ if i==2:
+  rows.add_child(button(Button.new(),"Начать бой заново с этим составом",new_battle))
  if i==3:
   for idx in 6:
-   var name_plate=["Горный хребет","Следовать за кораблём","Волчья стая","Речная долина","Медведи","Следовать за патрулём"][idx]
+   var name_plate=["Горный хребет","Следовать за кораблём","Волчья стая","Поле боя","Медведи","Следовать за I"][idx]
    var shortcut=button(Button.new(),name_plate,jump.bind(idx))
    if idx==5:shortcut.disabled=values.limit==0 or not world.parties.bands[0].active
    rows.add_child(shortcut)
   rows.add_child(label("Сдвиньте карту, чтобы отпустить камеру.",muted,21))
  elif i!=0:
-  var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПосле ледостава укажите цель на другом берегу." if i==1 else "Лимит пешек влияет только на отображение.",muted,21)
+  var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПосле ледостава укажите цель на другом берегу." if i==1 else "Состав меняется при перезапуске боя.",muted,21)
   rows.add_child(HSeparator.new())
   rows.add_child(note)
 func jump(idx):
@@ -453,6 +480,7 @@ func slide(v,k):
  adjust(k,int(v)-values[k])
 func adjust(k,dir):
  values[k]=clampi(values[k]+dir,0,FIELDS[k][1].size()-1) if k in ["limit","count","enemies"] else posmod(values[k]+dir,FIELDS[k][1].size())
+ if k in ["limit","enemies"]:values[k]=maxi(1,values[k])
  if k=="preset" and values[k]<4:
   for j in 2:values[KEYS[0][j+1]]=PRESETS[values[k]][j]
  elif k in KEYS[0].slice(1,3):values.preset=4
@@ -464,7 +492,7 @@ func adjust(k,dir):
  config.save(SAVE)
 func apply():
  Engine.max_fps=[30,45,60,90,120][values.fps]
- world.parties.configure(values.limit,values.enemies)
+
  world.parties.display_cap=int(FIELDS.cap[1][values.cap])
  world.resize()
  world.mat.set_shader_parameter("shade_mode",values.shadow)
@@ -483,4 +511,8 @@ func apply():
  world.parties.size_factor=[.6,.8,1.,1.2][values.scale]
  world.parties.contact.set_shader_parameter("scale_factor",world.parties.size_factor)
  world.parties.spacing=[.70,.96,1.26][values.spacing]*world.parties.size_factor
- world.parties.resize_bands(values.count)
+
+
+func new_battle():
+ toggle()
+ restart()

@@ -5,7 +5,7 @@ var camera=Camera3D.new()
 var land=MeshInstance3D.new()
 var mat=ShaderMaterial.new()
 var flora=Flora.new()
-var target=Vector2(418,451.5)
+var target=Vector2(431,461)
 var focus=target
 const MIN_SPAN=38.0
 var width=MIN_SPAN
@@ -24,6 +24,7 @@ var terrain:Image
 var sky=DirectionalLight3D.new()
 var voyages=preload("res://voyages.gd").new()
 var follow=-1
+var press_time=0
 var press=Vector2.ZERO
 var tap=false
 var parties=preload("res://parties.gd").new()
@@ -185,8 +186,9 @@ func visit(place):
   tilt=1.2
   width=MIN_SPAN
  elif place==3:
-  target=Vector2(418,451.5)
-  width=MIN_SPAN
+  target=Vector2(431,461)
+  width=61.
+  tilt=1.04
  elif place==5:
   follow=3
   target=parties.sample_at(parties.bands[0],parties.bands[0].distance-.78)
@@ -274,13 +276,31 @@ func _input(e):
  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.device!=-1 and e.button_index==MOUSE_BUTTON_LEFT):
   if e.pressed:
    tap=false
+   if options.context.visible:
+    if options.context.get_global_rect().has_point(e.position):return
+    options.context.hide()
+    return
+   press_time=Time.get_ticks_msec()
    if options.speeds.get_global_rect().has_point(e.position) or options.army.get_global_rect().has_point(e.position) or options.launch.get_global_rect().has_point(e.position) or (options.orders.visible and options.orders.get_global_rect().has_point(e.position)):return
+   if options.mode=="Линия":
+    options.drawing=true
+    options.line_start=options.ground_point(e.position)
+    options.line_end=options.line_start
+    return
    press=e.position
    tap=fingers.is_empty() and not (e is InputEventScreenTouch and e.double_tap)
   else:
-   if tap and press.distance_to(e.position)<14.:options.select_at(e.position)
+   if options.drawing:
+    options.finish_line()
+    return
+   if tap and press.distance_to(e.position)<14.:
+    if Time.get_ticks_msec()-press_time>460 and options.mode=="":options.long_press(e.position)
+    else:options.select_at(e.position)
    tap=false
  elif e is InputEventScreenDrag or e is InputEventMouseMotion:
+  if options.drawing:
+   options.line_end=options.ground_point(e.position)
+   return
   if press.distance_to(e.position)>14.:tap=false
  if e is InputEventScreenTouch and e.double_tap and e.pressed and fingers.is_empty():
   follow=-1

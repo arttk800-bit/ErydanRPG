@@ -34,6 +34,7 @@ func test():
  assert(w.rain==1.)
  menu.show_page(2)
  menu.values.count=20
+ menu.restart()
  menu.values.scale=3
  menu.apply()
  s.parties.advance(.1,s.focus,29.)

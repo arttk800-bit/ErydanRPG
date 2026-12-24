@@ -66,6 +66,13 @@ func attach(b,cap):
  b.node.add_child(node)
  b.batch=node
 class Foot:
+ var hp=3
+ var last:Vector2
+ var old_angle=0.
+ var ready=0.
+ var hit=-10.
+ var swing=-10.
+ var team=0
  var pos:Vector2
  var angle:float
  var phase:float
@@ -76,8 +83,10 @@ class Foot:
  var retry=0.
  var side=1.
  func _init(pt,axis,j):
+  last=pt
   pos=pt
   angle=atan2(axis.x,axis.y)
+  old_angle=angle
   phase=j*2.39
   bias=sin(j*27.42)
   side=signf(bias) if j else 1.
@@ -152,92 +161,11 @@ func render(units,b,head,span,cap):
  var mm=b.batch.multimesh
  mm.visible_instance_count=count
  var scale=units.size_factor*clampf(span/62.,1.,2.85)
- var gap=units.spacing
- var style=b.style if b.style else units.formation
- if not style:style=4 if count>24 else 1+b.team%4
- var width=clampi(ceili(sqrt(count)*1.12),1,38)
- if style<3:width=mini(width,maxi(style,ceili(count/42.)))
- var clock=units.clock
- var dt=clampf(clock-b.get("tick",clock),0.,.5)
- b.tick=clock
- if not b.has("feet"):b.feet=[]
- var feet=b.feet
- if feet.size()>count:feet.resize(count)
- var cell=gap*.63
- var occupied={}
- for f in feet:
-  var key=Vector2i((f.pos/cell).round())
-  occupied[key]=occupied.get(key,0)+1
- var nav=units.nav
- b.tail_ice=false
- var axis=Vector2.RIGHT
- var side=Vector2.DOWN
- var pos=head
- var left=0.
- var right=0.
- var front=b.front if b.reform>0. else 0
- var files=maxi(front,ceili(sqrt(count)*.84))
- var lateral=Vector2.ZERO
- if front:lateral=Vector2(-b.line.y,b.line.x)
- for j in count:
-  var rank=j/width
-  if j%width==0:
-   var d=b.distance-b.direction*rank*gap
-   pos=units.sample_at(b,d)
-   var tangent=units.sample_at(b,d+1.4)-units.sample_at(b,d-1.4)
-   if tangent.length_squared()>.001:axis=tangent.normalized()*b.direction
-   side=Vector2(-axis.y,axis.x)
-   left=0.
-   right=0.
-   for n in ceili(width*gap*2.5):
-    if not nav.dry(pos-side*(left+.2)):break
-    left+=.2
-   for n in ceili(width*gap*2.5):
-    if not nav.dry(pos+side*(right+.2)):break
-    right+=.2
-  var across=j%width-(mini(width,count-rank*width)-1)*.5
-  var space=left if across<0. else right
-  var ratio=minf(1.,space/maxf(.01,gap*(width-1)*.5))
-  var goal=pos+side*gap*(across*ratio+.13*sin(j*13.47))-axis*gap*(.2*cos(j*32.1)+(1.-ratio)*absf(across)*.63)
-  if style==3:goal-=axis*absf(across)*gap*.76
-  var swing=0.
-  var hit=0.
-  var look=axis
-  if front:
-   var row=0 if j<front else 1+(j-front)/files
-   var lane=j if row==0 else (j-front)%files
-   var cols=mini(front,b.size) if row==0 else files
-   var pair=lane if b.id>0 else cols-1-lane
-   var point=b.meet-b.axis*(.46+row*.88)*units.size_factor+lateral*(pair-(cols-1)*.5)*.88*units.size_factor
-   if row==0 and b.fighting:
-    var phase=fposmod(clock-b.start_time-1.28-units.delay_for(pair)+(.59 if b.id==0 else 0.),1.18)
-    swing=maxf(0.,1.-minf(phase,1.18-phase)*4.8)
-    var elapsed=clock-b.hits[pair]
-    if elapsed<.27:hit=1.+elapsed/.27
-    elif elapsed<.55:point-=b.axis*(.55-elapsed)*units.size_factor*2.7
-    point+=b.axis*swing*.07
-   goal=goal.lerp(point,b.reform)
-   look=b.axis
-  if not nav.dry(pos):pos=head
-  if not nav.frozen and pos!=head and nav.kind(pos.lerp(goal,.5))==2:goal=pos
-  if not nav.dry(goal):
-   goal=nearby(nav,goal,pos)
-   if goal==pos:goal=units.sample_at(b,b.distance-b.direction*(rank+float(j%width)/width)*gap)
-  if not nav.dry(goal):goal=pos
-  if j>=feet.size():
-   var foot=Foot.new(goal,look,j)
-   feet.append(foot)
-   var key=Vector2i((goal/cell).round())
-   occupied[key]=occupied.get(key,0)+1
-  var f=feet[j]
-  if nav.kind(f.pos)==0:
-   f.pos=goal
-   f.way.clear()
-   var key=Vector2i((goal/cell).round())
-   occupied[key]=occupied.get(key,0)+1
-  var rate=(3.5 if front else b.speed*1.54+minf(1.6,f.pos.distance_to(goal)*.34))*(1.+.085*f.bias)
-  move(f,goal,look,rate,dt,nav,occupied,cell)
-  if nav.kind(f.pos)==2:b.tail_ice=true
-  var turn=Basis(Vector3.UP,f.angle).scaled(Vector3.ONE*scale*(1.+.055*f.bias))
-  mm.set_instance_transform(j,Transform3D(turn,Vector3(f.pos.x,units.ground(f.pos),f.pos.y)))
-  mm.set_instance_custom_data(j,Color(fmod(f.phase,TAU),f.gait,swing,hit))
+ var t=units.accumulator/units.TICK
+ for i in count:
+  var f=b.feet[i*b.size/count]
+  var pt=f.last.lerp(f.pos,t)
+  var turn=Basis(Vector3.UP,lerp_angle(f.old_angle,f.angle,t)).scaled(Vector3.ONE*scale*(1.+.055*f.bias))
+  mm.set_instance_transform(i,Transform3D(turn,Vector3(pt.x,units.ground(pt),pt.y)))
+  var clock=units.clock+units.accumulator
+  mm.set_instance_custom_data(i,Color(fmod(f.phase,TAU),f.gait,maxf(0.,1.-absf(clock-f.swing-.16)*4.),maxf(0.,1.-(clock-f.hit)*3.)))

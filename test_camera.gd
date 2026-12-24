@@ -24,6 +24,7 @@ func test():
  scene.focus=scene.target
  scene.width=54.
  scene.span=54.
+ scene.tilt=.8
  var center=Vector2(500,350)
  var arm=Vector2(190,0)
  scene.fingers={2:center-arm,8:center+arm}

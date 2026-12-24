@@ -7,8 +7,8 @@ func test():
  var patrols=world.parties
  var count=0
  var lowest=100.
- assert(patrols.bands.size()==50)
- for band in patrols.bands:
+ assert(patrols.fauna.size()==10)
+ for band in patrols.fauna:
   var n=ceili(band.length/.1)
   for i in n:
    var p=patrols.sample_at(band,i*band.length/n)
@@ -20,8 +20,8 @@ func test():
  for clock in [8.,12.,16.,22.]:
   world.light_at(clock)
   patrols.advance(1.,world.focus,29.)
-  assert(patrols.bands[0].batch.multimesh.visible_instance_count==5)
-  assert(patrols.bands[1].batch.multimesh.visible_instance_count==8)
+  assert(patrols.bands[0].batch.multimesh.visible_instance_count==100)
+  assert(patrols.bands[1].batch.multimesh.visible_instance_count==100)
   assert(patrols.bands[1].light.visible==(clock==22.))
   assert(not world.sky.shadow_enabled and world.parties.shadows)
  patrols.advance(1.,world.focus,500.)
