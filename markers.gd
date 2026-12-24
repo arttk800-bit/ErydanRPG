@@ -25,6 +25,10 @@ func _draw():
   for i in cols:draw_circle(a.lerp(z,float(i)/(cols-1)),4.,Color("ffdb88bb"))
  if ui.orders.visible:
   for b in ui.chosen:
+   if b.kind==w.parties.BOW and ui.chosen.size()==1 and w.span<120.:
+    var arc=PackedVector2Array()
+    for i in 65:arc.append(project(b.center+Vector2.from_angle(i*TAU/64.)*w.parties.RANGE))
+    draw_polyline(arc,Color("eed09190"),1.7,true)
    if b.route.is_empty():continue
    var path=PackedVector2Array([project(b.center)])
    for pt in b.route:path.append(project(pt))
@@ -43,7 +47,10 @@ func _draw():
    if not Rect2(Vector2(-40,-20),size+Vector2(80,40)).has_point(p):continue
    var enemy=b.id==0
    var color=Color("f18973") if enemy else (ui.gold if picked else Color("aad7d4"))
-   var txt=["I","II","III"][b.num]+" · "+str(b.size)
+   var txt=["П","Л","К"][b.kind]+" · "+str(b.size)
+   if w.span<80. and b.leader!=null:
+    var loc=project(b.leader.pos)-Vector2(0,ui.world.parties.size_factor*size.x/w.span*(1.9 if b.kind==2 else 1.3))
+    draw_colored_polygon(PackedVector2Array([loc+Vector2(-6,-7),loc+Vector2(6,-7),loc]),Color("ffde83") if b.id else Color("f18c75"))
    var width=24+font.get_string_size(txt,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
    var rect=Rect2(p-Vector2(width/2,15),Vector2(width,30))
    var crowded=false

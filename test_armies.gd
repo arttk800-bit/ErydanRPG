@@ -21,5 +21,18 @@ func go():
   if p.outcome!="":break
  print(p.outcome," ",p.clock," ",p.roster.map(func(b):return [b.size,b.hits,b.active]))
  assert(p.outcome!="")
+ assert(p.bands[1].shots>0 and p.raiders[1].shots>0 and p.raiders[2].charges>0)
+ for team in [p.bands,p.raiders]:
+  var slain=0
+  var losses=0
+  for b in team:
+   assert(b.dead+b.size==b.initial)
+   var individual=0
+   for f in b.personnel:individual+=f.kills
+   assert(individual==b.kills)
+   slain+=individual
+  for enemy in (p.raiders if team[0].id else p.bands):losses+=enemy.dead
+  assert(slain==losses)
+ print("arrows ",p.bands[1].shots," charges ",p.raiders[2].charges," successions ",p.reports.size())
  print("ARMIES OK")
  quit()

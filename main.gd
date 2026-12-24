@@ -272,7 +272,7 @@ func _notification(what):
   reset_pair()
 
 func _input(e):
- if options.opened:return
+ if options.opened or options.staff.visible:return
  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.device!=-1 and e.button_index==MOUSE_BUTTON_LEFT):
   if e.pressed:
    tap=false
@@ -281,7 +281,7 @@ func _input(e):
     options.context.hide()
     return
    press_time=Time.get_ticks_msec()
-   if options.speeds.get_global_rect().has_point(e.position) or options.army.get_global_rect().has_point(e.position) or options.launch.get_global_rect().has_point(e.position) or (options.orders.visible and options.orders.get_global_rect().has_point(e.position)):return
+   if options.hq.get_global_rect().has_point(e.position) or options.speeds.get_global_rect().has_point(e.position) or options.army.get_global_rect().has_point(e.position) or options.launch.get_global_rect().has_point(e.position) or (options.orders.visible and options.orders.get_global_rect().has_point(e.position)):return
    if options.mode=="Линия":
     options.drawing=true
     options.line_start=options.ground_point(e.position)

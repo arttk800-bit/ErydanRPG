@@ -160,7 +160,7 @@ func setup(scene):
  line.add_child(button(Button.new()," Все ",all_units))
  for i in 3:
   var card=button(Button.new(),"",pick.bind(i))
-  card.add_theme_font_size_override("font_size",20)
+  card.add_theme_font_size_override("font_size",18)
   card.custom_minimum_size.x=238
   card.button_down.connect(start_card.bind(i))
   var morale_bar=ColorRect.new()
@@ -199,6 +199,7 @@ func setup(scene):
  notice.add_theme_stylebox_override("normal",box("101a1aef","a68b5c"))
  notice.mouse_filter=Control.MOUSE_FILTER_IGNORE
  notice.hide()
+ setup_staff()
  show_page(0)
  apply()
  restart()
@@ -396,7 +397,7 @@ func _process(_dt):
   dismiss()
   speed(0)
   army.text=" Новый бой "
-  hint(result+"  ·  «Новый бой» для повтора")
+  hint(result+"  ·  Потери в меню «Штаб»")
  chosen=chosen.filter(func(b):return b.active and not b.flee)
  selected=chosen.back() if chosen.size() else null
  if not orders.visible:return
@@ -407,7 +408,9 @@ func _process(_dt):
   var b=p.bands[i]
   card.disabled=not b.active or b.flee
   var state="Выбыл" if not b.active else ("Бегство" if b.flee else ("Бой" if b.fighting and not b.retreat else b.order))
-  card.text=["I","II","III"][i]+"  ·  %d  ·  "%b.size+state
+  if b.panic>0. and not b.flee and b.active:state="Паника"
+  elif b.active and not b.flee and b.kind==p.BOW and p.clock-b.volley<1. and not b.retreat:state="Залп"
+  card.text=p.NAMES[i]+" · %d · "%b.size+state
   var bar=card.get_node("Morale")
   bar.size=Vector2((card.size.x-14)*b.morale*.01,3.)
   bar.color=Color("89bfa6") if b.morale>40 else Color("ef9269")
@@ -423,6 +426,7 @@ func toggle():
  opened=!opened
  panel.visible=opened
  launch.visible=!opened
+ hq.visible=!opened
  army.visible=!opened
  speeds.visible=!opened
  world.fingers.clear()
@@ -516,3 +520,121 @@ func apply():
 func new_battle():
  toggle()
  restart()
+var curtain=ColorRect.new()
+var staff=PanelContainer.new()
+var book=VBoxContainer.new()
+var hq=Button.new()
+var prior=0
+var staff_page=-1
+func setup_staff():
+ add_child(hq)
+ button(hq," Штаб ",staff_open)
+ hq.position=Vector2(174,20)
+ hq.custom_minimum_size=Vector2(130,67)
+ add_child(curtain)
+ curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ curtain.color=Color("080e1255")
+ curtain.hide()
+ add_child(staff)
+ staff.set_anchors_preset(Control.PRESET_CENTER)
+ staff.offset_left=-535
+ staff.offset_right=535
+ staff.offset_top=-319
+ staff.offset_bottom=319
+ staff.add_theme_stylebox_override("panel",box("101c1dfc","bd9d67"))
+ var wrap=VBoxContainer.new()
+ staff.add_child(wrap)
+ var tabs_row=HBoxContainer.new()
+ tabs_row.alignment=BoxContainer.ALIGNMENT_CENTER
+ wrap.add_child(tabs_row)
+ for i in range(-1,3):
+  tabs_row.add_child(button(Button.new()," "+(["Сводка","Пехота","Лучники","Конница"][i+1])+" ",staff_show.bind(i)))
+ tabs_row.add_child(button(Button.new()," Закрыть ",staff_close))
+ var scroller=ScrollContainer.new()
+ scroller.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ wrap.add_child(scroller)
+ scroller.add_child(book)
+ book.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ staff.hide()
+func staff_open():
+ prior=RATES.find(world.rate)
+ speed(0)
+ context.hide()
+ curtain.show()
+ staff.show()
+ staff_show(-1)
+func staff_close():
+ curtain.hide()
+ staff.hide()
+ speed(maxi(0,prior))
+func staff_promote(b,f):
+ if world.parties.appoint(b,f):
+  staff_show(b.num)
+func staff_show(idx,page_num=0):
+ staff_page=idx
+ for node in book.get_children():
+  book.remove_child(node)
+  node.queue_free()
+ book.get_parent().scroll_vertical=0
+ var p=world.parties
+ if idx<0:
+  book.add_child(label("   "+(p.outcome if p.outcome!="" else "Бой продолжается")+"    ·    %d с"%int(p.clock),gold,27))
+  for army_list in [p.bands,p.raiders]:
+   var totals=[0,0,0,0,0]
+   var title="Наши" if army_list[0].id else "Противник"
+   staff_row(title,["В строю","Ранены","Погибли","Бежали","Убийства"],gold)
+   for b in army_list:
+    var injured=0
+    for f in b.feet:
+     if f.hp>0 and f.hp<f.max_hp:injured+=1
+    var nums=[0 if b.flee else b.size,injured,b.dead,b.size if b.flee else 0,b.kills]
+    for k in 5:totals[k]+=nums[k]
+    staff_row(p.NAMES[b.kind],nums,ink)
+   staff_row("Всего",totals,muted)
+  book.add_child(label("   Ранены — все раненые среди живых, включая бежавших.",muted,20))
+  book.add_child(label("   Смена командования",gold))
+  if p.reports.is_empty():book.add_child(label("   Потерь среди командиров нет.",muted,21))
+  for note in p.reports:book.add_child(label("   "+note,ink,21))
+  return
+ if idx>=p.bands.size():
+  book.add_child(label("   Подразделение не развёрнуто",muted))
+  return
+ var b=p.bands[idx]
+ book.add_child(label("   Командир — "+(b.leader.title if b.leader else "нет")+"     ·     Мораль %d / 100"%roundi(b.morale),gold,25))
+ book.add_child(label("   Преемник выбирается по лидерству, мастерству и убийствам.",muted,21))
+ book.add_child(label("   Боец                                  Здоровье    Лидерство    Мастерство    Убийства",gold,21))
+ var sorted=b.personnel.duplicate()
+ sorted.sort_custom(func(a,c):return (a.hp>0 and c.hp<=0) or ((a.hp>0)==(c.hp>0) and a.merit()>c.merit()))
+ if sorted.size()>30:
+  var pages=HBoxContainer.new()
+  book.add_child(pages)
+  pages.add_child(button(Button.new()," ‹ ",staff_show.bind(idx,maxi(0,page_num-1))))
+  pages.add_child(label("  Страница %d / %d  "%[page_num+1,ceili(sorted.size()/30.)],ink,22))
+  pages.add_child(button(Button.new()," › ",staff_show.bind(idx,mini((sorted.size()-1)/30,page_num+1))))
+ for f in sorted.slice(page_num*30,page_num*30+30):
+  var row=HBoxContainer.new()
+  book.add_child(row)
+  var name_label=label("  %d. "%f.uid+f.title,gold if b.leader==f else ink,20)
+  name_label.custom_minimum_size.x=301
+  row.add_child(name_label)
+  for stat in ["%d/%d"%[maxi(0,f.hp),f.max_hp],f.leadership,f.skill,f.kills]:
+   var l=label(str(stat),ink,21)
+   l.custom_minimum_size.x=130
+   l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+   row.add_child(l)
+  if b.active and not b.flee and f.hp>0 and b.leader!=f and p.outcome=="":
+   var btn=button(Button.new()," Назначить ",staff_promote.bind(b,f))
+   btn.add_theme_font_size_override("font_size",20)
+   row.add_child(btn)
+  else:row.add_child(label("Погиб" if f.hp<=0 else ("Командир" if b.leader==f else "Выбыл"),muted,20))
+func staff_row(title,nums,col):
+ var row=HBoxContainer.new()
+ book.add_child(row)
+ var cap=label("   "+title,col,22)
+ cap.custom_minimum_size.x=186
+ row.add_child(cap)
+ for n in nums:
+  var l=label(str(n),col,22)
+  l.custom_minimum_size.x=152
+  l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  row.add_child(l)

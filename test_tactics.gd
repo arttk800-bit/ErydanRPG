@@ -30,7 +30,7 @@ func test():
   var both=false
   for i in 200:
    p.advance(.15,s.focus,61. if visible else 700.)
-   if a.fighting and b.fighting and a.hits>0 and b.hits>0:
+   if a.fighting and p.clock-b.volley<1.5 and a.hits>0 and b.hits>0:
     both=true
     break
   print("joint ",p.clock," hits ",a.hits," ",b.hits," vs ",p.raiders[0].size)
@@ -38,10 +38,13 @@ func test():
   var pos=b.center
   var dest=b.home
   assert(p.command(b,"Отход",dest))
-  var hits=b.hits
-  for i in 23:p.advance(.15,s.focus,61. if visible else 700.)
+  var shots=b.shots
+  for i in 23:
+   p.advance(.15,s.focus,61. if visible else 700.)
+   if not b.retreat:break
+   assert(b.shots==shots)
   print("retreat ",pos," -> ",b.center," goal ",dest)
-  assert(b.center.distance_to(dest)<pos.distance_to(dest) and b.hits==hits)
+  assert(b.center.distance_to(dest)<pos.distance_to(dest))
   totals.append(p.roster.map(func(group):return [group.size,group.hits,group.center]))
  assert(totals[0]==totals[1])
  print("TACTICS OK")

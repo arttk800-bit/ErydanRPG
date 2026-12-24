@@ -8,7 +8,8 @@ void vertex(){
  float stride=sin(anim.x)*anim.y;
  vec3 p=VERTEX;
  if (UV.x<-.5) p.z+=stride*UV.y*.155;
- if (UV.x>.5){
+ if (UV.x>1.5) p.z-=anim.z*.16;
+ else if (UV.x>.5){
   float angle=anim.z*1.77-.22+.12*stride;
   vec2 hand=p.yz-vec2(.59,.12);
   p.yz=vec2(hand.x*cos(angle)-hand.y*sin(angle),hand.x*sin(angle)+hand.y*cos(angle))+vec2(.59,.12);
