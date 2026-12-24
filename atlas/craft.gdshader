@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D lut : filter_linear_mipmap,repeat_enable;
 uniform float night=0.;
+uniform float hours=12.;
 uniform float wind=1.;
 varying vec3 local;
 varying vec3 dir;
@@ -65,12 +66,29 @@ void fragment(){
   c=mix(c,vec3(.23,.18,.16),.14);
   rough=.78;
  }else if(tag==7){
-  float flicker=.96+.04*sin(TIME*3.+seed*13.);
-  c=mix(vec3(.18,.144,.097),vec3(.53,.235,.05),night);
-  light=vec3(1.,.52,.146)*night*flicker*(.81+.28*seed);
+  float household=mod(abs(MODEL_MATRIX[3].x*13.+MODEL_MATRIX[3].z*7.),11.)/11.;
+  float t=hours<12.?hours+24.:hours;
+  float on=smoothstep(17.7+household,18.3+household,t)*(1.-smoothstep(20.8+household*4.,21.2+household*4.,t));
+  on=max(on,smoothstep(28.5+household,29.1+household,t));
+  float flicker=.91+.047*sin(TIME*3.+seed*13.)+.035*sin(TIME*7.7+seed*3.);
+  float heat=night*on;
+  float edge=smoothstep(.005,.054,abs(fract(p.x*3.1)-.5));
+  heat*=mix(.54,1.,edge)*(.58+.51*detail.r+.18*sin(p.y*18.));
+
+  c=mix(vec3(.18,.144,.097),vec3(.32,.107,.026),heat);
+  light=vec3(1.,.435,.093)*heat*flicker*(.81+.28*seed);
  }else if(tag==8){
   modulation=.78+coarse*.46+(.5-grit)*.14;
   c*=vec3(.87,.87,.82);
+  c*=.81+.16*detail.r;
+  c=mix(c,vec3(.21,.158,.087),.46*(1.-smoothstep(.03,.38,local.y+.09*detail.r)));
+ }else if(tag==10 || tag==11){
+  vec2 reed=vec2(local.x+.012*sin(local.z*13.+local.x*7.),abs(local.z)+local.y*.07);
+  vec4 blades=texture(lut,reed*vec2(4.2,.35));
+  float course=fract(reed.y*8.6+.11*detail.b);
+  modulation=.46+.24*detail.r+.28*blades.r+.33*blades.g+.24*blades.b;
+  modulation*=1.-fade*(.28*smoothstep(.78,.998,course)+.21*step(.69,blades.a));
+  if(tag==11)modulation*=.66;
  }else if(tag==9){
   modulation=.87+detail.b*.16+.17*(grit-.5);
   rough=.51;

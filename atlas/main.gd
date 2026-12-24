@@ -6,9 +6,12 @@ const PRESETS=[
  [Vector2(16,123),70.,2.8,33.],
  [Vector2(0,-11),527.,0.,81.],
  [Terrain.SITES[0],29.,.29,43.],
- [Terrain.SITES[1],17.,-.45,34.]
+ [Vector2(38,18),15.,-.45,41.]
 ]
-const CFG="user://atlas.cfg"
+const SAVES=["user://atlas.cfg","user://atlas_b.cfg"]
+const TRACKS=["user://wear.dat","user://wear_b.dat"]
+const ACTIVE="user://active.cfg"
+var slot=0
 const GOLD=Color("f1ce94")
 const PAPER=Color("f4f0e2")
 const DARK=Color("101c20e4")
@@ -62,6 +65,7 @@ var hint=8.
 var clean=false
 var elevation=0.
 var active=0
+var hillside=false
 var capture=false
 var ui_preview=false
 var test=false
@@ -73,7 +77,10 @@ func _ready():
  ui_preview="--ui" in args
  test=OS.has_feature("editor") and "--check-map" in args
  var cfg=ConfigFile.new()
- if cfg.load(CFG)==OK:
+ if not test and not capture:
+  var choice=ConfigFile.new()
+  if choice.load(ACTIVE)==OK:slot=clampi(choice.get_value("game","slot",0),0,1)
+ if cfg.load(SAVES[slot])==OK:
   for k in prefs:prefs[k]=cfg.get_value("graphics",k,prefs[k])
  pixel.material=ShaderMaterial.new()
  pixel.material.shader=preload("res://pixel.gdshader")
@@ -87,6 +94,18 @@ func _ready():
  await get_tree().process_frame
  add_child(terrain)
  terrain.prepare()
+ hillside=test or capture or cfg.get_value("world","village_shelf",cfg.get_value("world","lots",[]).is_empty())
+ if hillside:
+  # Ease the ledge around the original village before building the navigation grid.
+  var terrace={}
+  for x in range(30,50):
+   for z in range(4,33):
+    var weight=(1.-smoothstep(4.35,8. if x<38 else 12.,absf(x-38.)))*(1.-smoothstep(6.7,14.,absf(z-18.)))
+    if weight>.001:
+     var h=terrain.altitude(x,z)
+     terrace[Vector2i(x,z)]=lerpf(h,6.65+.058*(x-38)+.036*(z-18),weight*.966)
+  terrain.revise(terrace,false,false)
+  terrain.edits.clear()
  if not test and not capture:
   terrain.trenches=cfg.get_value("world","trenches",{})
   terrain.revise(cfg.get_value("world","edits",{}),false,false)
@@ -102,8 +121,8 @@ func _ready():
   data=cfg.get_value("world","lots",[])
   world.stored=cfg.get_value("world","stored",{})
   world.claims=cfg.get_value("world","claims",{})
-  if FileAccess.file_exists("user://wear.dat"):
-   var file=FileAccess.open_compressed("user://wear.dat",FileAccess.READ)
+  if FileAccess.file_exists(TRACKS[slot]):
+   var file=FileAccess.open_compressed(TRACKS[slot],FileAccess.READ)
    if file:tracks=file.get_buffer(file.get_length())
  world.setup(terrain,company,data,tracks)
  terrain.add_child(meadow)
@@ -146,13 +165,19 @@ func _ready():
  camera.fov=49
  camera.far=1200
  camera.near=.065
- preset(0,true)
+ preset(5 if slot==1 else 0,true)
  camera_step(1)
  for i in 64:
   terrain.chunk(i%8*64,int(i/8)*64)
   progress=.12+.88*(i+1)/64.
   if i%5==4:await get_tree().process_frame
  terrain.clear_area(terrain.edits)
+ if hillside:
+  var lane={}
+  for x in range(35,42):
+   for z in range(12,24):
+    if terrain.altitude(x,z)<7.8:lane[Vector2i(x,z)]=true
+  terrain.clear_area(lane)
  for i in world.lots.size():world.clear_trees(i)
  graphics()
  print("ATLAS_READY ",terrain.tiles.size()," tiles, ",terrain.total," instances")
@@ -175,7 +200,18 @@ func graphics():
 
  if not test and not capture:save_prefs()
 
-func save_prefs(path=CFG,tracks_path="user://wear.dat"):
+func switch_slot():
+ if loading or test or capture:return
+ if not save_prefs():return
+ var choice=ConfigFile.new()
+ choice.set_value("game","slot",1-slot)
+ if choice.save(ACTIVE)==OK:
+  loading=true
+  get_tree().call_deferred("reload_current_scene")
+
+func save_prefs(path="",tracks_path=""):
+ if path=="":path=SAVES[slot]
+ if tracks_path=="":tracks_path=TRACKS[slot]
  prefs.camp=company.point
  var cfg=ConfigFile.new()
  for k in prefs:cfg.set_value("graphics",k,prefs[k])
@@ -186,15 +222,19 @@ func save_prefs(path=CFG,tracks_path="user://wear.dat"):
  cfg.set_value("world","works",world.works)
  cfg.set_value("world","earth",world.earth)
  cfg.set_value("world","edits",terrain.edits)
+ cfg.set_value("world","village_shelf",hillside)
  cfg.set_value("world","trenches",terrain.trenches)
- cfg.save(path)
+ if cfg.save(path)!=OK:return false
  var file=FileAccess.open_compressed(tracks_path,FileAccess.WRITE)
- if file:file.store_buffer(world.wear.get_data())
+ if not file:return false
+ file.store_buffer(world.wear.get_data())
+ file.close()
+ return true
 
 func preset(index,instant=false):
  follow=false
  active=index
- goal=PRESETS[index][0]
+ goal=world.centers[1] if index==5 and world.centers.size()>1 else PRESETS[index][0]
  zoom=PRESETS[index][1]
  heading=PRESETS[index][2]
  tilt=PRESETS[index][3]
@@ -487,7 +527,10 @@ func command(id):
    graphics()
   "settings":settings=not settings
   "hide":clean=not clean
-  "quit":get_tree().quit()
+  "slot":switch_slot()
+  "quit":
+   if not test and not capture:save_prefs()
+   get_tree().quit()
   "guide":
    settings=false
    hint=12
@@ -549,14 +592,16 @@ func paint():
   var r=Rect2(m-Vector2(370,317),Vector2(740,634))
   hud.draw_rect(r,Color("111b1efc"))
   hud.draw_rect(r,GOLD,false,1.5)
-  label("Настройки карты",m-Vector2(0,257),34,GOLD)
+  label("Настройки карты",m-Vector2(0,277),32,GOLD)
   for i in 8:
-   var y=-207+i*55
+   var y=-221+i*51
    label(["Рендер","Детализация","Лимит FPS","Смена времени","Длина суток","Тени","Ветер и волны","Счётчик FPS"][i],m+Vector2(-155,y))
    button(["Пиксельный" if prefs.pixel else "Обычный",["Низкая","Средняя","Высокая"][prefs.quality],str(CAPS[prefs.cap]),clock_text(),("%d мин"%PERIOD[prefs.period] if PERIOD[prefs.period] else "Стоп"),"Вкл." if prefs.shadows else "Выкл.","Вкл." if prefs.motion else "Выкл.","Вкл." if prefs.fps else "Выкл."][i],m+Vector2(164,y),279,["pixel","quality","cap","time","period","shadows","motion","fps"][i])
-  button("Управление",m+Vector2(-220,244),199,"guide")
-  button("Выйти",m+Vector2(0,244),196,"quit")
-  button("К карте",m+Vector2(220,244),199,"settings",true)
+  label("Сохранение "+str(slot+1),m+Vector2(-155,187))
+  button("Открыть мир "+str(2-slot),m+Vector2(164,187),279,"slot")
+  button("Управление",m+Vector2(-220,258),199,"guide")
+  button("Выйти",m+Vector2(0,258),196,"quit")
+  button("К карте",m+Vector2(220,258),199,"settings",true)
   return
  if clean:
   var rect=Rect2(w-113,23,69,67)
@@ -637,6 +682,9 @@ func draw_route():
   elif hud.get_rect().has_point(pos):hud.draw_circle(pos,2.8,GOLD)
 
 func frames():
+ if "--farm" in OS.get_cmdline_user_args():
+  await village_photos()
+  return
  prefs.quality=2
  graphics()
  var b=world.put(0,Vector2(-42,0),0,-1,0)
@@ -741,6 +789,28 @@ func checks():
  prefs.coins=20
  prefs.grain=0
  print("LOTS ",world.groups)
+ var homes=0
+ for i in world.groups[1]:
+  var cottage=world.models[i]
+  if cottage.has_method("cottage"):
+   homes+=1
+   if not is_instance_valid(cottage.plume):bad+=1
+   if world.bounds(world.lots[i][0],world.lots[i][1],world.lots[i][2]).y-cottage.position.y>.22:bad+=1
+ if homes<3:bad+=1
+ var saved_hour=prefs.hours
+ prefs.hours=19.9
+ illuminate()
+ lamplight()
+ for i in world.groups[1]:
+  if world.models[i].has_method("cottage") and world.models[i].projection.get_shader_parameter("fire")<.5:bad+=1
+ prefs.hours=2.
+ illuminate()
+ lamplight()
+ for i in world.groups[1]:
+  if world.models[i].has_method("cottage") and world.models[i].projection.get_shader_parameter("fire")>.01:bad+=1
+ prefs.hours=saved_hour
+ illuminate()
+ print("HOMESTEADS ",homes," ERRORS ",bad)
  for i in world.lots.size():
   if not company.order(world.entrance(i)):bad+=1
  for site in [1,0]:
@@ -852,7 +922,7 @@ func checks():
    camera_step(1./60)
    var pos=camera.position
    if pos.y<2.59 or pos.y>625.01 or pos.y<terrain.altitude(pos.x,pos.z)+1.6:bad+=1
-  if i>=4 and camera.unproject_position(company.at(terrain.SITES[i-4])).distance_to(hud.size/2)>130:bad+=1
+  if i>=4 and camera.unproject_position(company.at(world.centers[i-4])).distance_to(hud.size/2)>130:bad+=1
  preset(0,true)
  camera_step(1)
  # A nearer hillside obscures this point from the valley preset.
@@ -972,6 +1042,10 @@ func show_lot(i):
  heading=world.lots[i][2]*PI*.5+.32
  tilt=38.
  zoom=12.5 if world.complete(i) else 6.8
+ if world.models[i].has_method("cottage"):
+  zoom=5.1
+  tilt=33.
+  heading=world.models[i].rotation.y+.23
 
 func pick_lot(screen):
  var eye=camera.project_ray_origin(screen)
@@ -1371,25 +1445,63 @@ func illuminate():
  terrain.water.set_shader_parameter("sunlight",source.normalized())
  terrain.water.set_shader_parameter("day",day)
  terrain.water.set_shader_parameter("dusk",dusk)
+ terrain.craft.set_shader_parameter("hours",prefs.hours)
  terrain.craft.set_shader_parameter("night",1.-smoothstep(-.11,.16,y))
 
 func lamplight():
  var strength=1.-smoothstep(.04,.8,illumination)
  var budget=0 if distance>33. or strength<.025 else [0,2,4][prefs.quality]
  var candidates=[]
- if budget:
-  for i in world.lots.size():
+ if budget or world.groups.size()>1:
+  for i in world.lots.size() if budget else world.groups[1]:
    if not world.complete(i) or world.lots[i][0]==2:continue
-   var d=focus.distance_squared_to(world.lots[i][1])
-   if d<240.:candidates.append([d,i])
+   var pos=world.lots[i][1]
+   var phase=fmod(absf(pos.x*13.+pos.y*7.),11.)/11.
+   var time=prefs.hours+24. if prefs.hours<12 else prefs.hours
+   var fire=smoothstep(17.7+phase,18.3+phase,time)*(1.-smoothstep(20.8+phase*4.,21.2+phase*4.,time))
+   fire=maxf(fire,smoothstep(28.5+phase,29.1+phase,time))
+   if world.models[i].has_method("ambience"):
+    var hut=world.models[i]
+    hut.projection.set_shader_parameter("fire",fire*strength)
+    hut.plume.visible=fire>.04 or (time>=30. and time<=33.) or (prefs.hours>=6. and prefs.hours<=9.) or (prefs.hours>16. and prefs.hours<19.7)
+    hut.smoke.set_shader_parameter("wind",float(prefs.motion))
+   if fire<.01 or budget==0:continue
+   var d=focus.distance_squared_to(pos)
+   if d<240.:candidates.append([d,i,fire])
   candidates.sort_custom(func(u,v):return u[0]<v[0])
  for i in lamps.size():
   var lamp=lamps[i]
   lamp.visible=i<mini(budget,candidates.size())
   if not lamp.visible:continue
   var model=world.models[candidates[i][1]]
-  lamp.position=model.position+model.basis*Vector3(.34,.75,world.SIZES[world.lots[candidates[i][1]][0]].y*.5+.37)
-  lamp.light_energy=strength*.76
+  lamp.position=model.position+model.basis*Vector3(.48,.45,world.SIZES[world.lots[candidates[i][1]][0]].y*.5+.37)
+  lamp.light_energy=strength*candidates[i][2]*1.17
 
 func clock_text():
  return "%02d:%02d"%[int(prefs.hours),int(prefs.hours*60.)%60]
+
+func village_photos():
+ prefs.quality=2
+ graphics()
+ print("HOMES ",world.lots.slice(29))
+ var i=world.groups[1][1]
+ for k in 6:
+  if k==0:i=world.groups[1][3]
+  if k==1:i=world.groups[1][2]
+  if k==2:i=world.groups[1][1]
+  var close=k<3
+  focus=world.lots[i][1] if close else world.centers[1]
+  heading=world.models[i].rotation.y+[-.49,-.49,.27][k] if close else [-.48,-.88,.6][k-3]
+  zoom=[5.6,5.35,4.66,15.,10.,15.][k]
+  tilt=[25.,26.,24.,47.,32.,41.][k]
+  prefs.hours=[8.8,15.7,19.72,10.,16.,19.8][k]
+  illuminate()
+  goal=focus
+  pitch=tilt
+  yaw=heading
+  distance=zoom
+  camera_step(1.)
+  for j in 3:await get_tree().process_frame
+  await RenderingServer.frame_post_draw
+  get_viewport().get_texture().get_image().save_png(OS.get_environment("ATLAS_OUTPUT")+"/farm"+str(k)+".png")
+ get_tree().quit()

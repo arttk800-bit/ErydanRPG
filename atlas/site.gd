@@ -114,7 +114,7 @@ func layout(h):
     item(LOG,4,Vector3(s*w*.5,h+.06+rise_h*(step+.5)/4.,0),Vector3(.09,rise_h*.25,l*width/w),"936545")
    for k in 4:
     item(LOG,4,Vector3((k-1.5)*w*.32,h+.06+rise_h*.5,s*l*.25),Vector3(.076,.085,l*.7),"4c3424",s*atan(.86))
-  var roof=["80532f","47474b","803a2b"][fabric]
+  var roof=["90764e" if kind in [0,1] else "80532f","47474b","803a2b"][fabric]
   for k in 6:
    var z=(l*.5+.13)*(5.5-k)/6.
    for s in [-1,1]:
@@ -173,7 +173,7 @@ func draw_one(part):
   timber(origin,maxf(dim.x,dim.z)+.041,dim.y*.58,dim.x>dim.z,part[4])
  else:
   var roof=part[0]==BOARD and part[1]==4 and dim.x>1.3 and absf(part[5])>.2
-  box(0,0,0,dim.x,dim.y,dim.z,part[4],0.,6 if roof else (5 if part[0]==STONE else 0))
+  box(0,0,0,dim.x,dim.y,dim.z,part[4],0.,(10 if fabric==0 and kind in [0,1] else 6) if roof else (5 if part[0]==STONE else 0))
   if part[0]==BOARD and part[1]==4 and dim.x>1.3 and absf(part[5])>.2:
    for s in [-1,1]:box(s*(dim.x*.5-.014),0,0,.043,.107,dim.z+.008,"4b3931")
  origin=Vector3.ZERO

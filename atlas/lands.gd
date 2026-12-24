@@ -1,4 +1,5 @@
 extends Node3D
+const Farm=preload("res://farm.gd")
 const Site=preload("res://site.gd")
 const Place=preload("res://settlement.gd")
 const TYPES=["Изба","Усадьба","Сторожевая башня","Ратуша","Зерновая лавка","Лесной склад","Мельница"]
@@ -33,6 +34,10 @@ func setup(world,squad,data,tracks):
  else:
   for item in data:put(item[0],item[1],item[2],item[3])
  for id in groups.size():residents(id)
+ if groups.size()>1:
+  lanes()
+  for i in groups[1]:
+   if models[i] is Farm:decorate(i)
  if not earth.is_empty():flags=outline(earth.cells.keys(),true)
 
 func seed_world():
@@ -47,7 +52,26 @@ func seed_world():
      if x==0 or (abs(x)==3 and z==1):continue
      plans.append([int((x+z)%2==0),x,z,0 if z<0 else 2])
   else:
-   plans=[[4,2,-2,3],[0,-1,-4,0],[6,2,2,3],[0,-1,3,2],[1,1,-5,0],[0,-3,0,1],[0,2,5,3]]
+   # A lane follows the shelf above the river. Choose the gentlest usable lot on each side.
+   for spec in [[4,14,1],[0,12,-1],[0,18,1],[0,16,-1],[1,21,-1],[6,23,1]]:
+    var z=spec[1]
+    var x=38+roundi(sin((z-13)*.53))+3*spec[2]
+    var best=INF
+    var choice=[]
+    var turn=3 if spec[2]>0 else 1
+    for dx in [0,-1,1,-2,2]:
+     for dz in [0,-1,1]:
+      var p=Vector2(x+dx,z+dz)
+      if reason(spec[0],p,turn,true)!="":continue
+      var limits=bounds(spec[0],p,turn)
+      var cost=limits.y-limits.x+.255*abs(dx)+.226*abs(dz)
+      for other in groups[1] if groups.size()>1 else []:
+       cost+=maxf(0.,3.68-p.distance_to(lots[other][1]))*1.1
+      if cost<best:
+       best=cost
+       choice=[spec[0],p,turn]
+    if choice:put(choice[0],choice[1],choice[2],id)
+   continue
   for plan in plans:
    var p=c+Vector2(plan[1],plan[2])
    for offset in [Vector2.ZERO,Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
@@ -154,7 +178,7 @@ func put(t,p,r,id=-1,material=-1,parent=-1):
  models.append(project(index))
  return index
 
-func model(t,p,r,preview=0,material=2):
+func model(t,p,r,preview=0,material=2,rural=false):
  if preview!=0:
   var template=Site.new()
   add_child(template)
@@ -164,7 +188,7 @@ func model(t,p,r,preview=0,material=2):
   template.mat.emission_enabled=true
   template.mat.emission=Color("247249") if preview>0 else Color("a32923")
   return template
- var node=Place.new()
+ var node=Farm.new() if rural and t in [0,1] else Place.new()
  add_child(node)
  var levels=bounds(t,p,r)
  var size=SIZES[t]
@@ -174,6 +198,9 @@ func model(t,p,r,preview=0,material=2):
  levels.y-=minf(.19,(levels.y-levels.x)*.24)
  node.position=Vector3(p.x,levels.y,p.y)
  node.rotation.y=r*PI*.5
+ if node is Farm:
+  node.land_ref=land
+  node.rotation.y+=.125*sin(p.y*.54+p.x*.18)
  node.mat.vertex_color_use_as_albedo=true
  node.mat.cull_mode=BaseMaterial3D.CULL_DISABLED
  node.mat.roughness=1.
@@ -182,14 +209,15 @@ func model(t,p,r,preview=0,material=2):
  foundation(node,size,depth)
  var d=door(t,p,r)
  var rise=clampf(levels.y-land.altitude(d.x,d.y),0.,1.4)
- for i in 5:
+ for i in (2 if node is Farm and rise<.19 else 5):
   var tread=size.y*.5+.09+i*.16
   var down=rise*i*.2
   var h=land.altitude(p.x+sin(r*PI*.5)*tread,p.y+cos(r*PI*.5)*tread)
   var thick=maxf(.15,levels.y-h-down+.16)
   node.box(0,-down-thick*.5+.04,tread,.58,thick,.179,"978576")
  node.town=t!=0 and t!=6
- if t==2:
+ if node is Farm:node.cottage(size,t)
+ elif t==2:
   node.tower(0,0)
   node.box(0,.32,.615,.39,.66,.05,"543827")
  else:node.house(0,0,0.,size.x,size.y,HIGH[t],[0,1,2,2,3,0,1][t])
@@ -342,7 +370,7 @@ func project(i):
   add_child(site)
   site.configure(land,a[0],a[1],a[2],job,SIZES[a[0]],HIGH[a[0]],bounds(a[0],a[1],a[2]))
   return site
- return model(a[0],a[1],a[2],0,job.mat)
+ return model(a[0],a[1],a[2],0,job.mat,a[3]==1)
 
 func renew(i):
  models[i].queue_free()
@@ -479,3 +507,42 @@ func excavate(step):
   party.halt()
   if party.order(end,visiting):party.paused=paused
  for i in groups.size():residents(i)
+
+func lanes():
+ # Reconstruct existing traffic once without accumulating new wear on reload.
+ var root=groups[1][0]
+ for i in groups[1]:
+  if works[i].has("placed"):continue
+  var route=party.grid.get_point_path(Vector2i(entrance(i)),Vector2i(entrance(root)))
+  if route.is_empty():continue
+  var prev=lots[i][1].lerp(entrance(i),.42)
+  for point in route:
+   var steps=maxi(1,ceili(prev.distance_to(point)*6.))
+   for k in steps:
+    var uv=prev.lerp(point,float(k)/steps)*2.+Vector2(511.5,511.5)
+    for x in range(-2,3):
+     for y in range(-2,3):
+      var px=uv.round()+Vector2(x,y)
+      var value=.81*(1.-smoothstep(.24,1.81,uv.distance_to(px)))
+      if value>wear.get_pixelv(Vector2i(px)).r:wear.set_pixelv(Vector2i(px),Color(value,0,0))
+   prev=point
+ texture.update(wear)
+
+func decorate(i):
+ var node=models[i]
+ var rear=node.position+node.basis*Vector3(0,0,-node.half-.68)
+ var p=Vector2(rear.x,rear.z)
+ var space=true
+ for j in lots.size():
+  if j!=i and (p.distance_to(lots[j][1])<2.35 or p.distance_to(entrance(j))<1.46):space=false
+ for sx in [-1,0,1]:
+  for sz in [-1,1]:
+   if absf(node.foot(sx*node.broad,-node.half-.61+sz*.56)-node.foot(0,-node.half-.61))>.45:space=false
+ if space:
+  node.start()
+  node.garden()
+  node.finish(node).visibility_range_end=38.
+ node.ambience()
+ node.start()
+ node.shed()
+ node.finish(node).visibility_range_end=44.
