@@ -1,0 +1,12 @@
+/Library/
+/Logs/
+/Temp/
+/UserSettings/
+/Build/
+/obj/
+*.csproj
+*.sln
+*.ulf
+*.keystore
+*.jks
+/Logs-Android.txt

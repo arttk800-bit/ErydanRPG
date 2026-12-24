@@ -1,0 +1,60 @@
+name: Unity Android probe
+on:
+  push:
+    branches: [unity-probe]
+    paths: ['UnityProbe/**', '.github/workflows/unity-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    if: github.ref == 'refs/heads/unity-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check project
+        run: |
+          test -s UnityProbe/Assets/Editor/ProbeBuild.cs
+          test -s UnityProbe/Assets/CrossingProbe.cs
+          python3 -m json.tool UnityProbe/Packages/manifest.json > /dev/null
+      - name: Check Unity Personal configuration
+        env:
+          READY: ${{ secrets.UNITY_LICENSE != '' && secrets.UNITY_EMAIL != '' && secrets.UNITY_PASSWORD != '' }}
+        run: |
+          if [ "$READY" != true ]; then
+            echo "::error::Unity Personal configuration incomplete. See UnityProbe/README.md"
+            exit 1
+          fi
+      - name: Build ARM64 APK
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: UnityProbe
+          targetPlatform: Android
+          unityVersion: 6000.3.12f1
+          customImage: unityci/editor@sha256:53b157a06db0e224e175bb0effd1df46cabd4b91f889f1a481bd67789e40139e
+          buildMethod: ProbeBuild.Android
+          versioning: None
+          androidExportType: androidPackage
+      - name: Verify APK
+        run: |
+          apk=UnityProbe/Build/Eirdan-Unity-Test.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$tools" verify "$apk"
+          unzip -Z1 "$apk" > entries.txt
+          grep -Fx lib/arm64-v8a/libunity.so entries.txt
+          grep -Fx lib/arm64-v8a/libil2cpp.so entries.txt
+          "$(dirname "$tools")/aapt" dump badging "$apk" | grep -F "package: name='org.eirdan.unityprobe'"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Eirdan-Unity-Test
+          path: UnityProbe/Build/Eirdan-Unity-Test.apk
+          if-no-files-found: error
+          retention-days: 7
+
