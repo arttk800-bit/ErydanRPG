@@ -1,8 +1,0 @@
-Eirdan • Дуэль
-Models, textures and animations based on 0 A.D. art by Wildfire Games
-http://www.wildfiregames.com/
-https://github.com/0ad/0ad/tree/61a3b9507d974084e6badb88a0826bd89a6d5b8b/binaries/data/mods/public/art
-Both modified models guard.glb and hunter.glb, including textures, rig, attached weapons and animation clips, are distributed under CC BY-SA 3.0.
-http://creativecommons.org/licenses/by-sa/3.0/
-Changes include assembly from modular body, head and headgear, skeleton pruning, rescaling, new weapon meshes, animation conversion to glTF. See assets/LICENSE.txt.
-Godot Engine https://godotengine.org/license/

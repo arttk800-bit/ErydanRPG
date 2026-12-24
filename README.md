@@ -1,9 +1,19 @@
-# Eirdan
+# Eirdan — Мир 0.9.0
 
-Modular browser-installed PWA RPG under active development.
+Изолированный прототип ландшафта на Godot 4.8 Compatibility. Ветка reference/atlas-0.8.1 хранит предыдущий прототип. Эта сцена не читает старые сохранения.
 
-Active runtime: `game/app/`. Gameplay responsibilities are split across `game/core/`, `game/systems/`, `game/combat/`, `game/ai/`, `game/simulation/`, `game/data/` and presentation adapters in `game/ui/`.
+## Сборка
 
-The former Android/APK client and 0.14/0.15 migration runtime are retired. Historical behavior that still matters is preserved by current regression/parity tests rather than executable legacy entrypoints.
+1. Установите Python 3 с numpy и scipy. В корне выполните `python generate.py`. Два файла world.bin и grain.bin нужны до первого запуска, они не хранятся в Git.
+2. Выполните `godot --headless --editor --import`, затем `godot`. Проверка камеры запускается через `godot --headless --script res://test_camera.gd --quit-after 3`. Ищите WORLD INPUT OK.
+3. Для Android установите SDK, JDK и шаблон экспорта 4.8. Пресет Android собирает неподписанную ARM64 APK. Для установки требуется выравнивание и подпись. Закрытого ключа в проекте нет.
 
-See `docs/ARCHITECTURE.md`, `docs/SYSTEMS.md`, `docs/PROJECT_LAYOUT.md` and `docs/PROGRESS.md`.
+## Управление
+
+Один палец перемещает камеру. Два меняют масштаб, наклон и поворот. Двойное касание вблизи показывает весь мир, на общем плане приближает выбранное место. На компьютере используйте левую и правую кнопки мыши и колесо.
+
+## Карта
+
+Генератор с фиксированным зерном 59174 объединяет заданные очертания трёх материков, острова, деформацию берегов, долины и горные гряды. В regions.json у каждого природного региона указаны имя, центр X/Z, поправки влажности и лесистости. Границы плавные. Названия служат для разработки. После правок перезапустите генератор.
+
+Поле 1536 × 1024 хранит высоту в двух каналах, лесистость и влажность. Вода отображается на общей нулевой отметке. Подвижная сетка под камерой и локальные участки MultiMesh ограничивают количество объектов. Дальний обзор использует цвет лесов. Сумеречная цветокоррекция задаётся strength в dusk.gdshader. Игровых систем и меню нет.
