@@ -1,10 +1,12 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+uniform vec4 tint : source_color = vec4(0.0);
 varying float hit;
 varying vec3 paint;
 void vertex(){
  vec4 anim=INSTANCE_CUSTOM;
  paint=vec3(UV2,UV.x<-.5 ? .161 : UV.y);
+ if(tint.a>0.5 && (paint.r>0.8 && paint.g<0.29 || paint.b>0.8 && paint.r<0.25)) paint=tint.rgb;
  float stride=sin(anim.x)*anim.y;
  vec3 p=VERTEX;
  if (UV.x<-.5) p.z+=stride*UV.y*.155;

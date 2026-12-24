@@ -234,7 +234,7 @@ func fire(b,f,enemy):
  arrows.append({"owner":b,"shooter":f,"start":clock,"time":time,"from3":a,"to3":z,"end":end,"arc":arc})
  b.shots+=1
  b.volley=clock
- f.ready=clock+3.45+rng.randf()*1.45
+ f.ready=clock+(2.9 if b.outlaw else 3.45)+rng.randf()*1.45
  f.swing=clock
  f.aim=f.last.direction_to(end)
  return true
@@ -326,6 +326,7 @@ func resolve_morale(b,losses):
  var pressure=b.fighting or b.shock>.6
  var target=clampf(63.+25.*b.size/b.initial-54.*odds-36.*trend+minf(13.,support*.4),0.,100.) if pressure else 100.
  if b.leader!=null and b.leader.pos.distance_to(b.center)<7.:target+=b.leader.leadership*.068
+ target-=b.fatigue
  b.morale=clampf(b.morale+(target-b.morale)*TICK*.31+(kills-losses)*36./maxf(15.,b.initial),0.,100.)
  if b.flee:return
  if b.morale<32. and danger>strength and b.shock>b.success:
@@ -416,7 +417,7 @@ func apply_damage(event):
   victim.wounds=1
   squad.injuries+=1
 
-func reset(own,enemy,n):
+func reset(own,enemy,n,groups=[],field=FIELD,bandits=false,surprise=false):
  reports.clear()
  prepare_remains()
  prepare_bolts()
@@ -436,10 +437,18 @@ func reset(own,enemy,n):
   var count=enemy if side else own
   for i in count:
    var face=Vector2.DOWN if side else Vector2.UP
-   var start=FIELD+Vector2([0.,-2.,9.][i],0)-face*[5.,10.,7.][i]
+   var start=field+Vector2([0.,-2.,9.][i],0)-face*[5.,10.,7.][i]
+   if groups.size():
+    n=groups[side][i]
+    start=field+Vector2([0.,-1.,5.][i],0)-face*[4.,7.,5.][i]*(.54 if surprise and side else 1.)
+    start=nearest_land(start)
+    if nav.plan(field,start,1600).is_empty():start=field
    var b={"id":0 if side else i+1,"num":i,"team":side,"node":null,"actors":[],"feet":[],"center":start,"anchor":start,"home":start,"face":face,"distance":0.,"size":n,"initial":n,"style":0,"width":0,"order":"Авто" if side else "Держать","target":-1,"route":PackedVector2Array(),"replan":false,"morale":100.,"hits":0,"kills":0,"contact":-5.,"retreat":false,"next":0.,"flee":false,"goal":start}
    initialize(b)
    b.kind=i
+   b.fatigue=0.
+   b.outlaw=bandits and side==1
+   b.active=n>0
    b.dead=0
    b.injuries=0
    b.leader=null
@@ -469,6 +478,11 @@ func reset(own,enemy,n):
     f.kind=i
     f.hp=[3,2,4][i]
     personnel(b,f,j)
+    if b.outlaw:
+     f.hp=[2,2,3][i]
+     f.max_hp=f.hp
+     f.skill=clampi(f.skill+[-12,8,-6][i],1,100)
+     f.leadership=maxi(5,f.leadership-18)
     f.ready=rng.randf()*(3. if i==BOW else 1.)
     b.feet.append(f)
    b.personnel=b.feet.duplicate()
@@ -566,6 +580,7 @@ func direct(b):
  var dir=b.anchor.direction_to(b.route[0])
  if not b.retreat and not b.width and not b.fighting:b.face=b.face.rotated(clampf(b.face.angle_to(dir),-.21,.21))
  var speed=1.48 if b.retreat else (1.14 if style(b)==1 else .9)
+ if b.outlaw:speed*=1.13
  if b.kind==HORSE:speed*=2.15
  if b.anchor.distance_to(b.center)>4.8 and not b.retreat:
   if b.anchor.distance_to(b.route[0])>b.center.distance_to(b.route[0]):b.anchor=nearest_land(b.center)
@@ -627,6 +642,7 @@ func simulate():
        best=d
        target=g
    var speed=1.9 if b.retreat else 1.38
+   if b.outlaw:speed*=1.13
    if b.kind==HORSE:speed*=2.1
    var engage=target!=null and not b.retreat and not (b.kind==HORSE and b.phase==2) and nav.clear_segment(f.last,target.last)
    if engage:

@@ -2,6 +2,7 @@ extends SceneTree
 func _initialize():call_deferred("test")
 func test():
  var s=load("res://main.tscn").instantiate()
+ s.play_campaign=false
  root.add_child(s)
  var p=s.parties
  p.reset(1,1,96)

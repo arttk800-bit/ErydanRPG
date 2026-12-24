@@ -3,6 +3,7 @@ func _initialize():
  call_deferred("test")
 func test():
  var scene=load("res://main.tscn").instantiate()
+ scene.play_campaign=false
  root.add_child(scene)
  var e=InputEventScreenTouch.new()
  e.double_tap=true

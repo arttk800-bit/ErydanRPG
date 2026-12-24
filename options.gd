@@ -238,6 +238,13 @@ func dismiss():
  notice.hide()
  orders.hide()
 func open_army():
+ if world.campaign!=null:
+  if not world.campaign.at_war:
+   world.campaign.center()
+   return
+  if world.parties.outcome!="":
+   world.campaign.leave()
+   return
  if world.parties.outcome!="":
   restart()
   return
@@ -392,11 +399,13 @@ func select_at(point):
 func _process(_dt):
  if Time.get_ticks_msec()>hide_at:notice.hide()
  var p=world.parties
+ if world.campaign!=null and not world.campaign.at_war:return
  if result!=p.outcome:
   result=p.outcome
   dismiss()
   speed(0)
-  army.text=" Новый бой "
+  army.text=" На карту " if world.campaign!=null else " Новый бой "
+  if world.campaign!=null:world.campaign.exit_button.text=" На карту "
   hint(result+"  ·  Потери в меню «Штаб»")
  chosen=chosen.filter(func(b):return b.active and not b.flee)
  selected=chosen.back() if chosen.size() else null
@@ -421,7 +430,13 @@ func _process(_dt):
   card.add_theme_color_override("font_color",Color("ffa387") if b.fighting else ink)
  multi.text=" ✓ " if adding else " + "
  order_form.text=" Строй · "+FIELDS.formation[1][selected.style]+" " if selected else " Строй "
+var prior_menu=0
 func toggle():
+ if world.campaign!=null:
+  if not opened:
+   prior_menu=maxi(0,RATES.find(world.rate))
+   speed(0)
+  else:speed(prior_menu)
  dismiss()
  opened=!opened
  panel.visible=opened
@@ -429,6 +444,8 @@ func toggle():
  hq.visible=!opened
  army.visible=!opened
  speeds.visible=!opened
+ if world.campaign!=null:
+  world.campaign.exit_button.visible=world.campaign.at_war and not opened
  world.fingers.clear()
  world.reset_pair()
 func show_page(i):
@@ -441,6 +458,7 @@ func show_page(i):
  labels.clear()
  sliders.clear()
  for k in KEYS[i]:
+  if world.campaign!=null and k in ["limit","count","enemies"]:continue
   var line=HBoxContainer.new()
   rows.add_child(line)
   var title=label(FIELDS[k][0],ink)
@@ -464,17 +482,18 @@ func show_page(i):
   labels[k]=val
   line.add_child(val)
   line.add_child(button(Button.new(),"›",adjust.bind(k,1)))
- if i==2:
+ if i==2 and world.campaign==null:
   rows.add_child(button(Button.new(),"Начать бой заново с этим составом",new_battle))
  if i==3:
   for idx in 6:
+   if world.campaign!=null and idx in [3,5]:continue
    var name_plate=["Горный хребет","Следовать за кораблём","Волчья стая","Поле боя","Медведи","Следовать за I"][idx]
    var shortcut=button(Button.new(),name_plate,jump.bind(idx))
    if idx==5:shortcut.disabled=values.limit==0 or not world.parties.bands[0].active
    rows.add_child(shortcut)
   rows.add_child(label("Сдвиньте карту, чтобы отпустить камеру.",muted,21))
  elif i!=0:
-  var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПосле ледостава укажите цель на другом берегу." if i==1 else "Состав меняется при перезапуске боя.",muted,21)
+  var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПосле ледостава укажите цель на другом берегу." if i==1 else "Лимит пешек влияет на видимые фигуры.",muted,21)
   rows.add_child(HSeparator.new())
   rows.add_child(note)
 func jump(idx):
@@ -557,6 +576,9 @@ func setup_staff():
  book.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  staff.hide()
 func staff_open():
+ if world.campaign!=null and not world.campaign.at_war:
+  world.campaign.council()
+  return
  prior=RATES.find(world.rate)
  speed(0)
  context.hide()

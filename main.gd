@@ -31,6 +31,8 @@ var parties=preload("res://parties.gd").new()
 var hour=8.25
 var grade=ShaderMaterial.new()
 var weather=preload("res://weather.gd").new()
+var campaign=null
+var play_campaign=true
 var options=preload("res://options.gd").new()
 const PIXELS=356
 var rate=1.
@@ -125,6 +127,11 @@ func _ready():
  weather.setup(self)
  add_child(options)
  options.setup(self)
+ if play_campaign:
+  campaign=preload("res://campaign.gd").new()
+  options.add_child(campaign)
+  options.move_child(campaign,0)
+  campaign.setup(self)
  weather.step(0.)
  light_at(hour)
  update_camera(1.0)
@@ -222,9 +229,11 @@ func _process(delta):
   target=parties.sample_at(group,group.distance-(1.6 if follow==1 else .6))
  apply_pair()
  update_camera(minf(delta,.08))
- weather.step(dt)
- light_at(hour+dt*24./DAY_SECONDS if running_clock else hour)
- parties.advance(dt,focus,span)
+ var elapsed=0. if campaign!=null and campaign.at_war else dt
+ weather.step(elapsed)
+ light_at(hour+elapsed*24./(campaign.DAY if campaign!=null else DAY_SECONDS) if running_clock else hour)
+ if campaign!=null and not campaign.at_war:campaign.advance(dt)
+ else:parties.advance(dt,focus,span)
 
 func pan(d):
  follow=-1
@@ -272,10 +281,11 @@ func _notification(what):
   reset_pair()
 
 func _input(e):
- if options.opened or options.staff.visible:return
+ if options.opened or options.staff.visible or (campaign!=null and campaign.pop.visible):return
  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.device!=-1 and e.button_index==MOUSE_BUTTON_LEFT):
   if e.pressed:
    tap=false
+   if campaign!=null and campaign.blocks(e.position):return
    if options.context.visible:
     if options.context.get_global_rect().has_point(e.position):return
     options.context.hide()
@@ -294,7 +304,8 @@ func _input(e):
     options.finish_line()
     return
    if tap and press.distance_to(e.position)<14.:
-    if Time.get_ticks_msec()-press_time>460 and options.mode=="":options.long_press(e.position)
+    if campaign!=null and not campaign.at_war:campaign.select_at(e.position)
+    elif Time.get_ticks_msec()-press_time>460 and options.mode=="":options.long_press(e.position)
     else:options.select_at(e.position)
    tap=false
  elif e is InputEventScreenDrag or e is InputEventMouseMotion:

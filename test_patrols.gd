@@ -3,6 +3,7 @@ func _initialize():
  call_deferred("test")
 func test():
  var world=load("res://main.tscn").instantiate()
+ world.play_campaign=false
  root.add_child(world)
  var patrols=world.parties
  var count=0
