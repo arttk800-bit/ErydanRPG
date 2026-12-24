@@ -24,6 +24,8 @@ func release(b):
   b.node=null
   b.actors.clear()
 func initialize(b):
+ b.hold=false
+ b.style=0
  b.direction=1.
  b.active=true
  b.rest=0.
@@ -51,9 +53,11 @@ func resize_bands(number):
    b.node.queue_free()
    b.node=null
    b.actors.clear()
-var costumes=[]
+var models=preload("res://figures.gd").new()
+var formation=0
+var fauna=[]
 var flags=[]
-var boot:Mesh
+
 var footprint=PlaneMesh.new()
 var contact=ShaderMaterial.new()
 var tool:SurfaceTool
@@ -87,23 +91,6 @@ func finish():
  return tool.commit()
 func kit(col):
  start_mesh()
- tube(0,.27,0,.205,.157,.29,col)
- tube(0,.49,0,.181,.207,.19,Color("584133"))
- tube(0,.62,0,.224,.128,.116,col)
- tube(0,.72,0,.114,.135,.134,Color("bd9064"))
- tube(0,.818,0,.17,.138,.07,Color("525b60"))
- tube(0,.88,0,.137,.055,.104,Color("b8b8ac"))
- tube(.188,.32,0,.058,.068,.3,Color("543726"))
- tube(.224,.083,.045,.02,.018,1.05,Color("93643b"),5)
- tube(.224,1.127,.045,.05,.003,.164,Color("d5d9d4"),5)
- tube(-.21,.34,0,.076,.068,.28,Color("868b86"))
- for j in 10:
-  var a=j*TAU/10
-  var b=a+TAU/10
-  var o=Vector3(-.237,.473,.01)
-  face(o-Vector3(.055,0,0),o+.203*Vector3(0,cos(a),sin(a)),o+.203*Vector3(0,cos(b),sin(b)),col if j%2 else Color("b49561"))
- costumes.append(finish())
- start_mesh()
  tube(0,0,0,.023,.021,1.91,Color("90603d"),6)
  tube(0,1.9,0,.064,.006,.155,Color("f7ce77"),6)
  var a=Vector3(0,1.89,0)
@@ -132,10 +119,6 @@ func setup(ground,field):
  cloth.vertex_color_use_as_albedo=true
  cloth.cull_mode=BaseMaterial3D.CULL_DISABLED
  for c in CLOTH:kit(Color(c))
- start_mesh()
- tube(0,-.31,0,.062,.073,.32,Color("32251e"),5)
- tube(0,-.31,.04,.079,.065,.09,Color("231c19"),5)
- boot=finish()
  var file=FileAccess.open("res://routes.bin",FileAccess.READ)
  while file.get_position()<file.get_length():
   var points=PackedVector2Array()
@@ -173,6 +156,16 @@ func setup(ground,field):
   b.active=false
   crossings.append(b)
 
+ # Independent packs use already validated dry paths.
+ for id in [0,1,6,9,20,23,29,31,42,45]:
+  var source=bands[id]
+  var bear=id%2==1
+  var b={"path":source.path,"distance":source.length-15.,"length":source.length,"speed":.43 if bear else .76,"size":2 if bear else 4,"team":0,"node":null,"actors":[]}
+  initialize(b)
+  b.wild=true
+  b.bear=bear
+  fauna.append(b)
+
 func piece(parent,mesh):
  var part=MeshInstance3D.new()
  part.mesh=mesh
@@ -182,6 +175,7 @@ func spawn(b):
  b.node=Node3D.new()
  add_child(b.node)
  b.flag=piece(b.node,flags[b.team])
+ b.flag.visible=not b.has("wild")
  b.tag=Label3D.new()
  b.tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
  b.tag.no_depth_test=true
@@ -195,10 +189,11 @@ func spawn(b):
  b.light.omni_attenuation=1.5
  b.node.add_child(b.light)
  for j in b.size:
-  var body=piece(b.node,costumes[b.team])
-  for side in [-1,1]:
-   var leg=piece(body,boot)
-   leg.position=Vector3(.082*side,.31,0)
+  var kind=models.PEOPLE[(j+b.team)%4]
+  if b.has("wild"):
+   kind=models.BEARS[j%2] if b.bear else models.WOLVES[j%2]
+  elif b.direction<0 and not b.is_link:kind=models.GOBLINS[j%2]
+  var body=models.actor(b.node,kind)
   var shade=piece(body,footprint)
   shade.top_level=true
   shade.extra_cull_margin=3.
@@ -259,6 +254,7 @@ func resolve(dt):
    side.cooldown=22.
   loser.active=false
   loser.rest=65.
+  loser.hold=false
   release(loser)
   winner.message="Победа  ·  %d"%winner.size
   winner.result=3.5
@@ -281,7 +277,7 @@ func simulate(dt):
   b.pulse=maxf(0.,b.pulse-dt)
   b.result=maxf(0.,b.result-dt)
   b.reform=move_toward(b.reform,1. if b.fighting else 0.,dt*.83)
-  if not b.fighting:b.distance=fposmod(b.distance+b.direction*dt*b.speed,b.length)
+  if not b.fighting and not b.hold:b.distance=fposmod(b.distance+b.direction*dt*b.speed,b.length)
  for r in raiders:
   if not r.active or r.fighting or r.cooldown>0.:continue
   var pos=sample_at(r,r.distance)
@@ -294,7 +290,8 @@ func simulate(dt):
 
 func advance(delta,focus,span):
  simulate(minf(.25,delta))
- for b in bands+raiders+crossings:
+ for animal in fauna:animal.distance=fposmod(animal.distance+minf(delta,.25)*animal.speed,animal.length)
+ for b in bands+raiders+crossings+fauna:
   if not b.active:continue
   var head=sample_at(b,b.distance)
   if span>380. or head.distance_to(focus)>span*.95+11.+b.size*spacing:
@@ -305,7 +302,7 @@ func advance(delta,focus,span):
   b.flag.position=base
   b.flag.scale=Vector3.ONE*size_factor*clampf(span/39.,1.,6.5)
   b.flag.rotation.y=get_viewport().get_camera_3d().rotation.y
-  b.light.visible=night>.01 and span<88.
+  b.light.visible=not b.has("wild") and night>.01 and span<88.
   b.light.position=base+Vector3.UP
   b.light.light_energy=night*(3.4+.22*sin(b.distance*14.))
   b.tag.visible=span<105. and (b.fighting or b.result>0.)
@@ -326,9 +323,29 @@ func advance(delta,focus,span):
    if not actor.visible:
     actor.get_child(2).visible=false
     continue
-   var along=b.distance-b.direction*j*(.53 if b.is_link else spacing)
+   var style=formation if formation!=0 else 1+b.team%4
+   if b.style>0:style=b.style
+   if b.is_link:style=1
+   if b.has("wild"):style=3
+   var offset=Vector2(j,0)
+   if style==2:offset=Vector2(floorf(j*.5),float(j%2)-.5)
+   if style==3:
+    var rank=ceilf(j*.5)
+    offset=Vector2(rank,rank*(1 if j%2 else -1)*.71)
+   if style==4:offset=Vector2(floorf(j/4.),j%4-(mini(4,b.size-(j/4)*4)-1)*.5)
+   var gap=.53 if b.is_link else (1.12 if b.has("wild") else spacing)
+   var along=b.distance-b.direction*offset.x*gap
    var pt=sample_at(b,along)
    var dir=(sample_at(b,along+.27)-sample_at(b,along-.27)).normalized()*b.direction
+   var perp=Vector2(-dir.y,dir.x)
+   var wide=pt+perp*gap*offset.y
+   if absf(offset.y)>.01:
+    var ok=true
+    for frac in [.25,.5,.75,1.]:
+     var candidate=flora.height(pt.lerp(wide,frac))
+     if candidate<.16 or absf(candidate-flora.height(pt))>.75:ok=false
+    if ok:pt=wide
+    else:pt=sample_at(b,b.distance-b.direction*j*gap)
    var phase=along*9.+j*.3
    var swing=0.
    if b.reform>0.:
@@ -344,5 +361,4 @@ func advance(delta,focus,span):
    actor.get_child(2).position=Vector3(pt.x,actor.position.y,pt.y)
    actor.get_child(2).visible=shadows and span<80.
    actor.rotation=Vector3(swing*.72,atan2(dir.x,dir.y),b.blink*.38)
-   actor.get_child(0).rotation.x=.55*sin(phase)
-   actor.get_child(1).rotation.x=-.55*sin(phase)
+   models.walk(actor,phase,.41 if not b.has("wild") else .34)

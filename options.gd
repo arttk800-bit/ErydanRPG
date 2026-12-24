@@ -1,7 +1,7 @@
 extends CanvasLayer
 const SAVE="user://display.cfg"
-const PAGES=["Графика","Погода","Отряды"]
-const KEYS=[["preset","shadow","grass","pixels","effects","grade","fps"],["weather","season","snow","clock"],["count","scale","spacing"]]
+const PAGES=["Графика","Погода","Отряды","Карта"]
+const KEYS=[["preset","shadow","grass","pixels","effects","grade","fps"],["weather","season","snow","clock"],["count","scale","spacing","formation"],[]]
 const FIELDS={
  "preset":["Профиль",["Экономный","Средний","Высокий","Ультра","Вручную"]],
  "shadow":["Тени",["Выкл.","Мягкие","Рельеф и лес"]],
@@ -14,11 +14,12 @@ const FIELDS={
  "snow":["Снежный покров",["Выкл.","Вкл."]],
  "season":["Сезон",["Авто","Весна","Лето","Осень","Зима"]],
  "clock":["Время суток",["Авто","Утро","Полдень","Вечер","Ночь"]],
+ "formation":["Построение",["Авто","Колонна","Пары","Клин","Шеренги"]],
  "count":["Бойцов в отряде",["От 5 до 9","3","6","10","15","20"]],
  "scale":["Рост пешек",["60 %","80 %","100 %","120 %"]],
  "spacing":["Шаг колонны",["Плотный","Обычный","Свободный"]]}
 const PRESETS=[[0,0,0],[1,1,1],[2,2,2],[2,3,3]]
-var values={"preset":2,"shadow":2,"grass":2,"pixels":2,"effects":1,"grade":1,"fps":2,"weather":0,"snow":1,"season":0,"clock":0,"count":0,"scale":0,"spacing":1}
+var values={"formation":0,"preset":2,"shadow":2,"grass":2,"pixels":2,"effects":1,"grade":1,"fps":2,"weather":0,"snow":1,"season":0,"clock":0,"count":0,"scale":0,"spacing":1}
 var world
 var opened=false
 var launch=Button.new()
@@ -27,6 +28,11 @@ var rows=VBoxContainer.new()
 var tabs=[]
 var labels={}
 var page=0
+var orders=HBoxContainer.new()
+var selected=null
+var order_hold=Button.new()
+var order_form=Button.new()
+var status=Label.new()
 var ink=Color("f1e4c8")
 var gold=Color("eac780")
 var muted=Color("afbfbc")
@@ -104,9 +110,58 @@ func setup(scene):
   tabs.append(b)
  layout.add_child(rows)
  rows.add_theme_constant_override("separation",6)
+ add_child(orders)
+ orders.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+ orders.offset_left=-337
+ orders.offset_right=337
+ orders.offset_top=-95
+ orders.offset_bottom=-25
+ status.custom_minimum_size.x=150
+ status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ status.add_theme_font_size_override("font_size",22)
+ status.add_theme_color_override("font_color",ink)
+ status.add_theme_stylebox_override("normal",box("101a1afa","a68b5c"))
+ status.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+ orders.add_child(status)
+ orders.add_child(button(order_hold,"",stop_order))
+ orders.add_child(button(order_form,"",formation_order))
+ order_hold.custom_minimum_size.x=185
+ order_form.custom_minimum_size.x=235
+ orders.add_child(button(Button.new(),"×",dismiss))
+ orders.hide()
  show_page(0)
  apply()
+func dismiss():
+ selected=null
+ orders.hide()
+func stop_order():
+ if selected!=null and not selected.fighting:selected.hold=not selected.hold
+func formation_order():
+ if selected!=null:selected.style=(selected.style+1)%5
+func select_at(point):
+ if opened:return
+ var nearest=54.
+ var choice=null
+ for b in world.parties.bands:
+  if b.node==null or not b.active:continue
+  var pixel=world.camera.unproject_position(b.flag.position+Vector3.UP*b.flag.scale.y)
+  var d=point.distance_to(pixel*get_viewport().get_visible_rect().size/Vector2(world.vp.size))
+  if d<nearest:
+   nearest=d
+   choice=b
+ selected=choice
+ orders.visible=selected!=null
+func _process(_dt):
+ if selected==null:return
+ if not selected.active or selected.node==null:
+  dismiss()
+  return
+ status.text="Отряд · %d"%selected.size
+ order_hold.text="В бою" if selected.fighting else ("В путь" if selected.hold else "Стоять")
+ order_hold.disabled=selected.fighting
+ order_form.text="Строй · "+FIELDS.formation[1][selected.style]
 func toggle():
+ dismiss()
  opened=!opened
  panel.visible=opened
  launch.visible=!opened
@@ -133,10 +188,18 @@ func show_page(i):
   labels[k]=val
   line.add_child(val)
   line.add_child(button(Button.new(),"›",adjust.bind(k,1)))
- if i!=0:
+ if i==3:
+  for idx in 5:
+   var name_plate=["Горный хребет","Следовать за кораблём","Волчья стая","Речная долина","Медведи"][idx]
+   rows.add_child(button(Button.new(),name_plate,jump.bind(idx)))
+  rows.add_child(label("Сдвиньте карту, чтобы отпустить камеру.",muted,21))
+ elif i!=0:
   var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПереправы открываются после промерзания." if i==1 else "Масштаб и численность общие для всех отрядов.\nНа дальней карте видны только знамёна.",muted,21)
   rows.add_child(HSeparator.new())
   rows.add_child(note)
+func jump(idx):
+ world.visit(idx)
+ toggle()
 func adjust(k,dir):
  values[k]=posmod(values[k]+dir,FIELDS[k][1].size())
  if k=="preset" and values[k]<4:
@@ -162,6 +225,7 @@ func apply():
  world.weather.accumulation=values.snow==1
  world.running_clock=values.clock==0
  if values.clock:world.hour=[0.,8.25,12.,17.2,22.][values.clock]
+ world.parties.formation=values.formation
  world.parties.shadows=values.shadow!=0
  world.parties.size_factor=[.6,.8,1.,1.2][values.scale]
  world.parties.contact.set_shader_parameter("scale_factor",world.parties.size_factor)

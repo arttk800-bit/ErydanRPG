@@ -21,6 +21,10 @@ var elevation=1.5
 var terrain:Image
 
 var sky=DirectionalLight3D.new()
+var voyages=preload("res://voyages.gd").new()
+var follow=-1
+var press=Vector2.ZERO
+var tap=false
 var parties=preload("res://parties.gd").new()
 var hour=8.25
 var grade=ShaderMaterial.new()
@@ -105,12 +109,14 @@ func _ready():
  land.mesh=mesh
  land.material_override=mat
  land.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
- land.extra_cull_margin=110
+ land.custom_aabb=AABB(Vector3(-5000,-12,-5000),Vector3(10000,110,10000))
  vp.add_child(land)
  vp.add_child(flora)
  flora.setup(terrain,mat.get_shader_parameter("grain"))
  vp.add_child(parties)
  parties.setup(flora,mat.get_shader_parameter("field"))
+ vp.add_child(voyages)
+ voyages.setup(parties)
  add_child(weather)
  weather.setup(self)
  add_child(options)
@@ -134,7 +140,7 @@ func update_camera(delta):
  var t=smoothstep(220.,1200.,span)
  view_yaw=lerp_angle(view_yaw,yaw,1.-exp(-22.*delta))
  view_tilt=lerpf(view_tilt,tilt,f)
- var a=lerpf(view_tilt,1.535,t)
+ var a=lerpf(view_tilt,1.34,t)
  var lift=maxf(0.,flora.height(focus))*(1.-t)
  elevation=lerpf(elevation,lift,1.-exp(-delta*5.))
  var atlas=smoothstep(max_width*.6,max_width,span)
@@ -144,17 +150,56 @@ func update_camera(delta):
  var b=absf(sin(view_yaw))
  var fit=1.07*maxf(1536*c+1024*b,(1536*b+1024*c)*aspect)
  camera.size=lerpf(span,maxf(span,fit),atlas)
- var dist=50.+span*.95
+ var dist=124.+span*.95
  camera.position=center+Vector3(sin(view_yaw)*cos(a),sin(a),cos(view_yaw)*cos(a))*dist
  camera.look_at(center)
 
  var side=camera.size*sqrt(1.+pow(1./(aspect*sin(a)),2.))+minf(72.,span*.6)
+ # Cover the distant valley floor when looking downhill from high ground.
+ side+=maxf(0.,2.*elevation/tan(a)-span*.26)
  var step=side/300.
- land.scale=Vector3(side,1,side)
+ mat.set_shader_parameter("side",side)
  land.position=Vector3(snappedf(center.x,step),0,snappedf(center.z,step))
  mat.set_shader_parameter("span",span)
  flora.refresh(focus,span,aspect,a)
+func visit(place):
+ follow=-1
+ yaw=0.
+ tilt=.8
+ if place==0:
+  target=Vector2(333,205)
+  width=104.
+  tilt=.735
+ elif place==1:
+  follow=0
+  target=voyages.fleet[0].pos
+  width=23.
+  yaw=-.84
+ elif place==2:
+  follow=1
+  target=parties.sample_at(parties.fauna[0],parties.fauna[0].distance-1.6)
+  tilt=1.2
+  width=10.
+ elif place==3:
+  target=Vector2(418,451.5)
+  width=29.
+ elif place==4:
+  follow=2
+  target=parties.sample_at(parties.fauna[1],parties.fauna[1].distance-.6)
+  tilt=1.12
+  width=10.
+ focus=target
+ span=width
+ view_yaw=yaw
+ view_tilt=tilt
+ elevation=maxf(0.,flora.height(focus))
+ update_camera(1.)
 func _process(delta):
+ voyages.tick(minf(delta,.25),focus,span)
+ if follow==0:target=voyages.fleet[0].pos
+ elif follow==1 or follow==2:
+  var group=parties.fauna[follow-1]
+  target=parties.sample_at(group,group.distance-(1.6 if follow==1 else .6))
  apply_pair()
  update_camera(minf(delta,.08))
  weather.step(minf(delta,.25))
@@ -162,12 +207,13 @@ func _process(delta):
  parties.advance(delta,focus,span)
 
 func pan(d):
- var a=lerpf(view_tilt,1.535,smoothstep(220.,1200.,span))
+ follow=-1
+ var a=lerpf(view_tilt,1.34,smoothstep(220.,1200.,span))
  target-=(Vector2(d.x,d.y/sin(a))).rotated(-view_yaw)*camera.size/get_viewport().get_visible_rect().size.x
  target=target.clamp(Vector2.ZERO,Vector2(1535,1023))
 
 func zoom(k):
- width=clampf(width*k,16.,maxf(1690.,1150.*vp.size.aspect()))
+ width=clampf(width*k,9.,maxf(1690.,1150.*vp.size.aspect()))
 
 func reset_pair():
  pose=fingers.values() if fingers.size()==2 else []
@@ -207,11 +253,22 @@ func _notification(what):
 
 func _input(e):
  if options.opened:return
- if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed and options.launch.get_global_rect().has_point(e.position):return
+ if e is InputEventScreenTouch or (e is InputEventMouseButton and e.device!=-1 and e.button_index==MOUSE_BUTTON_LEFT):
+  if e.pressed:
+   tap=false
+   if options.launch.get_global_rect().has_point(e.position) or (options.orders.visible and options.orders.get_global_rect().has_point(e.position)):return
+   press=e.position
+   tap=fingers.is_empty() and not (e is InputEventScreenTouch and e.double_tap)
+  else:
+   if tap and press.distance_to(e.position)<14.:options.select_at(e.position)
+   tap=false
+ elif e is InputEventScreenDrag or e is InputEventMouseMotion:
+  if press.distance_to(e.position)>14.:tap=false
  if e is InputEventScreenTouch and e.double_tap and e.pressed and fingers.is_empty():
+  follow=-1
   if span>750.:
    var offset=(e.position/get_viewport().get_visible_rect().size-Vector2(.5,.5))*Vector2(camera.size,camera.size/vp.size.aspect())
-   var point=camera.position-camera.global_basis.z*(50.+span*.95)+camera.global_basis.x*offset.x-camera.global_basis.y*offset.y/pow(sin(lerpf(view_tilt,1.535,smoothstep(220.,1200.,span))),2.)
+   var point=camera.position-camera.global_basis.z*(124.+span*.95)+camera.global_basis.x*offset.x-camera.global_basis.y*offset.y/pow(sin(lerpf(view_tilt,1.34,smoothstep(220.,1200.,span))),2.)
    target=Vector2(point.x,point.z).clamp(Vector2.ZERO,Vector2(1535,1023))
    width=84.
   else:

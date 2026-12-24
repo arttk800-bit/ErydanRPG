@@ -37,6 +37,12 @@ for name,cx,cy,moist,density in json.loads((root/"regions.json").read_text()):
     weight+=w;rain+=moist*w;trees+=density*w
 wet=np.clip(wet+rain/weight.clip(.000001),0,1)
 forest=np.clip((.46*n(32)+.32*n(8)+.16*n(2)+wet*1.1-.27+trees/weight.clip(.000001)),0,1)
+# Fold only the uplands. Preserve all drainage, beaches and lowland roads.
+from scipy.ndimage import gaussian_filter
+alpine=np.clip((height-17)/15,0,1)
+folds=np.abs(n(8)*.62+n(4)*.26+n(2)*.12)
+height+=alpine*(4.4-5.3*np.minimum(1.6,folds)+.26*(height-25))
+height=height*(1-.38*alpine)+gaussian_filter(height,.94)*.38*alpine
 q=np.clip((height+16)*768,0,65535).astype('uint16')
 np.stack([q>>8,q&255,forest*255,wet*255],axis=2).astype('uint8').tofile(root/'world.bin')
 rng.integers(0,256,(256,256),dtype='uint8').tofile(root/'grain.bin')
