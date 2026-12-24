@@ -5,6 +5,7 @@ const SIDE=64
 var height=PackedFloat32Array()
 var normals=PackedVector3Array()
 var lut:ImageTexture
+var craft=ShaderMaterial.new()
 var leaves=ShaderMaterial.new()
 var ground=ShaderMaterial.new()
 var water=ShaderMaterial.new()
@@ -16,6 +17,9 @@ var rng=RandomNumberGenerator.new()
 var fir
 var deciduous
 var stone
+var distant=[]
+var forest=[]
+var last_eye=Vector3(999,999,999)
 var patches=FastNoiseLite.new()
 var scatter=FastNoiseLite.new()
 var level=1
@@ -56,6 +60,8 @@ func prepare():
  var img=Image.create_from_data(256,256,false,Image.FORMAT_RGBA8,FileAccess.get_file_as_bytes("res://noise.bin"))
  img.generate_mipmaps()
  lut=ImageTexture.create_from_image(img)
+ craft.shader=preload("res://craft.gdshader")
+ craft.set_shader_parameter("lut",lut)
  leaves.shader=preload("res://leaf.gdshader")
  leaves.set_shader_parameter("lut",lut)
  ground.shader=preload("res://ground.gdshader")
@@ -73,9 +79,28 @@ func prepare():
  sea.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  add_child(sea)
  for k in [1,2,4,8]:bands.append(indices(k))
+ var layout=rng.state
  fir=plant(0)
  deciduous=plant(1)
  stone=plant(2)
+ for k in 3:
+  var st=SurfaceTool.new()
+  st.begin(Mesh.PRIMITIVE_TRIANGLES)
+  st.set_uv2(Vector2(5 if k==2 else 0,0))
+  if k==0:
+   for j in 4:ring(st,Vector3(0,.19+j*.218,0),.267-j*.054,.37,8,Color("28432e"),true,false)
+  elif k==1:
+   ring(st,Vector3(0,.72,0),.44,.36,9,Color("607132"),false,true)
+  else:ring(st,Vector3(0,.13,0),.72,.5,6,Color("847f71"),false,true)
+  if k<2:
+   st.set_uv2(Vector2(1,0))
+   ring(st,Vector3(0,-.17,0),.055,.94,4,Color("422f23"),false,false)
+  var m=st.commit()
+  m.surface_set_material(0,craft if k==2 else leaves)
+  distant.append(m)
+ # Preserve the vegetation layout of 0.6 saves.
+ rng.state=layout
+ for i in 444:rng.randf()
  patches.seed=2870
  patches.frequency=.049
  scatter.seed=308
@@ -171,25 +196,77 @@ func ring(st,p,r,h,count,color,ragged,cap):
   tri(st,a,b,p+Vector3(0,h,0),color*rng.randf_range(.79,1.08))
   if cap:tri(st,b,a,p-Vector3.UP*h*.73,color*.78)
 
+func limb(st,a,b,r):
+ var up=(b-a).normalized()
+ var x=up.cross(Vector3.FORWARD).normalized()*r
+ var y=up.cross(x)
+ for i in 6:
+  var u=x*cos(i*TAU/6)+y*sin(i*TAU/6)
+  var v=x*cos((i+1)*TAU/6)+y*sin((i+1)*TAU/6)
+  var c=Color("4a3123")*rng.randf_range(.74,1.14)
+  tri(st,a+u,a+v,b+u*.44,c)
+  tri(st,a+v,b+v*.44,b+u*.44,c)
+
+func crown(st,p,r,color):
+ var lower=[]
+ var upper=[]
+ var phi=rng.randf()*TAU
+ for i in 7:
+  var dir=Vector3.RIGHT.rotated(Vector3.UP,phi+i*TAU/7)*r
+  lower.append(p+dir*rng.randf_range(.79,1.18)+Vector3.UP*r*rng.randf_range(-.39,.12))
+  upper.append(p+dir.rotated(Vector3.UP,.27)*rng.randf_range(.48,.98)+Vector3.UP*r*rng.randf_range(.24,.67))
+ for i in 7:
+  var tone=color*rng.randf_range(.85,1.1)
+  tri(st,lower[i-1],lower[i],p-Vector3.UP*r*.76,tone*.63)
+  tri(st,lower[i-1],upper[i-1],lower[i],tone*.85)
+  tri(st,lower[i],upper[i-1],upper[i],tone)
+  tri(st,upper[i],upper[i-1],p+Vector3.UP*r*.81,tone*1.14)
+
 func plant(kind):
  var st=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
- if kind!=2:ring(st,Vector3(0,-.17,0),.049,.97,5,Color("422f23"),false,false)
+ if kind!=2:
+  st.set_uv2(Vector2(1,0))
+  limb(st,Vector3(0,-.14,0),Vector3(.012,.77,0),.052)
+  st.set_uv2(Vector2.ZERO)
  if kind==0:
-  for j in 6:
-   ring(st,Vector3(.013*sin(j),.13+j*.138,0),.294-j*.032,.44-.034*j,14,Color("1c3729").lightened(j*.011),true,false)
+  for j in 8:
+   var y=.18+j*.108
+   var r=.288-j*.029
+   var col=Color("152f26").lerp(Color("486345"),j*.12)
+   ring(st,Vector3(.012*sin(j),y,0),r,.32-j*.016,16,col,true,false)
+   for k in 3:
+    var v=Vector3.RIGHT.rotated(Vector3.UP,k*2.094+j*2.41)*r*.69
+    ring(st,v+Vector3.UP*(y-.016),r*.41,.16-j*.009,6,col*.93,true,false)
  elif kind==1:
-  for j in 6:
-   var pt=Vector3(cos(j*2.52)*.19,.47+j*.059,sin(j*2.52)*.19)
-   ring(st,pt,.27,.273,7,Color("7d883d").darkened((5-j)*.061),false,true)
+  for j in 7:
+   var pt=Vector3(cos(j*2.4)*.205,.46+j*.058,sin(j*2.4)*.205)
+   if j<5:
+    st.set_uv2(Vector2(1,0))
+    limb(st,Vector3(0,.19+j*.065,0),pt,.025)
+    st.set_uv2(Vector2.ZERO)
+   var c=Color("657730").darkened((6-j)*.058)
+   crown(st,pt,.235,c)
+   if j%2==0:crown(st,pt*Vector3(1.61,1.,1.61)+Vector3.UP*.044,.14,c*1.07)
+  crown(st,Vector3(0,.87,0),.236,Color("748344"))
  else:
-  ring(st,Vector3(0,.12,0),.76,.61,7,Color("8b8477"),false,true)
+  st.set_uv2(Vector2(5,0))
+  for j in 4:
+   var p=Vector3.RIGHT.rotated(Vector3.UP,j*2.4)*(.46 if j else 0.)
+   var size=.68 if j==0 else rng.randf_range(.21,.39)
+   var base=[]
+   var top=[]
+   for i in 8:
+    var v=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/8)*size*rng.randf_range(.79,1.17)
+    base.append(p+v-Vector3.UP*.16)
+    top.append(p+v*.73+Vector3(.07,size*rng.randf_range(.47,.91),.02))
+   for i in 8:
+    var c=Color("867c6f")*rng.randf_range(.73,1.03)
+    tri(st,base[i-1],base[i],top[i],c)
+    tri(st,base[i-1],top[i],top[i-1],c)
+    tri(st,top[i-1],top[i],p+Vector3.UP*size*.86,c.lerp(Color("616337"),.32))
  var m=st.commit()
- var mat=StandardMaterial3D.new()
- mat.vertex_color_use_as_albedo=true
- mat.cull_mode=BaseMaterial3D.CULL_DISABLED
- mat.roughness=1.
- m.surface_set_material(0,mat if kind==2 else leaves)
+ m.surface_set_material(0,craft if kind==2 else leaves)
  return m
 
 func vegetation(x,z,out):
@@ -215,7 +292,7 @@ func vegetation(x,z,out):
    if h<.68 or h>25+region*12 or patch*.73+region*.36+base*.1<rng.randf_range(.017,.316):continue
    if h<11 and region<.12 and rng.randf()<.69:
     kind=1
-    col=Color("ec953a") if patch>.32 else Color("abbc95")
+    col=Color("d69247") if patch>.32 else Color("abbc95")
    else:col=Color("c5dcdb") if rng.randf()<.5 else Color("fcf6c3")
   var tr=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_factor),Vector3(a,h-.035,b))
   col*=rng.randf_range(.76,1.07)
@@ -234,11 +311,23 @@ func vegetation(x,z,out):
    mm.set_instance_color(i,group[i][1])
   total+=group.size()
   var node=MultiMeshInstance3D.new()
+  forest.append([mm,Vector3(x+16,altitude(x+16,z+16),z+16),mm.mesh,distant[k]])
+  mm.mesh=distant[k]
   node.multimesh=mm
   add_child(node)
   out.append(node)
 
+func forest_detail(eye):
+ if eye.distance_squared_to(last_eye)<4.:return
+ last_eye=eye
+ for group in forest:
+  var near=group[0].mesh==group[2]
+  var radius=[38.,50.,67.][level]+(6. if near else 0.)
+  if (eye.distance_squared_to(group[1])<radius*radius)!=near:
+   group[0].mesh=group[3] if near else group[2]
+
 func quality(q):
+ last_eye=Vector3(999,999,999)
  level=q
  for tile in tiles:
   tile[0].lod_bias=[.48,1.,1.62][q]
@@ -249,11 +338,13 @@ func quality(q):
    item.multimesh.visible_instance_count=ceili(item.multimesh.instance_count*[.41,.79,1.][q])
 
 # Only the affected chunks are rebuilt. Each patch keeps the original foliage batch.
+var revision=0
 var edits={}
 var trenches={}
 var tiles_by_origin={}
 
 func revise(changes,ditch=false,refresh=true):
+ revision+=1
  var affected={}
  for key in changes:
   var id=Vector2i(key)

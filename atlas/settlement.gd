@@ -5,6 +5,12 @@ const DARK="2e2522"
 const ROCK="918879"
 const PAINT=["cdb692","e1cba7","af9477","c7bca9"]
 const ROOF=["663d31","91442b","49484a","773e2e"]
+var surface_mat
+var material_id=0
+var coord_origin=Vector3.ZERO
+var coord_axis=Vector3.RIGHT
+var coord_side=Vector3.UP
+var coord_scale=.1
 var st=SurfaceTool.new()
 var mat=StandardMaterial3D.new()
 var people=[]
@@ -18,7 +24,7 @@ var rot=Basis.IDENTITY
 func start():
  st=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
- st.set_material(mat)
+ st.set_material(surface_mat if surface_mat else mat)
 
 func finish(parent):
  var node=MeshInstance3D.new()
@@ -26,15 +32,30 @@ func finish(parent):
  parent.add_child(node)
  return node
 
+func vertex(v):
+ if surface_mat:
+  var offset=v-coord_origin
+  st.set_uv(Vector2(offset.dot(coord_axis),offset.dot(coord_side))/coord_scale)
+ st.add_vertex(v)
+
 func face(a,b,c,col,d=null):
  var n=(c-a).cross(b-a).normalized()
  st.set_color(Color(col))
  st.set_normal(n)
- for v in [a,b,c]:st.add_vertex(v)
+ if surface_mat:st.set_uv2(Vector2(material_id,1. if material_id==5 and a.distance_to(c)>1.15 else 0.))
+ for v in [a,b,c]:vertex(v)
  if d!=null:
-  for v in [a,c,d]:st.add_vertex(v)
+  for v in [a,c,d]:vertex(v)
 
-func box(x,y,z,w,h,l,col,angle=0.):
+func box(x,y,z,w,h,l,col,angle=0.,tag=0):
+ if surface_mat:
+  material_id=tag
+  if tag==0:
+   if col in ["d69746","63584a","d5a257","db9654","c78643"]:material_id=7
+   elif col in [ROCK,"978576","736e64","756e60","928973","888071","897f70","938776","807765","978e7c","6c685c","898273","aca390","9a907d","807c73","857e70","948b7a","9c9382","837868","797063","8a7f70","70695e","a1937e","5d574d","938874","928979"]:material_id=5
+   elif col in PAINT:material_id=8
+   elif h>maxf(l,w):material_id=2
+   else:material_id=1
  var p=origin+rot*Vector3(x,y,z)
  var basis=rot*Basis(Vector3.BACK,angle)
  var a=basis.x*w*.5
@@ -75,6 +96,10 @@ func house(x,z,angle,w,l,h,idx):
    box(u,.52,side*l*.508,.21,.27,.05,DARK)
    box(u,.53,side*l*.525,.14,.19,.026,"d69746" if idx%2 else "63584a")
    box(u,.38,side*l*.53,.26,.04,.08,WOOD)
+   box(u,.53,side*(l*.525+.021),.016,.205,.018,WOOD)
+   box(u,.55,side*(l*.525+.024),.16,.018,.019,WOOD)
+   for shutter in [-1,1]:
+    box(u+shutter*.148,.53,side*(l*.5+.036),.066,.252,.029,"655039")
    box(side*w*.51,.51,j*l*.26,.04,.24,.17,DARK)
   if h>1.3:
    for j in [-1,1]:
@@ -85,18 +110,26 @@ func house(x,z,angle,w,l,h,idx):
   box(0,.31,side*l*.52,.31,.62,.045,WOOD)
   box(0,.28,side*l*.54,.235,.56,.03,"704832")
   box(0,.055,side*(l*.5+.09),.42,.11,.21,ROCK)
+  for plank in [-1,1]:
+   box(plank*.142,.314,side*(l*.54+.02),.043,.613,.052,"402f26")
+  box(0,.645,side*(l*.54+.034),.432,.064,.148,"4a3629")
+  box(.067,.277,side*(l*.54+.033),.022,.025,.032,"b08845")
+  for j in [-1,1]:box(0,.306+j*.169,side*(l*.54+.019),.247,.024,.016,"392c27")
   var rise=l*.43
   var a=origin+rot*Vector3(side*w*.5,h,-l*.5)
   var b=origin+rot*Vector3(side*w*.5,h,l*.5)
   var c=origin+rot*Vector3(side*w*.5,h+rise,0)
+  material_id=8
   face(a,b,c,plaster)
   box(side*w*.51,h+.16,0,.06,.18,.15,DARK)
   rot=Basis(Vector3.UP,angle)*Basis(Vector3.RIGHT,side*atan(.86))
   var offset=Vector3(0,h+rise,0)
   origin=Vector3(x,0,z)+offset
   var reach=l*.66+.16
-  box(0,0,side*reach*.5,w+.27,.09,reach,roof)
-  for row in 5:box(0,.055,side*reach*(row+.9)/5,w+.28,.02,.025,Color(roof).darkened(.18))
+  box(0,0,side*reach*.5,w+.27,.09,reach,roof,0.,6)
+  for end in [-1,1]:
+   box(end*(w*.5+.127),.022,side*reach*.5,.052,.11,reach+.04,"45382e")
+
   origin=Vector3(x,0,z)
   rot=Basis(Vector3.UP,angle)
  box(0,h+l*.43+.04,0,w+.32,.105,.115,WOOD)

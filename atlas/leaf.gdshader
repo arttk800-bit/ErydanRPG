@@ -14,7 +14,10 @@ void vertex(){
 void fragment(){
  vec4 noise=texture(lut,(surface.xz+surface.y*vec2(.38,1.))*.29);
  float leaves=noise.g*.64+noise.b*.36;
- if(length(branch.xz)>.075 && leaves<.345)discard;
+ if(UV2.x>.5){ALBEDO=COLOR.rgb*(.62+texture(lut,vec2(branch.x+branch.z,branch.y*.09)*3.).b*.76);}
+ else{
+ float fine=texture(lut,(surface.xz+surface.y*vec2(.21,1.))*.81).a;
+ if(length(branch.xz)>.063 && leaves*.61+fine*.39<.39)discard;
  vec3 tint=COLOR.rgb;
- ALBEDO=tint*(.48+leaves*.76+noise.a*.32)*(.76+branch.y*.45);
+ ALBEDO=tint*(.22+leaves*.94+fine*.62)*(.76+branch.y*.45);}
 }

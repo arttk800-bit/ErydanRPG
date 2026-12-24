@@ -168,6 +168,7 @@ func model(t,p,r,preview=0,material=2):
  add_child(node)
  var levels=bounds(t,p,r)
  var size=SIZES[t]
+ node.surface_mat=land.craft
  node.fabric=material
  # Seat the uphill edge partly into the ground, with a limited cut.
  levels.y-=minf(.19,(levels.y-levels.x)*.24)

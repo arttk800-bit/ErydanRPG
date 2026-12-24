@@ -28,6 +28,7 @@ func at(p):
 
 func setup(world):
  land=world
+ surface_mat=land.craft
  mat.vertex_color_use_as_albedo=true
  mat.cull_mode=BaseMaterial3D.CULL_DISABLED
  mat.roughness=1.
@@ -38,6 +39,7 @@ func setup(world):
   box(21.5,1.29,11+.85*side,9.12,.08,.08,WOOD)
   for k in 7:box(17+k*1.5,.04,11+side*.85,.14,2.62,.14,WOOD)
  finish(self)
+ surface_mat=null
  for i in 5:
   walker(i)
   slots.append(Vector2.ZERO)

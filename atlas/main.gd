@@ -40,7 +40,7 @@ var tap_start=Vector2.ZERO
 var pixel=ColorRect.new()
 var company=preload("res://company.gd").new()
 var follow=false
-var prefs={"wood":0,"flour":0,"pixel":false,"camp":Vector2(-11,10),"cap":2,"coins":20,"grain":0,"quality":1,"motion":true,"shadows":true,"fps":false,"time":0}
+var prefs={"hours":9.5,"date":1,"period":0,"wood":0,"flour":0,"pixel":false,"camp":Vector2(-11,10),"cap":2,"coins":20,"grain":0,"quality":1,"motion":true,"shadows":true,"fps":false,"time":0}
 var focus=Vector2.ZERO
 var yaw=0.0
 var pitch=40.
@@ -48,6 +48,7 @@ var distance=82.
 var goal=Vector2.ZERO
 var heading=0.
 var tilt=40.
+var meadow=preload("res://meadow.gd").new()
 var zoom=82.
 var fingers={}
 var anchor=Vector2.ZERO
@@ -105,6 +106,8 @@ func _ready():
    var file=FileAccess.open_compressed("user://wear.dat",FileAccess.READ)
    if file:tracks=file.get_buffer(file.get_length())
  world.setup(terrain,company,data,tracks)
+ terrain.add_child(meadow)
+ meadow.setup(world)
  if not test and not capture and company.available(Vector2i(prefs.camp.round())):
   company.point=prefs.camp
   company.pose(0.)
@@ -126,6 +129,14 @@ func _ready():
  we.environment=env
  add_child(we)
  add_child(sun)
+ for i in 4:
+  var lamp=OmniLight3D.new()
+  lamp.shadow_enabled=false
+  lamp.omni_range=2.15
+  lamp.light_color=Color("ffab5e")
+  lamp.visible=false
+  add_child(lamp)
+  lamps.append(lamp)
  sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
  sun.shadow_bias=.12
  sun.shadow_normal_bias=1.55
@@ -157,16 +168,11 @@ func graphics():
  get_viewport().msaa_3d=Viewport.MSAA_2X if q==2 else Viewport.MSAA_DISABLED
  terrain.quality(q)
  sun.shadow_enabled=prefs.shadows
- sun.rotation_degrees=[Vector3(-41,-58,0),Vector3(-18,65,0),Vector3(-29,133,0)][prefs.time]
- sun.light_color=[Color("ffe5b9"),Color("ffaf68"),Color("acc9ff")][prefs.time]
- sun.light_energy=[1.31,1.28,.66][prefs.time]
- env.ambient_light_energy=[.45,.42,.29][prefs.time]
- env.fog_light_color=[Color("a6bbc5"),Color("ce9a75"),Color("526783")][prefs.time]
- terrain.water.set_shader_parameter("sunlight",sun.global_basis.z)
+ illuminate()
  terrain.leaves.set_shader_parameter("wind",1. if prefs.motion else 0.)
  for m in [terrain.water,terrain.ground,terrain.sky_mat]:
   m.set_shader_parameter("wind",1. if prefs.motion else 0.)
-  m.set_shader_parameter("hour",prefs.time)
+
  if not test and not capture:save_prefs()
 
 func save_prefs(path=CFG,tracks_path="user://wear.dat"):
@@ -230,6 +236,7 @@ func camera_step(dt):
  elevation=maxf(elevation,low-high)
  camera.position=Vector3(eye.x,clampf(high+elevation,.85,625.),eye.y)
  camera.rotation=Vector3(-angle,yaw,0)
+ terrain.forest_detail(camera.position)
  env.fog_density=.46/maxf(204.,distance*2.48+136.)
  sun.directional_shadow_max_distance=minf(445.,distance*1.72+45.)
  sun.shadow_enabled=prefs.shadows and distance<285.
@@ -238,6 +245,7 @@ func _process(dt):
  if not loading:
   if not settings:
    if not capture and not test:
+    step_clock(minf(dt,.2))
     world.progress_jobs(minf(.2,dt)*company.SPEED[company.pace])
     if world.changed:
      save_prefs()
@@ -250,9 +258,11 @@ func _process(dt):
    if company.paused and prefs.camp!=company.point and not test and not capture:save_prefs()
    if follow:goal=company.point
    camera_step(minf(.1,dt))
+   meadow.tend(world,focus,distance,prefs.quality,prefs.motion,capture)
    company.marker.visible=distance>6.
    if not company.paused or company.timer>0:hud.queue_redraw()
    world.tick(minf(dt,.1),camera.position)
+   lamplight()
    if distance>23 or not fingers.is_empty() or focus.distance_to(goal)>.002 or abs(distance-zoom)>.002 or abs(yaw-heading)>.002 or abs(pitch-tilt)>.002:hud.queue_redraw()
   hint=maxf(0,hint-dt)
   idle+=dt
@@ -481,7 +491,14 @@ func command(id):
   "guide":
    settings=false
    hint=12
-  "quality","time":
+  "period":
+   prefs.period=(prefs.period+1)%PERIOD.size()
+   graphics()
+  "time":
+   prefs.time=(prefs.time+1)%4
+   prefs.hours=HOURS[prefs.time]
+   graphics()
+  "quality":
    prefs[id]=(prefs[id]+1)%3
    graphics()
   "shadows","motion","fps":
@@ -507,7 +524,7 @@ func label(s,p,sz=23,col=PAPER):
  hud.draw_string(f,base,s,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,col)
 
 func button(s,p,w,id,chosen=false):
- var bh=55 if (settings and w==279) or blueprint==-1 else 64
+ var bh=48 if settings and w==279 else (55 if blueprint==-1 else 64)
  var rect=Rect2(p-Vector2(w*.5,bh*.5),Vector2(w,bh))
  hud.draw_rect(rect,Color("28443ff1") if chosen else DARK)
  hud.draw_rect(rect,GOLD if chosen else Color("968568b9"),false,1.5)
@@ -533,10 +550,10 @@ func paint():
   hud.draw_rect(r,Color("111b1efc"))
   hud.draw_rect(r,GOLD,false,1.5)
   label("Настройки карты",m-Vector2(0,257),34,GOLD)
-  for i in 7:
-   var y=-200+i*62
-   label(["Рендер","Детализация","Лимит FPS","Время суток","Тени","Ветер и волны","Счётчик FPS"][i],m+Vector2(-155,y))
-   button(["Пиксельный" if prefs.pixel else "Обычный",["Низкая","Средняя","Высокая"][prefs.quality],str(CAPS[prefs.cap]),["День","Закат","Сумерки"][prefs.time],"Вкл." if prefs.shadows else "Выкл.","Вкл." if prefs.motion else "Выкл.","Вкл." if prefs.fps else "Выкл."][i],m+Vector2(164,y),279,["pixel","quality","cap","time","shadows","motion","fps"][i])
+  for i in 8:
+   var y=-207+i*55
+   label(["Рендер","Детализация","Лимит FPS","Смена времени","Длина суток","Тени","Ветер и волны","Счётчик FPS"][i],m+Vector2(-155,y))
+   button(["Пиксельный" if prefs.pixel else "Обычный",["Низкая","Средняя","Высокая"][prefs.quality],str(CAPS[prefs.cap]),clock_text(),("%d мин"%PERIOD[prefs.period] if PERIOD[prefs.period] else "Стоп"),"Вкл." if prefs.shadows else "Выкл.","Вкл." if prefs.motion else "Выкл.","Вкл." if prefs.fps else "Выкл."][i],m+Vector2(164,y),279,["pixel","quality","cap","time","period","shadows","motion","fps"][i])
   button("Управление",m+Vector2(-220,244),199,"guide")
   button("Выйти",m+Vector2(0,244),196,"quit")
   button("К карте",m+Vector2(220,244),199,"settings",true)
@@ -556,7 +573,9 @@ func paint():
  hud.draw_colored_polygon([center+north*24,center+north.orthogonal()*7,center-north.orthogonal()*7],GOLD)
  hud.draw_colored_polygon([center-north*24,center+north.orthogonal()*7,center-north.orthogonal()*7],PAPER)
  label("С",center+north*51,18,GOLD)
- if prefs.fps:label(str(Engine.get_frames_per_second())+" FPS",Vector2(203,77),24)
+ label(clock_text(),Vector2(207,45),25,GOLD)
+ label("День "+str(prefs.date),Vector2(207,75),18)
+ if prefs.fps:label(str(Engine.get_frames_per_second())+" FPS",Vector2(207,102),18)
  if blueprint!=-2:
   build_menu(m,h)
   return
@@ -618,10 +637,12 @@ func draw_route():
   elif hud.get_rect().has_point(pos):hud.draw_circle(pos,2.8,GOLD)
 
 func frames():
+ prefs.quality=2
+ graphics()
  var b=world.put(0,Vector2(-42,0),0,-1,0)
  world.clear_trees(b)
  var site=world.models[b]
- for i in [0,1,2,3,4,5]:
+ for i in range(10):
   hint=0
   shop=-1
   settings=false
@@ -657,6 +678,13 @@ func frames():
    look=Vector2(-43,-9)
    tilt=39.
    zoom=15.
+  if i>=6:
+   look=Vector2(-11,-2)
+   zoom=14.
+   tilt=30.
+   heading=.47
+  prefs.hours=[7.8,9.5,11.,16.5,12.,12.,7.,12.,18.1,22.][i]
+  illuminate()
   focus=look
   goal=focus
   distance=zoom
@@ -671,6 +699,18 @@ func frames():
 
 func checks():
  var bad=0
+ var clock_before=prefs.duplicate()
+ prefs.hours=23.999
+ prefs.period=0
+ step_clock(1.)
+ if prefs.date!=clock_before.date+1 or prefs.hours>.02:bad+=1
+ prefs.period=3
+ var stop=prefs.hours
+ step_clock(8.)
+ if prefs.hours!=stop:bad+=1
+ prefs=clock_before
+ illuminate()
+ print("CLOCK ERRORS ",bad)
  var rng=RandomNumberGenerator.new()
  rng.seed=83
  for i in 500:
@@ -991,9 +1031,12 @@ func interact(id):
  var type=world.lots[selected][0]
  match type:
   0:
-   prefs.time=(prefs.time+1)%3
+   prefs.hours+=6.
+   if prefs.hours>=24.:
+    prefs.hours-=24.
+    prefs.date+=1
    graphics()
-   note=["Наступил день","Закат","Сумерки"][prefs.time]
+   note="Прошло шесть часов"
   1:
    var value=world.stored.get(selected,0)
    if id=="use" and prefs.grain>0:
@@ -1285,3 +1328,68 @@ func parcel_ui(m,h):
  label(tip,Vector2(m.x,h-139),21,GOLD)
  for k in 6:
   button(["Каталог",PLANS[layout_id],world.MATERIALS[fabric],"Поворот","Начать","Отмена"][k],Vector2(m.x+(k-2.5)*218,h-63),208,["catalog","scheme","material","turn","confirm","close"][k],k==4 and pending)
+
+const PERIOD=[24,12,48,0]
+const HOURS=[5.7,11.5,18.3,23.5]
+var illumination=0.
+var minute_tick=-1
+var lamps=[]
+
+func step_clock(dt):
+ var period=PERIOD[prefs.period]
+ if period<=0:return
+ prefs.hours+=dt*24.*company.SPEED[company.pace]/(period*60.)
+ if prefs.hours>=24.:
+  prefs.hours-=24.
+  prefs.date+=1
+ if int(prefs.hours*60)!=minute_tick:
+  minute_tick=int(prefs.hours*60)
+  hud.queue_redraw()
+ illuminate()
+
+func illuminate():
+ # Apparent solar path at 48 degrees north with a late-summer declination.
+ var a=(prefs.hours-12.)*PI/12.
+ var latitude=deg_to_rad(48.)
+ var decl=deg_to_rad(11.)
+ var light=Vector3(-sin(a)*cos(decl),sin(latitude)*sin(decl)+cos(latitude)*cos(decl)*cos(a),sin(latitude)*cos(decl)*cos(a)-cos(latitude)*sin(decl)).normalized()
+ var y=light.y
+ var day=smoothstep(-.145,.145,y)
+ var dusk=exp(-pow(absf(y-.045)*4.7,2.))
+ illumination=day
+ var source=light if y>=0 else -light
+ source.y=maxf(.085,source.y)
+ sun.look_at(-source.normalized(),Vector3.UP)
+ sun.light_color=Color("acc7fc") if y<0 else Color("ff9856").lerp(Color("fff1d2"),smoothstep(.015,.55,y))
+ sun.light_energy=.34*smoothstep(.005,.28,-y) if y<0 else 1.24*smoothstep(.0,.31,y)+.12*smoothstep(.02,.09,y)
+ env.ambient_light_color=Color("7993bf").lerp(Color("c2d2e3"),day)
+ env.ambient_light_energy=lerpf(.29,.48,day)+dusk*.05
+ env.fog_light_color=Color("172841").lerp(Color("9eafbc"),day).lerp(Color("dd8f6c"),dusk*.73)
+ terrain.sky_mat.set_shader_parameter("sun_dir",light)
+ terrain.sky_mat.set_shader_parameter("dusk",dusk)
+ terrain.sky_mat.set_shader_parameter("day",day)
+ terrain.water.set_shader_parameter("sunlight",source.normalized())
+ terrain.water.set_shader_parameter("day",day)
+ terrain.water.set_shader_parameter("dusk",dusk)
+ terrain.craft.set_shader_parameter("night",1.-smoothstep(-.11,.16,y))
+
+func lamplight():
+ var strength=1.-smoothstep(.04,.8,illumination)
+ var budget=0 if distance>33. or strength<.025 else [0,2,4][prefs.quality]
+ var candidates=[]
+ if budget:
+  for i in world.lots.size():
+   if not world.complete(i) or world.lots[i][0]==2:continue
+   var d=focus.distance_squared_to(world.lots[i][1])
+   if d<240.:candidates.append([d,i])
+  candidates.sort_custom(func(u,v):return u[0]<v[0])
+ for i in lamps.size():
+  var lamp=lamps[i]
+  lamp.visible=i<mini(budget,candidates.size())
+  if not lamp.visible:continue
+  var model=world.models[candidates[i][1]]
+  lamp.position=model.position+model.basis*Vector3(.34,.75,world.SIZES[world.lots[candidates[i][1]][0]].y*.5+.37)
+  lamp.light_energy=strength*.76
+
+func clock_text():
+ return "%02d:%02d"%[int(prefs.hours),int(prefs.hours*60.)%60]

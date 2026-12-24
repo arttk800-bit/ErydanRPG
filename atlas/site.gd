@@ -140,14 +140,28 @@ func timber(center,length,radius,along_x,col):
  var axis=Vector3.RIGHT if along_x else Vector3.BACK
  var side=axis.cross(Vector3.UP)
  var end=axis*length*.5
- for i in 8:
-  var a=TAU*(i+.5)/8
-  var b=TAU*(i+1.5)/8
+ coord_axis=axis
+ coord_side=Vector3.UP
+ coord_origin=center
+ coord_scale=1.
+ for i in 12:
+  var a=TAU*(i+.5)/12
+  var b=TAU*(i+1.5)/12
   var u=(Vector3.UP*cos(a)+side*sin(a))*radius
   var v=(Vector3.UP*cos(b)+side*sin(b))*radius
+  coord_origin=center
+  coord_scale=1.
+  coord_axis=axis
+  coord_side=Vector3.UP+side*.37
+  material_id=3
   face(center+u-end,center+v-end,center+v+end,col,center+u+end)
   for s in [-1,1]:
    var p=center+end*s
+   material_id=4
+   coord_origin=p
+   coord_axis=Vector3.UP
+   coord_side=side
+   coord_scale=radius
    face(p,p+v,p+u,"c69560")
    face(p+axis*.003*s,p+axis*.003*s+v*.54,p+axis*.003*s+u*.54,"9b633e")
 
@@ -158,13 +172,15 @@ func draw_one(part):
  if part[0]==LOG and part[1]==3 and dim.y<.18:
   timber(origin,maxf(dim.x,dim.z)+.041,dim.y*.58,dim.x>dim.z,part[4])
  else:
-  box(0,0,0,dim.x,dim.y,dim.z,part[4])
+  var roof=part[0]==BOARD and part[1]==4 and dim.x>1.3 and absf(part[5])>.2
+  box(0,0,0,dim.x,dim.y,dim.z,part[4],0.,6 if roof else (5 if part[0]==STONE else 0))
   if part[0]==BOARD and part[1]==4 and dim.x>1.3 and absf(part[5])>.2:
-   box(0,.039,signf(part[5])*dim.z*.44,dim.x+.005,.022,.021,Color(part[4]).darkened(.23))
+   for s in [-1,1]:box(s*(dim.x*.5-.014),0,0,.043,.107,dim.z+.008,"4b3931")
  origin=Vector3.ZERO
  rot=Basis.IDENTITY
 
 func configure(terrain,t,p,r,config,dims,h,bounds):
+ if config.has("paused"):surface_mat=terrain.craft
  job=config
  land_ref=terrain
  size=dims
@@ -248,8 +264,11 @@ func redraw_stock():
    var y=p.y+.068+int(k/3)*.116
    var z=p.z+(k%3-1)*.146
    if i==0:
-    timber(Vector3(x+.028*sin(k),y,z),.94,.065,true,["805133","925c37","704629"][k%3])
-   else:box(x,y,z,[.81,.26,.55][i],.105,.136,["815136","928979","b3834d"][i])
+    timber(Vector3(x+.028*sin(k),y,z),.94+.08*cos(4.4*k),.065,true,["805133","925c37","704629"][k%3])
+   elif i==1:
+    box(x+.015*cos(k),y,z,.248+.019*sin(k),.103,.133,["928979","736e64","aca390"][k%3],.043*sin(k*7.),5)
+   else:
+    box(x+.027*sin(k),y,z,.55,.098,.136,["ac7846","98693f","b3834d"][k%3],.017*cos(k))
  if any:stack=finish(self)
 
 func pose_team(dt):
