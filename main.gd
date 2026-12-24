@@ -21,6 +21,30 @@ var elevation=1.5
 var terrain:Image
 
 var sky=DirectionalLight3D.new()
+var parties=preload("res://parties.gd").new()
+var hour=8.25
+const DAY_SECONDS=360.0
+
+func light_at(time):
+ hour=fposmod(time,24.)
+ var phase=(hour-6.)*TAU/24.
+ var altitude=sin(phase)
+ var daylight=smoothstep(-.18,.15,altitude)
+ var high=smoothstep(.04,.79,altitude)
+ var azimuth=phase-PI*.5
+ var angle=deg_to_rad(13.+50.*maxf(0.,altitude))
+ var dir=Vector3(sin(azimuth)*cos(angle),sin(angle),-cos(azimuth)*cos(angle))
+ sky.look_at(sky.global_position-dir)
+ sky.light_color=Color("88a8ef").lerp(Color("ffa057").lerp(Color("fff2d6"),high),daylight)
+ sky.light_energy=lerpf(.24,1.75,daylight)
+ var env=camera.environment
+ env.ambient_light_color=Color("607faf").lerp(Color("98aec8").lerp(Color("b1c8da"),high),daylight)
+ env.ambient_light_energy=lerpf(.43,.54,daylight)
+ mat.set_shader_parameter("sun",dir)
+ mat.set_shader_parameter("daylight",daylight)
+ parties.contact.set_shader_parameter("sun",dir)
+ parties.contact.set_shader_parameter("daylight",daylight)
+ parties.night=1.-daylight
 
 func _ready():
  var display=TextureRect.new()
@@ -36,6 +60,7 @@ func _ready():
  display.texture=vp.get_texture()
  get_viewport().size_changed.connect(resize)
  resize()
+ vp.positional_shadow_atlas_size=1024
  vp.add_child(camera)
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  camera.keep_aspect=Camera3D.KEEP_WIDTH
@@ -53,8 +78,8 @@ func _ready():
  sky.light_energy=1.06
  sky.shadow_enabled=true
  sky.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
- sky.shadow_bias=.095
- sky.shadow_normal_bias=.55
+ sky.shadow_bias=.012
+ sky.shadow_normal_bias=.075
  terrain=Image.create_from_data(1536,1024,false,Image.FORMAT_RGBA8,FileAccess.get_file_as_bytes("res://world.bin"))
  var g=Image.create_from_data(256,256,false,Image.FORMAT_L8,FileAccess.get_file_as_bytes("res://grain.bin"))
  mat.shader=preload("res://land.gdshader")
@@ -75,6 +100,9 @@ func _ready():
  vp.add_child(land)
  vp.add_child(flora)
  flora.setup(terrain,mat.get_shader_parameter("grain"))
+ vp.add_child(parties)
+ parties.setup(flora,mat.get_shader_parameter("field"))
+ light_at(hour)
  update_camera(1.0)
 
 func resize():
@@ -115,6 +143,8 @@ func update_camera(delta):
 func _process(delta):
  apply_pair()
  update_camera(minf(delta,.08))
+ light_at(hour+delta*24./DAY_SECONDS)
+ parties.advance(delta,focus,span)
 
 func pan(d):
  var a=lerpf(view_tilt,1.535,smoothstep(220.,1200.,span))

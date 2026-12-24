@@ -4,6 +4,8 @@ uniform sampler2D field : filter_linear,repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
 uniform sampler2D canopy_map : filter_linear_mipmap,repeat_disable;
 uniform float span;
+uniform vec3 sun;
+uniform float daylight;
 varying vec2 p;
 float noise2(vec2 xy){return texture(grain,xy/256.).r;}
 vec4 lookup(vec2 q){return texelFetch(field,ivec2(q),0);}
@@ -57,6 +59,18 @@ void fragment(){
   float canopy=noise2(p*.97);
   c*=1.-trees*.32*smoothstep(.15,.83,canopy);
   c*=1.-.19*smoothstep(.14,.55,steep);
+ }
+ // Soft contact and canopy shadows beyond the directional shadow cascade.
+ vec2 shift=sun.xz/max(.22,sun.y);
+ vec2 extent=vec2(1536.,1024.);
+ float occlusion=cover.a*.35;
+ occlusion+=texture(canopy_map,(p+shift*.9)/extent).a*.28;
+ occlusion+=texture(canopy_map,(p+shift*1.7)/extent).a*.35;
+ occlusion+=texture(canopy_map,(p+shift*2.35)/extent).a*.23;
+ c*=1.-occlusion*(.46+.28*daylight)*(1.-smoothstep(125.,350.,span));
+ if(coast<0.){
+  float glitter=pow(max(0.,noise2(p*vec2(.78,9.)+vec2(TIME*.25,TIME*.6))),8.);
+  c+=vec3(.87,.64,.33)*glitter*.42*daylight*(1.-farview);
  }
  ALBEDO=c*vec3(.85,.89,.93);
 }

@@ -1,5 +1,14 @@
 extends Node3D
 var field: Image
+var path_mask=FileAccess.get_file_as_bytes("res://paths.bin")
+
+func in_corridor(p,radius):
+ var base=Vector2i(p.round())
+ var reach=ceili(radius)
+ for y in range(base.y-reach,base.y+reach+1):
+  for x in range(base.x-reach,base.x+reach+1):
+   if x>=0 and x<1536 and y>=0 and y<1024 and path_mask[1536*y+x] and p.distance_squared_to(Vector2(x,y))<radius*radius:return true
+ return false
 var rng=RandomNumberGenerator.new()
 var types=[]
 var levels=[]
@@ -112,6 +121,7 @@ func scatter(key,amount=420):
    if h<.08 or p.y<125 or v.a<.21:continue
    if i<194:k=10
   var tr=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*size),Vector3(p.x,h-.04,p.y))
+  if k<11 and in_corridor(p,.48+size*(.40 if k<7 else .96)):continue
   groups[k].append(tr)
  return groups
 func build(key,detail):
