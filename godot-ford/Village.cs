@@ -88,7 +88,7 @@ public partial class Ford
         foreach(var (b,r) in buildings)
         {
             var d=b.Position-pos;
-            b.Visible=d.X+d.Z<0||Abs(d.X-d.Z)>r*1.98f||d.X+d.Z>r*4.5f;
+            Veil(b,d.X+d.Z>=0&&Abs(d.X-d.Z)<=r*1.98f&&d.X+d.Z<=r*4.5f);
         }
     }
     bool NearClerk()=>pos.DistanceTo(guard.Root.Position)<2.18f;

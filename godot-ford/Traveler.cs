@@ -25,6 +25,10 @@ public partial class Ford
     Walker Person(bool watch)
     {
         var model=Model(watch?"Knight":"Rogue_Hooded",default,.81f);
+        var skeleton=(Skeleton3D)model.FindChildren("*","Skeleton3D",true,false)[0];
+        int head=skeleton.FindBone("head");
+        if(head>=0)skeleton.SetBonePoseScale(head,Vector3.One*.65f);
+        model.Scale=new Vector3(.75f,.98f,.75f);
         var anim=(AnimationPlayer)model.FindChildren("*","AnimationPlayer",true,false)[0];
         foreach(string name in new[]{"Idle","Walking_A","Running_A"})anim.GetAnimation(name).LoopMode=Animation.LoopModeEnum.Linear;
         anim.Play("Idle");

@@ -10,6 +10,7 @@ public partial class Ford: Node3D
     DirectionalLight3D sun;
     Godot.Environment sky;
     FordPanel panel;
+    public CanvasLayer Hud;
     bool opened,lit,night;
     float lidAge,time,toastTime;
     string note="";
@@ -30,7 +31,9 @@ public partial class Ford: Node3D
         AddChild(sun);
         eye=new Camera3D{Projection=Camera3D.ProjectionType.Orthogonal,Size=10.4f,Current=true};
         AddChild(eye);
-        if(Site==0)
+        if(Inside){eye.Size=10.6f;Interior();}
+        else if(Site<0){eye.Size=12.8f;Encampment();}
+        else if(Site==0)
         {
             Forest();Camp();
             if(State!=null)
@@ -40,11 +43,15 @@ public partial class Ford: Node3D
             }
         }
         else{eye.Size=13.8f;Village();}
+        if(Site>0&&!Inside)Doors();
         Bake();
+        SetMood();
         if(State!=null&&State.Minutes%1440 is <360 or >=1200)Night();
         hero=Person(false);guard=Person(true);
-        var layer=new CanvasLayer();AddChild(layer);
-        panel=new FordPanel{Site=Site,RegionState=State};layer.AddChild(panel);
+        PrepareWorkers();
+        Hud=new CanvasLayer();
+        if(GetViewport() is SubViewport) GetViewport().GetParent().AddChild(Hud);else AddChild(Hud);
+        panel=new FordPanel{Site=Site,RegionState=State,Area=this};Hud.AddChild(panel);
         panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         Simulate(0);
         if(OS.GetCmdlineUserArgs().Contains("--test"))CallDeferred(nameof(TestScene));
@@ -95,6 +102,7 @@ public partial class Ford: Node3D
         {
             if(!t.Pressed||t.Canceled){if(finger==t.Index){finger=-1;stick=default;}return;}
             var p=t.Position;var s=panel.Size;
+            if(BuildMenu>=0){SelectBuild(p);return;}
             if(State!=null&&p.Y<105&&p.X>s.X-493&&p.X<=s.X-245)
             {
                 double now=State.Minutes%1440;
@@ -104,9 +112,9 @@ public partial class Ford: Node3D
             if(p.Y<105&&p.X>s.X-245){if(Return!=null)Return();else Night();return;}
             if(p.Y>s.Y-150&&p.X>s.X-370&&ActionName()!=""){Use();Changed?.Invoke();return;}
             if(p.DistanceTo(panel.Pad)<154){finger=t.Index;Steer(p);return;}
-            Travel(GroundPoint(p));
+            Travel(GroundPoint(p*PixelRatio));
         }
-        if(e is InputEventScreenDrag d&&finger==d.Index)Steer(d.Position);
+        if(e is InputEventScreenDrag d&&finger==d.Index&&BuildMenu<0)Steer(d.Position);
     }
     void Steer(Vector2 p){route.Clear();stick=((p-panel.Pad)/87).LimitLength();}
     public override void _Notification(int what)
@@ -117,10 +125,12 @@ public partial class Ford: Node3D
     {
         night=!night;
         sun.LightEnergy=night?.22f:1.14f;sun.LightColor=new(night?"739acc":"ffe0b6");
-        sky.AmbientLightColor=new(night?"879ada":"e0edff");sky.AmbientLightEnergy=night?.34f:.54f;
+        SetMood();
     }
     string ActionName()
     {
+        if(Spot()!=null)return Spot().Label();
+        if(Inside||Site<0)return "";
         if(Site!=0)return NearClerk()?MailAction():"";
         if(pos.DistanceTo(Chest)<1.86f)return opened?"Осмотреть сундук":"Открыть сундук";
         if(pos.DistanceTo(Beacon)<2)return lit?"Осмотреть огонь":"Зажечь маяк";
@@ -132,6 +142,8 @@ public partial class Ford: Node3D
     {
         route.Clear();velocity=Vector3.Zero;toastTime=3;
         hero.Player.Play("Interact",.12);
+        var use=Spot();if(use!=null){use.Do();return;}
+        if(Inside||Site<0)return;
         if(Site!=0){if(NearClerk())note=State.Courier(Site);return;}
         if(pos.DistanceTo(Chest)<1.86f)
         {
@@ -171,12 +183,17 @@ public partial class Ford: Node3D
         pos.Y=Height(pos.X,pos.Z);
         if(pos!=old||dt==0)ClearSight();
         hero.Root.Position=pos;hero.Pose((pos-old)/Max(.001f,dt),dt,time);
-        var watch=Site!=0?Clerk:P(-3+2.7f*Cos(time*.58f),0,4.7f+.54f*Sin(time*.58f));
-        guard.Pose(Site==0?(watch-guard.Root.Position)/Max(.001f,dt):Vector3.Zero,dt,time);guard.Root.Position=watch;
+        if(!Inside&&Site>=0){
+        var watch=Site!=0?Clerk+P(.7f*(1-Cos(time*.42f)),0,.12f*Sin(time*.84f)):P(-3+2.7f*Cos(time*.58f),0,4.7f+.54f*Sin(time*.58f));
+        guard.Pose((watch-guard.Root.Position)/Max(.001f,dt),dt,time);guard.Root.Position=watch;
         if(Site!=0){guard.Root.Rotation=P(0,Atan2(pos.X-watch.X,pos.Z-watch.Z),0);VillageStep(dt);}
+        }
+        WorkerStep(dt);FadeObstacles();
+        foreach(var (light,power) in candles)
+            light.LightEnergy=power*(1+.064f*Sin(time*10+light.Position.X)+.044f*Sin(time*17));
         var focus=pos+P(0,.65f,0);
         eye.Position=focus+P(13,16,13);eye.LookAt(focus);
-        if(Site==0){Animate(dt);foreach(var m in motes)m.Visible=flame.Visible;}
-        panel.UpdateView(stick,night,ActionName(),opened,lit,toastTime>0?note:"",route.Count>0?eye.UnprojectPosition(destination):new Vector2(-60,-60));
+        if(Site==0&&!Inside){Animate(dt);foreach(var m in motes)m.Visible=flame.Visible;}
+        panel.UpdateView(stick,night,ActionName(),opened,lit,toastTime>0?note:"",route.Count>0?eye.UnprojectPosition(destination)/PixelRatio:new Vector2(-60,-60));
     }
 }

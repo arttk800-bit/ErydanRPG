@@ -42,7 +42,7 @@ public partial class Valley:Control
         {world.Speed=0;touch=-1;Save();QueueRedraw();}
         if(what==NotificationWMGoBackRequest)
         {
-            if(local!=null)Leave();
+            if(local!=null)Back();
             else if(selected>=0){selected=-1;QueueRedraw();}
             else{Save();GetTree().Quit();}
         }
@@ -50,15 +50,14 @@ public partial class Valley:Control
     }
     void Enter(int n)
     {
-        if(local!=null||world.Here!=n)return;
+        if(local!=null||(n<0?!world.AtCamp:world.Here!=n))return;
         world.Speed=0;world.Path.Clear();world.Destination=-1;selected=-1;Save();
-        local=new Ford{Site=n,State=world,Return=Leave,Changed=Save};
-        Hide();AddChild(local);touch=-1;
+        OpenArea(n);
     }
     void Leave()
     {
         if(local==null)return;
-        Save();RemoveChild(local);local.QueueFree();local=null;
+        Save();CloseArea();
         Show();QueueRedraw();
     }
     public override void _Process(double delta)
@@ -81,7 +80,7 @@ public partial class Valley:Control
     void Follow(){pan=(Paper*.5f-world.Pos)*ScaleMap;LimitPan();}
     public override void _Input(InputEvent e)
     {
-        if(local!=null)return;
+        if(local!=null){local._Input(e);return;}
         if(e is InputEventScreenTouch t)
         {
             if(t.Pressed&&touch<0){touch=t.Index;start=t.Position;origin=pan;dragged=false;}
@@ -111,6 +110,13 @@ public partial class Valley:Control
             else if(x>=-480){world.Speed=3;selected=-1;}
             else if(x>=-585){world.Speed=1;selected=-1;}
             else if(x>=-730)world.Speed=0;
+            else if(x>=-955)
+            {
+                selected=-1;
+                if(!world.HasCamp)world.CampAt=world.Pos;
+                if(world.AtCamp)Enter(-1);
+                else world.Go(world.CampAt);
+            }
             else if(world.Here>=0){selected=world.Here;world.Speed=0;}
             Save();return;
         }
@@ -145,8 +151,9 @@ public partial class Valley:Control
     }
     public override void _Draw()
     {
+        if(local!=null)return;
         DrawRect(new Rect2(Vector2.Zero,Size),Ink);
-        DrawTextureRect(chart,new Rect2(At(Vector2.Zero),Paper*ScaleMap),false);
+        DrawTextureRect(chart,new Rect2(At(Vector2.Zero),Paper*ScaleMap),false,new Color("c2b9ae"));
         if(world.Minutes%1440 is <360 or >=1200)DrawRect(new Rect2(Vector2.Zero,Size),new Color("11264742"));
         if(world.Path.Count>0)
         {
@@ -165,6 +172,12 @@ public partial class Valley:Control
                 var tag=Tag(i);
                 DrawRect(tag,Dark);Label(tag.Position+new Vector2(0,23),s.Name,20,i==1?Gold:Ivory,tag.Size.X);
             }
+        }
+        if(world.HasCamp)
+        {
+            var c=At(world.CampAt)+new Vector2(18,-23);
+            DrawColoredPolygon([c+new Vector2(-17,11),c+new Vector2(0,-14),c+new Vector2(17,11)],Ink);
+            DrawPolyline([c+new Vector2(-14,10),c+new Vector2(0,-10),c+new Vector2(14,10)],Gold,3);
         }
         var hero=At(world.Pos);
         DrawCircle(hero,17,Ink);DrawCircle(hero,13,Gold);
@@ -192,6 +205,7 @@ public partial class Valley:Control
         Label(new(42,Bar+43),status,25,Gold);
         Label(new(42,Bar+78),world.Here>=0&&world.Path.Count==0?"Коснись названия, чтобы войти":"Выбери место на карте",20,Ivory);
         float yb=Bar+19,b=Size.X;
+        Button(b-955,yb,213,!world.HasCamp?"Разбить лагерь":world.AtCamp?"В лагерь":"К лагерю",world.AtCamp);
         Button(b-730,yb,135,"Пауза",world.Speed==0);Button(b-585,yb,94,"×1",world.Speed==1);
         Button(b-480,yb,94,"×3",world.Speed==3);Button(b-375,yb,183,"К герою");
         Button(b-180,yb,144,zoom>=2?"Обзор":"+ Карта");

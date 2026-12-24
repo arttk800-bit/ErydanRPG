@@ -30,6 +30,18 @@ public sealed class Region
     public Vector2 Pos=Sites[0].P;
     public readonly Queue<Vector2> Path=new();
     public int Speed,Destination=-1,Mail=-1,Coins,Visits=1;
+    public int[] Deliveries=new int[Sites.Length];
+    public int Wood=8,Stone=4,Stock,Ore;
+    public Vector2 CampAt=new(-1,-1);
+    public bool HasCamp=>CampAt.X>=0;
+    public bool AtCamp=>HasCamp&&Pos.DistanceTo(CampAt)<12;
+    public int[] Plots=new int[3],Improvements=new int[Sites.Length];
+    public int Level(int kind)=>System.Array.Exists(Plots,i=>i==kind+3)?2:System.Array.Exists(Plots,i=>i==kind)?1:0;
+    public bool Pay(int wood,int stone)
+    {
+        if(Wood<wood||Stone<stone)return false;
+        Wood-=wood;Stone-=stone;Minutes+=45;return true;
+    }
     public bool Oil,Beacon,Fire=true;
     public double Minutes=480;
     public string Clock=>$"День {1+(int)Minutes/1440}   {(int)Minutes/60%24:00}:{(int)Minutes%60:00}";
@@ -130,6 +142,8 @@ public sealed class Region
     {
         var c=new ConfigFile();
         void Put(string k,Variant v)=>c.SetValue("valley",k,v);
+        Put("timber",Wood);Put("stone",Stone);Put("camp",CampAt);Put("stock",Stock);Put("ore",Ore);
+        Put("deliveries",Deliveries);Put("plots",Plots);Put("buildings",Improvements);
         Put("pos",Pos);Put("time",Minutes);Put("visits",Visits);Put("oil",Oil);Put("lit",Beacon);Put("fire",Fire);
         Put("coins",Coins);Put("mail",Mail);Put("route",Path.ToArray());Put("dest",Destination);
         if(c.Save(path+".tmp")!=Error.Ok||DirAccess.RenameAbsolute(ProjectSettings.GlobalizePath(path+".tmp"),ProjectSettings.GlobalizePath(path))!=Error.Ok)
@@ -139,6 +153,11 @@ public sealed class Region
     {
         var c=new ConfigFile();if(c.Load(path)!=Error.Ok)return;
         Variant Get(string k,Variant fallback)=>c.GetValue("valley",k,fallback);
+        Wood=Get("timber",8).AsInt32();Stone=Get("stone",4).AsInt32();Stock=Get("stock",0).AsInt32();Ore=Get("ore",0).AsInt32();
+        CampAt=Get("camp",new Vector2(-1,-1)).AsVector2();
+        var crates=Get("deliveries",Deliveries).AsInt32Array();if(crates.Length==Sites.Length)Deliveries=crates;
+        var plots=Get("plots",Plots).AsInt32Array();if(plots.Length==3)Plots=plots;
+        var levels=Get("buildings",Improvements).AsInt32Array();if(levels.Length==Sites.Length)Improvements=levels;
         Pos=Get("pos",Pos).AsVector2();Minutes=Get("time",480).AsDouble();Visits=Get("visits",1).AsInt32();
         Oil=Get("oil",false).AsBool();Beacon=Get("lit",false).AsBool();Fire=Get("fire",true).AsBool();
         Coins=Get("coins",0).AsInt32();Mail=Clamp(Get("mail",-1).AsInt32(),-1,Sites.Length-1);

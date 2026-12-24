@@ -50,6 +50,7 @@ public partial class Ford
         public readonly Vector3 Base=p;
         public readonly float Height=h;
         public bool Hidden;
+        public Node3D Ghost;
         public readonly List<(string,int,Transform3D)> Pieces=new();
     }
     readonly List<Crown> crowns=new();
@@ -62,6 +63,17 @@ public partial class Ford
             bool hide=depth>.1f&&depth*.87f+pos.Y<c.Height&&Abs(d.X-d.Z)*.7071f<c.Height*.24f+.26f;
             if(c.Hidden==hide)continue;
             c.Hidden=hide;
+            if(hide&&c.Ghost==null)
+            {
+                c.Ghost=Group(this,Vector3.Zero);
+                foreach(var (key,index,t) in c.Pieces)
+                {
+                    var color=groups[key].GetInstanceColor(index);
+                    var material=new StandardMaterial3D{Transparency=BaseMaterial3D.TransparencyEnum.Alpha,AlbedoColor=new Color(color,.25f)};
+                    c.Ghost.AddChild(new MeshInstance3D{Mesh=Shape(key),Transform=t,MaterialOverride=material,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
+                }
+            }
+            if(c.Ghost!=null)c.Ghost.Visible=hide;
             foreach(var (shape,id,t) in c.Pieces)
                 groups[shape].SetInstanceTransform(id,hide?new Transform3D(t.Basis,t.Origin+Vector3.Down*32):t);
         }
@@ -81,7 +93,7 @@ public partial class Ford
     const float High=2.4f;
     float Height(float x,float z)
     {
-        if(Site!=0)return 0;
+        if(Site!=0||Inside)return 0;
         if(x>=1&&x<=9&&z<=-4&&z>=-10)return High;
         if(x>=2.7f&&x<=5.3f&&z>-4&&z<0)return -z*.6f;
         return 0;
@@ -90,6 +102,7 @@ public partial class Ford
     bool Open(Vector3 p,Vector3 to)
     {
         float x=to.X,z=to.Z;
+        if(Site<0||Inside)return BaseOpen(to);
         if(Site!=0)return VillageOpen(to);
         if(x< -14||x>10||z< -9.45f||z>8.5f)return false;
         if(x< -5.8f&&x> -10.2f&&Abs(z-3)>1.04f)return false;
@@ -106,6 +119,7 @@ public partial class Ford
         Part(null,"cyl",P(x,h*.29f,z),P(.38f,h*.58f,.38f),"543e30");
         var crown=new Crown(P(x,0,z),h);
         crowns.Add(crown);
+        crown.Pieces.Add(("cyl",scenery["cyl"].Count-1,scenery["cyl"][^1].Item1));
         int start=scenery.ContainsKey("cone")?scenery["cone"].Count:0;
         int other=scenery.ContainsKey("stone")?scenery["stone"].Count:0;
         if(R(0,1)<.7f)
