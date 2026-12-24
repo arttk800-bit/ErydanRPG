@@ -32,23 +32,54 @@ var spacing=.89
 var shadows=true
 var snow=0.
 var can_cross=false
-var crossings=[]
+
 var raiders=[]
 var encounters=[]
 var wins=0
-var passes=0
+
 var rng=RandomNumberGenerator.new()
 func on_ice():
- for b in crossings:
-  if b.active:return true
+ for b in bands:
+  if b.enabled and b.active and (b.get("tail_ice",false) or (b.manual and nav.kind(sample_at(b,b.distance))==2)):return true
  return false
+func ice_state(allow):
+ if allow==can_cross:return
+ can_cross=allow
+ nav.load_season(allow)
+ for b in bands:
+  if not b.manual:continue
+  var here=sample_at(b,b.distance)
+  if nav.kind(here)==2 and not allow:
+   # A stopped unit caught by thaw must finish the crossing before stopping.
+   b.replan=false
+   b.evacuate=true
+   b.hold=false
+  else:
+   b.evacuate=false
+   b.replan=true
+func reroute(b):
+ b.replan=false
+ var paused=b.hold and not b.blocked
+ if b.distance>=b.length:return
+ var goal=b.path.get_point_position(b.path.point_count-1)
+ if not march(b,goal,b.returning):
+  b.hold=true
+  b.message="Путь закрыт"
+  b.result=4.
+  b.blocked=true
+ else:b.hold=paused
 func release(b):
  if b.node!=null:
   b.node.queue_free()
   b.node=null
   b.batch=null
   b.actors.clear()
+  b.erase("feet")
+  b.tail_ice=false
 func initialize(b):
+ b.blocked=false
+ b.replan=false
+ b.evacuate=false
  b.batch=null
  b.front=0
  b.enabled=true
@@ -66,7 +97,6 @@ func initialize(b):
  b.message=""
  b.result=0.
  b.blink=0.
- b.is_link=false
  b.home=b.distance
  b.original=b.path
  b.orig_len=b.length
@@ -86,7 +116,7 @@ func resize_bands(number):
  base_count=number
  for b in roster:resize_one(b,number if number>0 else b.initial)
 func dispatch(group,dest):
- if not nav.dry(dest):return 0
+ if nav.kind(dest)!=1:return 0
  var sent=0
  var taken=[]
  for b in group:
@@ -95,7 +125,7 @@ func dispatch(group,dest):
   if sent>0:
    for j in range(1,80):
     var spot=dest+Vector2.from_angle(2.4*j)*sqrt(float(j))*2.45
-    if not nav.dry(spot) or not nav.clear_segment(dest,spot):continue
+    if nav.kind(spot)!=1 or not nav.clear_segment(dest,spot):continue
     if not taken.any(func(q):return q.distance_to(spot)<2.1):
      goal=spot
      break
@@ -104,6 +134,9 @@ func dispatch(group,dest):
    sent+=1
  return sent
 func resume_route(b,d):
+ b.blocked=false
+ b.evacuate=false
+ b.replan=false
  b.path=b.original
  b.length=b.orig_len
  b.distance=d
@@ -121,6 +154,7 @@ func march(b,goal,back=false):
   if goal.distance_to(here)<.08:
    resume_route(b,b.origin)
    return true
+ if nav.kind(goal)!=1:return false
  var points=nav.plan(here,goal)
  if points.is_empty():return false
  var road=Curve2D.new()
@@ -136,6 +170,9 @@ func march(b,goal,back=false):
   along+=points[i-1].distance_to(points[i])
   b.distances.append(along)
  if not b.manual:b.origin=b.distance
+ b.blocked=false
+ b.evacuate=false
+ b.replan=false
  b.manual=true
  b.returning=back
  b.path=road
@@ -237,20 +274,6 @@ func setup(ground,field):
   raiders.append(b)
  roster=bands+raiders
  configure(bands.size(),raiders.size())
- var links=FileAccess.open("res://links.bin",FileAccess.READ)
- while links.get_position()<links.get_length():
-  var a=links.get_16()
-  var z=links.get_16()
-  var y=links.get_16()
-  var route=Curve2D.new()
-  route.add_point(Vector2(a,y))
-  route.add_point(Vector2(z,y))
-  var b={"path":route,"distance":0.,"length":float(z-a),"speed":1.1,"size":5,"team":2,"node":null,"actors":[]}
-  initialize(b)
-  b.is_link=true
-  b.active=false
-  crossings.append(b)
-
  # Independent packs use already validated dry paths.
  for id in [0,1,6,9,20,23,29,31,42,45]:
   var source=bands[id]
@@ -269,7 +292,7 @@ func piece(parent,mesh):
 func spawn(b):
  b.node=Node3D.new()
  add_child(b.node)
- b.flag=piece(b.node,flags[b.team])
+ b.flag=piece(b.node,flags[1 if b.id>0 else 0])
  b.flag.visible=not b.has("wild")
  b.tag=Label3D.new()
  b.tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -288,7 +311,7 @@ func fill_actors(b):
   var kind=models.PEOPLE[(j+b.team)%4]
   if b.has("wild"):
    kind=models.BEARS[j%2] if b.bear else models.WOLVES[j%2]
-  elif b.direction<0 and not b.is_link:kind=models.GOBLINS[j%2]
+  elif b.direction<0:kind=models.GOBLINS[j%2]
   var body=models.actor(b.node,kind)
   var shade=piece(body,footprint)
   shade.top_level=true
@@ -297,27 +320,11 @@ func fill_actors(b):
   b.actors.append(body)
 
 func sample_at(b,d):
- if b.is_link or b.manual:return b.path.sample_baked(clampf(d,0.,b.length))
+ if b.manual:return b.path.sample_baked(clampf(d,0.,b.length))
  return b.path.sample_baked(fposmod(d,b.length))
 
 func ground(pt):
  return maxf(0.,flora.height(pt))+.035*snow
-
-func move_links(dt):
- for b in crossings:
-  b.rest=maxf(0.,b.rest-dt)
-  if not b.active and can_cross and b.rest<=0.:
-   b.active=true
-   b.distance=2.8 if b.direction>0 else b.length-2.8
-  if not b.active:continue
-  b.distance+=b.direction*b.speed*dt
-  var progress=b.distance if b.direction>0 else b.length-b.distance
-  if progress>=b.length-.2:
-   passes+=1
-   b.active=false
-   b.direction*=-1.
-   b.rest=4.
-   release(b)
 
 func begin(a,b):
  var first=sample_at(a,a.distance)
@@ -385,7 +392,7 @@ func resolve(_dt):
 func simulate(dt):
  if dt<=0.:return
  clock+=dt
- move_links(dt)
+ var budget=1
  for b in roster:
   if not b.enabled:continue
   if not b.active:
@@ -401,9 +408,15 @@ func simulate(dt):
   b.pulse=maxf(0.,b.pulse-dt)
   b.result=maxf(0.,b.result-dt)
   b.reform=move_toward(b.reform,1. if b.fighting else 0.,dt*.83)
-  if not b.fighting and not b.hold:
+  if b.replan and not b.fighting and budget>0:
+   budget-=1
+   reroute(b)
+  if not b.fighting and not b.hold and not b.blocked and not b.replan:
    if b.manual:
     b.distance=minf(b.length,b.distance+dt*b.speed)
+    if b.evacuate and nav.kind(sample_at(b,b.distance))==1:
+     b.evacuate=false
+     b.replan=true
     if b.distance>=b.length:
      if b.returning:resume_route(b,b.origin)
      else:b.hold=true
@@ -424,13 +437,13 @@ func advance(delta,focus,span):
   var dt=minf(.1,remaining)
   simulate(dt)
   remaining-=dt
- crowd.material.set_shader_parameter("sim_clock",clock)
+ crowd.budget=6
  for animal in fauna:animal.distance=fposmod(animal.distance+delta*animal.speed,animal.length)
  var height=size_factor*get_viewport().size.x/maxf(span,1.)
- for b in roster+crossings+fauna:
+ for b in roster+fauna:
   if not b.enabled or not b.active:continue
   var head=sample_at(b,b.distance)
-  var army=not b.is_link and not b.has("wild")
+  var army=not b.has("wild")
   var radius=span*.76+12.+(minf(50.,sqrt(mini(b.size,display_cap))*1.8)*spacing if army else 0.)
   if span>380. or head.distance_to(focus)>radius:
    release(b)
@@ -468,29 +481,9 @@ func advance(delta,focus,span):
     actor.get_child(2).visible=false
     continue
    models.detail(actor,height)
-   var style=formation if formation!=0 else 1+b.team%4
-   if b.style>0:style=b.style
-   if b.is_link:style=1
-   if b.has("wild"):style=3
-   var offset=Vector2(j,0)
-   if style==2:offset=Vector2(floorf(j*.5),float(j%2)-.5)
-   if style==3:
-    var rank=ceilf(j*.5)
-    offset=Vector2(rank,rank*(1 if j%2 else -1)*.71)
-   if style==4:offset=Vector2(floorf(j/4.),j%4-(mini(4,b.size-(j/4)*4)-1)*.5)
-   var gap=.53 if b.is_link else (1.12 if b.has("wild") else spacing)
-   var along=b.distance-b.direction*offset.x*gap
+   var along=b.distance-j*1.12
    var pt=sample_at(b,along)
-   var dir=(sample_at(b,along+.27)-sample_at(b,along-.27)).normalized()*b.direction
-   var perp=Vector2(-dir.y,dir.x)
-   var wide=pt+perp*gap*offset.y
-   if absf(offset.y)>.01:
-    var ok=true
-    for frac in [.25,.5,.75,1.]:
-     var candidate=flora.height(pt.lerp(wide,frac))
-     if candidate<.16 or absf(candidate-flora.height(pt))>.75:ok=false
-    if ok:pt=wide
-    else:pt=sample_at(b,b.distance-b.direction*j*gap)
+   var dir=(sample_at(b,along+.27)-sample_at(b,along-.27)).normalized()
    var phase=along*9.+j*.3
    var swing=0.
    actor.position=Vector3(pt.x,ground(pt)+(.0 if b.hold else .028*size_factor*absf(sin(phase))),pt.y)

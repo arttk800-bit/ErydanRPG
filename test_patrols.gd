@@ -12,6 +12,7 @@ func test():
   var n=ceili(band.length/.1)
   for i in n:
    var p=patrols.sample_at(band,i*band.length/n)
+   assert(patrols.nav.kind(p)==1)
    lowest=minf(lowest,world.flora.height(p))
    count+=1
   assert(patrols.sample_at(band,band.length-.01).distance_to(patrols.sample_at(band,.01))<.04)

@@ -1,12 +1,11 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
-uniform float sim_clock;
 varying float hit;
 varying vec3 paint;
 void vertex(){
  vec4 anim=INSTANCE_CUSTOM;
  paint=vec3(UV2,UV.x<-.5 ? .161 : UV.y);
- float stride=sin(sim_clock*8.6+anim.x)*anim.y;
+ float stride=sin(anim.x)*anim.y;
  vec3 p=VERTEX;
  if (UV.x<-.5) p.z+=stride*UV.y*.155;
  if (UV.x>.5){

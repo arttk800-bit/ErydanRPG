@@ -136,7 +136,9 @@ func scatter(key,amount=420):
   var dims=Vector3.ONE*size
   if k<7:dims*=Vector3(1.08,1.56 if k<3 else 1.48,1.08)
   var tr=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(dims),Vector3(p.x,h-.04,p.y))
-  if k<11 and in_corridor(p,.48+size*(.40 if k<7 else .96)):continue
+  var clearance=.48+size*(.40 if k<7 else .96)
+  if k<7 or (k<10 and size>=.42):clearance=1.18+size*(.32 if k<7 else 1.26)
+  if k<11 and in_corridor(p,clearance):continue
   groups[k].append(tr)
  return groups
 func build(key,detail):

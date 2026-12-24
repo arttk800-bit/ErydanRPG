@@ -311,7 +311,7 @@ func commit_size():
 func aim():
  aiming=not aiming
  adding=false
- if aiming:hint("Коснитесь точки назначения на суше")
+ if aiming:hint("Выберите берег  ·  Лёд проходим" if world.parties.can_cross else "Выберите точку на суше  ·  Вода непроходима")
  else:notice.hide()
 func patrol():
  aiming=false
@@ -326,7 +326,7 @@ func stop_order():
  for b in chosen:
   if b.fighting:continue
   if not hold and b.manual and b.distance>=b.length:world.parties.march(b,Vector2.ZERO,true)
-  else:b.hold=hold
+  elif not b.evacuate and not b.blocked:b.hold=hold
 func formation_order():
  if selected==null:return
  var style=(selected.style+1)%5
@@ -353,7 +353,7 @@ func select_at(point):
   if n>0:
    aiming=false
    hint("Приказ принят  ·  %d из %d"%[n,chosen.size()])
-  else:hint("Нет сухопутного пути или отряд в бою. Выберите другую точку")
+  else:hint("Нет пути или идёт бой. Укажите свободное место на берегу")
   return
  var nearest=54.
  var choice=null
@@ -443,7 +443,7 @@ func show_page(i):
    rows.add_child(shortcut)
   rows.add_child(label("Сдвиньте карту, чтобы отпустить камеру.",muted,21))
  elif i!=0:
-  var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПереправы открываются после промерзания." if i==1 else "Лимит пешек влияет только на отображение.",muted,21)
+  var note=label("Сезон длится 2 минуты, погода меняется каждые 30 с.\nПосле ледостава укажите цель на другом берегу." if i==1 else "Лимит пешек влияет только на отображение.",muted,21)
   rows.add_child(HSeparator.new())
   rows.add_child(note)
 func jump(idx):

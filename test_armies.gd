@@ -31,6 +31,7 @@ func test():
  o.commit_size()
  o.apply()
  assert(p.bands[0].size==997 and p.bands[1].size==997 and p.bands[2].size==1000)
+ p.ice_state(true)
  var dest=Vector2(424,449)
  var uv=o.markers.project(dest)
  var real=o.ground_point(uv)
@@ -54,10 +55,13 @@ func test():
  o.patrol()
  for j in 2600:p.simulate(.2)
  for b in o.chosen:assert(not b.manual and not b.hold)
+ p.ice_state(false)
+ dest=Vector2(218,147)
  var successes=0
  var now=Time.get_ticks_msec()
  for b in p.bands:
   var start=p.sample_at(b,b.distance)
+  if b.id>10:dest=p.sample_at(b,b.distance+b.length*.46)
   var path=p.nav.plan(start,dest)
   if path.is_empty():continue
   for i in range(1,path.size()):

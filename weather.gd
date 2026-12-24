@@ -38,8 +38,8 @@ func step(dt):
  cover=clampf(cover+dt*snow*(.044+.045*gale)-thaw,0,1)
  wet=clampf(wet+dt*(.115*rain-.037*(1.-rain)-.047*snow)+thaw*.68,0,1)
  ice=move_toward(ice,1. if freezing else 0.,dt*(.052 if freezing else .034))
+ world.parties.ice_state(freezing and ice>=.98)
  if world.parties.on_ice():ice=maxf(ice,.93)
- world.parties.can_cross=freezing and ice>=.98
  var coat=cover if accumulation else 0.
  world.parties.snow=coat
  world.parties.contact.set_shader_parameter("snow",coat)
