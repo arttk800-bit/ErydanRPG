@@ -117,8 +117,8 @@ func build(city):
  mat.roughness=1.
  start()
  # Main street, cross street and market square
- box(0,.008,0,1.66,.018,15,"a68b66")
- box(0,.009,0,13,.02,1.45,"ac916f")
+ box(0,.008,0,1.66,.018,23 if town else 13,"a68b66")
+ box(0,.009,0,22 if town else 11,.02,1.45,"ac916f")
  box(0,.01,0,4,.023,3.7,"ac916f")
  for k in 310:
   var x=rng.randf_range(-.78,.78)
@@ -144,11 +144,19 @@ func build(city):
     box(i*3.23,1.12,j*4.8,4.25,.1,.36,"59544d")
     box(i*5.64,.55,j*2.74,.26,1.1,3.6,ROCK)
  if town:
+  # Suburbs outside the keep, with a clear approach to the south gate.
+  for side in [-1,1]:
+   for k in [-2,-1,1,2]:
+    house(side*7.53,k*2.35,-side*PI*.5,1.94,1.62,rng.randf_range(1.12,1.84),rng.randi_range(0,3))
+    house(k*2.42,side*6.96,PI if side>0 else 0.,1.98,1.64,rng.randf_range(1.12,1.55),rng.randi_range(0,3))
+   for k in [-1,1]:
+    house(side*9.67,k*2.01,-side*PI*.5,2.4,1.51,1.05,1)
+    house(k*2.77,side*9.41,PI if side>0 else 0.,2.34,1.55,1.22,3)
   for k in [-1,1]:
    for i in 4:
     box(k*5.34,.22+i*.04,k*(.06+i*.43),.47,.36+i*.08,.39,"735038")
     box(k*5.34,.33+i*.055,k*(.06+i*.43),.49,.044,.41,WOOD)
-  house(0,-4.58,0.,3.12,1.72,2.36,2)
+  house(0,-4.58,0.,3.12,1.72,3.15,2)
   for i in [-1,1]:
    tower(i*1.55,4.81)
    for k in [-1,1]:
@@ -185,7 +193,7 @@ func build(city):
    box(cos(a)*.89,sin(a)*.89,.04,.95,.23,.03,"ede0b7",a)
   sails=finish(self)
   sails.position=Vector3(3.49,1.66,4.49)
- for i in (18 if town else 9):walker(i)
+ for i in (32 if town else 9):walker(i)
 
 func walker(i):
  var root=Node3D.new()
@@ -208,9 +216,11 @@ func walker(i):
    limb.position=Vector3(signum*(.106 if arm else .046),.39 if arm else .22,0)
    limbs.append(limb)
  var lane=.59+rng.randf_range(-.1,.1)
- var end=rng.randf_range(3.4,6.6)
- var left=-4.1 if town else -3.64
+ var end=rng.randf_range(5.2,10.8) if town else rng.randf_range(3.4,6.3)
+ var left=-9.5 if town else -3.64
  var route=[Vector2(-lane,-lane),Vector2(left,-lane),Vector2(left,lane),Vector2(-lane,lane),Vector2(-lane,end),Vector2(lane,end),Vector2(lane,lane),Vector2(4.3,lane),Vector2(4.3,-lane),Vector2(lane,-lane),Vector2(lane,-3.3),Vector2(-lane,-3.3)]
+ if town and i%3==0:
+  route=[Vector2(-lane,10.4),Vector2(-lane,8.29),Vector2(-5.4,8.29),Vector2(-lane,8.29),Vector2(-lane,5.91),Vector2(-6.43,5.91),Vector2(-6.43,-5.91),Vector2(6.43,-5.91),Vector2(6.43,5.91),Vector2(lane,5.91),Vector2(lane,10.4)]
  if i%2:route.reverse()
  var k=i%route.size()
  var p=route[k].lerp(route[(k+1)%route.size()],rng.randf())

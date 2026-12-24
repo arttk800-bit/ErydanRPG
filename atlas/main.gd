@@ -5,8 +5,8 @@ const PRESETS=[
  [Vector2(-7,-77),70.,-.74,19.],
  [Vector2(16,123),70.,2.8,33.],
  [Vector2(0,-11),527.,0.,81.],
- [Terrain.SITES[0],14.5,.29,39.],
- [Terrain.SITES[1],14.,-.45,32.]
+ [Terrain.SITES[0],29.,.29,43.],
+ [Terrain.SITES[1],17.,-.45,34.]
 ]
 const CFG="user://atlas.cfg"
 const GOLD=Color("f1ce94")
@@ -25,7 +25,10 @@ var shop=-1
 var note=""
 var tap=-100
 var tap_start=Vector2.ZERO
-var prefs={"cap":2,"coins":20,"grain":0,"quality":1,"motion":true,"shadows":true,"fps":false,"time":0}
+var pixel=ColorRect.new()
+var company=preload("res://company.gd").new()
+var follow=false
+var prefs={"pixel":false,"camp":Vector2(-11,10),"cap":2,"coins":20,"grain":0,"quality":1,"motion":true,"shadows":true,"fps":false,"time":0}
 var focus=Vector2.ZERO
 var yaw=0.0
 var pitch=40.
@@ -59,6 +62,11 @@ func _ready():
  var cfg=ConfigFile.new()
  if cfg.load(CFG)==OK:
   for k in prefs:prefs[k]=cfg.get_value("graphics",k,prefs[k])
+ pixel.material=ShaderMaterial.new()
+ pixel.material.shader=preload("res://pixel.gdshader")
+ pixel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ add_child(pixel)
+ pixel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(hud)
  hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  hud.draw.connect(paint)
@@ -73,6 +81,11 @@ func _ready():
   village.position=Vector3(point.x,terrain.altitude(point.x,point.y),point.y)
   village.build(i==0)
   towns.append(village)
+ terrain.add_child(company)
+ company.setup(terrain)
+ if not test and not capture and company.available(Vector2i(prefs.camp.round())):
+  company.point=prefs.camp
+  company.pose(0.)
  progress=.12
  var we=WorldEnvironment.new()
  env.background_mode=Environment.BG_SKY
@@ -113,6 +126,7 @@ func _ready():
  if test:call_deferred("checks")
 
 func graphics():
+ pixel.visible=prefs.pixel
  var q=prefs.quality
  get_viewport().scaling_3d_scale=[.59,.78,1.][q]
  Engine.max_fps=CAPS[prefs.cap]
@@ -132,11 +146,13 @@ func graphics():
  if not test and not capture:save_prefs()
 
 func save_prefs():
+ prefs.camp=company.point
  var cfg=ConfigFile.new()
  for k in prefs:cfg.set_value("graphics",k,prefs[k])
  cfg.save(CFG)
 
 func preset(index,instant=false):
+ follow=false
  active=index
  goal=PRESETS[index][0]
  zoom=PRESETS[index][1]
@@ -187,7 +203,13 @@ func camera_step(dt):
 func _process(dt):
  if not loading:
   if not settings:
+   var arrival=company.march(minf(.1,dt))
+   if arrival>=0:
+    command(4+arrival)
+   if company.paused and prefs.camp!=company.point and not test and not capture:save_prefs()
+   if follow:goal=company.point
    camera_step(minf(.1,dt))
+   if not company.paused or company.timer>0:hud.queue_redraw()
    for village in towns:
     var close=camera.position.distance_squared_to(village.position)<4900
     if close:village.tick(minf(dt,.1))
@@ -202,6 +224,7 @@ func _process(dt):
 
 func _notification(what):
  if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+  if not loading and not test and not capture:save_prefs()
   fingers.clear()
   grabbed=-100
  if what==NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -233,18 +256,38 @@ func press(id,p,on):
    if not settings and not clean and tap_start.distance_to(p)<14:
     if shop>=0:command("close")
     else:
-     var ray=camera.project_ray_normal(p)
-     for i in 2:
-      var t=towns[i].position
-      if ray.y<-.01 and (camera.position+ray*((t.y-camera.position.y)/ray.y)).distance_to(t)<7.8:
-       command(4+i)
-       return
+     var hit=pick_ground(p)
+     if hit==Vector2.INF:company.alert("Выбери участок суши")
+     else:
+      for i in 2:
+       if hit.distance_to(Terrain.SITES[i])<(11.5 if i==0 else 7.):
+        command(4+i)
+        return
+      if company.at(hit).y<.12:company.alert("Выбери участок суши")
+      else:company.order(hit)
+     hud.queue_redraw()
   if id==grabbed:
    grabbed=-100
    for b in buttons:
     if b[0].has_point(p) and p.distance_to(anchor)<30:
      command(b[1])
      return
+
+func pick_ground(screen):
+ var ray=camera.project_ray_normal(screen)
+ var p=camera.project_ray_origin(screen)
+ var step=ray*.42
+ for i in 2450:
+  if p.y<0:return Vector2.INF
+  var flat=Vector2(p.x,p.z)
+  if absf(p.x)<255 and absf(p.z)<255 and p.y<=maxf(0,company.at(flat).y):
+   for j in 6:
+    step*=.5
+    p-=step
+    if p.y>maxf(0,company.at(Vector2(p.x,p.z)).y):p+=step
+   return Vector2(p.x,p.z)
+  p+=step
+ return Vector2.INF
 
 func drag(id,p):
  if not fingers.has(id):return
@@ -254,6 +297,7 @@ func drag(id,p):
  var delta=p-prev
  var height=hud.size.y
  if fingers.size()==1:
+  if tap==-100:follow=false
   var right=Vector2(cos(heading),-sin(heading))
   var down=Vector2(sin(heading),cos(heading))
   var units=2.*distance*tan(deg_to_rad(camera.fov*.5))/height
@@ -295,7 +339,34 @@ func _input(e):
 func command(id):
  match id:
   "close":shop=-1
+  "squad":
+   follow=true
+   active=-1
+   hint=0
+   goal=company.point
+   zoom=29.
+   tilt=48.
+  "go":
+   if company.order(company.GATES[shop],shop):
+    shop=-1
+    command("squad")
+   else:note=company.message
+  "formation":
+   company.formation=(company.formation+1)%3
+   company.pose(0.)
+   company.alert(["Клин","Шеренга","Колонна"][company.formation])
+  "pace":company.pace=(company.pace+1)%3
+  "pause":
+   if company.path.is_empty():company.alert("Коснись земли, чтобы идти")
+   else:company.paused=not company.paused
+  "stop":
+   company.halt()
+   company.alert("Отряд остановлен")
+  "pixel":
+   prefs.pixel=not prefs.pixel
+   graphics()
   "buy","sell":
+   if shop<0 or not company.near_gate(shop):return
    var price=5 if shop==0 else 3
    if id=="buy" and prefs.coins<price:note="Не хватает монет"
    elif id=="sell" and prefs.grain<1:note="Нет зерна для продажи"
@@ -306,6 +377,7 @@ func command(id):
     note="Куплен мешок зерна" if n>0 else "Продан мешок зерна"
     if not test and not capture:save_prefs()
   "rest":
+   if shop<0 or not company.near_gate(shop):return
    prefs.time=(prefs.time+1)%3
    note=["Наступил день","Закат","Сумерки"][prefs.time]
    graphics()
@@ -338,7 +410,8 @@ func label(s,p,sz=23,col=PAPER):
  hud.draw_string(f,base,s,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,col)
 
 func button(s,p,w,id,chosen=false):
- var rect=Rect2(p-Vector2(w*.5,32),Vector2(w,64))
+ var bh=55 if settings and w==279 else 64
+ var rect=Rect2(p-Vector2(w*.5,bh*.5),Vector2(w,bh))
  hud.draw_rect(rect,Color("28443ff1") if chosen else DARK)
  hud.draw_rect(rect,GOLD if chosen else Color("968568b9"),false,1.5)
  label(s,p,22,GOLD if chosen else PAPER)
@@ -363,10 +436,10 @@ func paint():
   hud.draw_rect(r,Color("111b1efc"))
   hud.draw_rect(r,GOLD,false,1.5)
   label("Настройки карты",m-Vector2(0,257),34,GOLD)
-  for i in 6:
-   var y=-186+i*68
-   label(["Детализация","Лимит FPS","Время суток","Тени","Ветер и волны","Счётчик FPS"][i],m+Vector2(-155,y))
-   button([["Низкая","Средняя","Высокая"][prefs.quality],str(CAPS[prefs.cap]),["День","Закат","Сумерки"][prefs.time],"Вкл." if prefs.shadows else "Выкл.","Вкл." if prefs.motion else "Выкл.","Вкл." if prefs.fps else "Выкл."][i],m+Vector2(164,y),279,["quality","cap","time","shadows","motion","fps"][i])
+  for i in 7:
+   var y=-200+i*62
+   label(["Рендер","Детализация","Лимит FPS","Время суток","Тени","Ветер и волны","Счётчик FPS"][i],m+Vector2(-155,y))
+   button(["Пиксельный" if prefs.pixel else "Обычный",["Низкая","Средняя","Высокая"][prefs.quality],str(CAPS[prefs.cap]),["День","Закат","Сумерки"][prefs.time],"Вкл." if prefs.shadows else "Выкл.","Вкл." if prefs.motion else "Выкл.","Вкл." if prefs.fps else "Выкл."][i],m+Vector2(164,y),279,["pixel","quality","cap","time","shadows","motion","fps"][i])
   button("Управление",m+Vector2(-220,244),199,"guide")
   button("Выйти",m+Vector2(0,244),196,"quit")
   button("К карте",m+Vector2(220,244),199,"settings",true)
@@ -395,6 +468,12 @@ func paint():
   label(NAMES[shop],c-Vector2(0,200),32,GOLD)
   label("Город · рынок" if shop==0 else "Деревня · мельница",c-Vector2(0,158),21)
   label("Монеты  %d    Зерно  %d" % [prefs.coins,prefs.grain],c-Vector2(0,113),23)
+  if not company.near_gate(shop):
+   label("Отряд за пределами поселения",c-Vector2(0,57),19)
+   button("Идти сюда",c+Vector2(0,18),304,"go",true)
+   label(note,c+Vector2(0,109),19,GOLD)
+   button("К карте",c+Vector2(0,193),304,"close")
+   return
   var price=5 if shop==0 else 3
   button("Купить зерно  −%d" % price,c-Vector2(0,56),304,"buy")
   button("Продать зерно  +%d" % price,c+Vector2(0,18),304,"sell")
@@ -402,9 +481,15 @@ func paint():
   label(note,c+Vector2(0,145),19,GOLD)
   button("К карте",c+Vector2(0,193),304,"close",true)
   return
+ draw_route()
+ button(["Клин","Шеренга","Колонна"][company.formation],Vector2(m.x-333,56),141,"formation")
+ button("Отряд · 5",Vector2(m.x-176,56),154,"squad",follow)
+ button("Дальше" if company.paused and not company.path.is_empty() else "Пауза",Vector2(m.x-22,56),138,"pause",company.paused)
+ button("×"+str(company.SPEED[company.pace]),Vector2(m.x+99,56),90,"pace")
+ button("Стоп",Vector2(m.x+216,56),128,"stop")
  for j in 6:
   button(["Долина","Озеро","Побережье","Обзор","Ирмград","Златое"][j],Vector2(m.x+(j-2.5)*182,h-58),170,j,j==active)
- if distance>23:
+ if distance>32:
   for i in 2:
    var pt=towns[i].position+Vector3.UP*3.
    if camera.is_position_behind(pt):continue
@@ -412,19 +497,57 @@ func paint():
    if loc.x<88 or loc.x>w-88 or loc.y<138 or loc.y>h-(214 if hint>0 else 136):continue
    if i==1 and loc.distance_to(camera.unproject_position(towns[0].position+Vector3.UP*3.)-Vector2(0,37))<155:continue
    button(NAMES[i],loc,149,4+i)
- if hint>0:
+ if company.timer>0:
+  hud.draw_rect(Rect2(m.x-232,h-173,464,60),DARK)
+  label(company.message,Vector2(m.x,h-143),22,GOLD)
+ elif hint>0:
   var r=Rect2(m.x-542,h-173,1084,60)
   hud.draw_rect(r,DARK)
-  label("Один палец — сдвиг карты. Два — масштаб и поворот. Веди оба вверх или вниз для наклона.",r.get_center(),21)
+  label("Касание земли — идти. Один палец — сдвиг. Два — масштаб, поворот и наклон.",r.get_center(),21)
+
+func draw_route():
+ var unit=company.at(company.point)+Vector3.UP*1.9
+ if not camera.is_position_behind(unit):
+  var loc=camera.unproject_position(unit)
+  hud.draw_colored_polygon([loc,loc+Vector2(-10,-16),loc+Vector2(10,-16)],GOLD)
+  hud.draw_circle(loc-Vector2(0,25),15,DARK)
+  label("5",loc-Vector2(0,25),18,GOLD)
+ for k in range(company.index,company.path.size()):
+  var pt=company.at(company.path[k])+Vector3.UP*.13
+  if camera.is_position_behind(pt):continue
+  var pos=camera.unproject_position(pt)
+  if k==company.path.size()-1:
+   hud.draw_arc(pos,14,0,TAU,32,GOLD,3.)
+   hud.draw_circle(pos,5,GOLD)
+  elif hud.get_rect().has_point(pos):hud.draw_circle(pos,2.8,GOLD)
 
 func frames():
  for i in ([4,1,0] if ui_preview else [4,5,0]):
   if ui_preview:
-   shop=0 if i==4 else -1
+   prefs.pixel=i==4
+   graphics()
+   shop=-1
+   if i==0:
+    company.order(company.GATES[1],1)
+    company.paused=true
    hint=0
    settings=i==1
    hud.queue_redraw()
   preset(i,true)
+  if not ui_preview and i==0:
+   company.order(company.GATES[1],1)
+   for k in 3000:
+    company.march(1./60)
+    if company.point.x>=21:break
+   company.paused=true
+   focus=company.point
+   goal=focus
+   distance=9.
+   zoom=distance
+   pitch=34.
+   tilt=pitch
+   yaw=-.6
+   heading=yaw
   camera_step(1)
   for j in 3:await get_tree().process_frame
   await RenderingServer.frame_post_draw
@@ -464,6 +587,25 @@ func checks():
  prefs.grain=0
  command(5)
  command("buy")
+ if prefs.grain!=0:bad+=1
+ for site in [1,0]:
+  if not company.order(company.GATES[site],site):
+   bad+=1
+   print("UNREACHABLE ",site)
+   continue
+  print("ROUTE ",site," ",company.path.size()," bridge ",company.path.has(Vector2(21,11)))
+  if not company.path.has(Vector2(21,11)):bad+=1
+  command("pause")
+  var old=company.point
+  company.march(.1)
+  if old!=company.point:bad+=1
+  command("pause")
+  var arrived=-1
+  for k in 8000:
+   arrived=company.march(1./60)
+   if arrived>=0:break
+  if arrived!=site or not company.paused:bad+=1
+  if site==1:command("buy")
  if prefs.grain!=1 or prefs.coins!=17:bad+=1
  command("close")
  command(4)
@@ -483,5 +625,24 @@ func checks():
    var pos=camera.position
    if pos.y<2.59 or pos.y>625.01 or pos.y<terrain.altitude(pos.x,pos.z)+1.6:bad+=1
   if i>=4 and camera.unproject_position(towns[i-4].position).distance_to(hud.size/2)>130:bad+=1
+ preset(0,true)
+ camera_step(1)
+ # A nearer hillside obscures this point from the valley preset.
+ var hidden=Vector2(-5,12)
+ var front=pick_ground(camera.unproject_position(company.at(hidden)))
+ if front==Vector2.INF or front.y<14 or front.y>16:bad+=1
+ var chosen=Vector2(7,18)
+ var picked=pick_ground(camera.unproject_position(company.at(chosen)))
+ print("PICK ",picked," ",chosen," ",company.available(Vector2i(chosen))," ",bad)
+ if picked.distance_to(chosen)>.3:bad+=1
+ if not company.order(chosen):bad+=1
+ command("formation")
+ command("formation")
+ command("formation")
+ if company.formation!=0:bad+=1
+ command("stop")
+ if not company.paused or not company.path.is_empty():bad+=1
+ command("pixel")
+ if pixel.visible!=prefs.pixel:bad+=1
  print("CAMERA_FAILURES ",bad)
  get_tree().quit(1 if bad else 0)
