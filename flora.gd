@@ -11,6 +11,13 @@ func in_corridor(p,radius):
  return false
 var rng=RandomNumberGenerator.new()
 var types=[]
+var grass=2
+func set_grass(level):
+ if grass==level:return
+ grass=level
+ for child in chunks.values():child.queue_free()
+ chunks.clear()
+ completed=[]
 var levels=[]
 var lod=0
 var completed=[]
@@ -71,9 +78,14 @@ func setup(image,grain):
   elif i==10:
    for j in 3:crown(Vector3(j*.18,.12,0),.32,.37,Color("69622a"),6)
   else:
-   for j in 9:
-    var p=Vector3(rng.randf_range(-.18,.18),0,rng.randf_range(-.18,.18))
-    tri(p,p+Vector3(.059,0,.03),p+Vector3(.083,rng.randf_range(.14,.37),0),Color("8f9044"))
+   for j in 13:
+    var angle=j*2.39
+    var ray=Vector3(cos(angle),0,sin(angle))
+    var p=ray*rng.randf_range(.03,.24)
+    var tangent=Vector3(-ray.z,0,ray.x)
+    var v=p+ray*.086+Vector3.UP*rng.randf_range(.19,.42)
+    var tint=Color("657730").lerp(Color("b4a250"),rng.randf())
+    tri(p-tangent*.038,p+tangent*.038,v,tint)
   st.set_material(undergrowth if i>=10 else material)
   types.append(st.commit())
  levels.append(types)
@@ -120,13 +132,14 @@ func scatter(key,amount=420):
   else:
    if h<.08 or p.y<125 or v.a<.21:continue
    if i<194:k=10
+   elif i>=420:size*=rng.randf_range(.60,1.17)
   var tr=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*size),Vector3(p.x,h-.04,p.y))
   if k<11 and in_corridor(p,.48+size*(.40 if k<7 else .96)):continue
   groups[k].append(tr)
  return groups
 func build(key,detail):
  var root=Node3D.new()
- var groups=scatter(key,420 if detail==0 else 162)
+ var groups=scatter(key,[194,420,810,1250][grass] if detail==0 else 162)
  for j in types.size():
   if groups[j].is_empty():continue
   var batch=MultiMesh.new()

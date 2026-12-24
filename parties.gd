@@ -3,6 +3,20 @@ const CLOTH=["c43f28","387bc2","cf902b","528057","914369"]
 var flora
 var night=0.
 var bands=[]
+var size_factor=1.
+var spacing=.89
+var shadows=true
+var snow=0.
+func resize_bands(number):
+ for id in bands.size():
+  var b=bands[id]
+  var n=number if number>0 else 5+(id*3)%5
+  if b.size==n:continue
+  b.size=n
+  if b.node!=null:
+   b.node.queue_free()
+   b.node=null
+   b.actors.clear()
 var costumes=[]
 var flags=[]
 var boot:Mesh
@@ -134,33 +148,34 @@ func advance(delta,focus,span):
  for b in bands:
   b.distance=fposmod(b.distance+delta*b.speed,b.length)
   var head=sample_at(b,b.distance)
-  if span>380. or head.distance_to(focus)>span*.95+11.:
+  if span>380. or head.distance_to(focus)>span*.95+b.size*spacing+2.:
    if b.node!=null:
     b.node.queue_free()
     b.node=null
     b.actors.clear()
    continue
   if b.node==null:spawn(b)
-  var base=Vector3(head.x,flora.height(head),head.y)
+  var base=Vector3(head.x,flora.height(head)+.035*snow,head.y)
   b.flag.position=base
-  b.flag.scale=Vector3.ONE*clampf(span/39.,1.,6.5)
+  b.flag.scale=Vector3.ONE*size_factor*clampf(span/39.,1.,6.5)
   b.flag.rotation.y=get_viewport().get_camera_3d().rotation.y
   b.light.visible=night>.01 and span<88.
   b.light.position=base+Vector3.UP
   b.light.light_energy=night*(3.4+.22*sin(b.distance*14.))
   for j in b.size:
    var actor=b.actors[j]
+   actor.scale=Vector3.ONE*size_factor
    actor.visible=span<108.
    if not actor.visible:
     actor.get_child(2).visible=false
     continue
-   var along=b.distance-j*.89
+   var along=b.distance-j*spacing
    var pt=sample_at(b,along)
    var dir=sample_at(b,along+.27)-sample_at(b,along-.27)
    var phase=along*9.+j*.3
-   actor.position=Vector3(pt.x,flora.height(pt)+.028*absf(sin(phase)),pt.y)
+   actor.position=Vector3(pt.x,flora.height(pt)+.035*snow+.028*size_factor*absf(sin(phase)),pt.y)
    actor.get_child(2).position=Vector3(pt.x,actor.position.y,pt.y)
-   actor.get_child(2).visible=span<80.
+   actor.get_child(2).visible=shadows and span<80.
    actor.rotation.y=atan2(dir.x,dir.y)
    actor.get_child(0).rotation.x=.55*sin(phase)
    actor.get_child(1).rotation.x=-.55*sin(phase)

@@ -1,0 +1,167 @@
+extends CanvasLayer
+const SAVE="user://display.cfg"
+const PAGES=["Графика","Погода","Отряды"]
+const KEYS=[["preset","shadow","texture","grass","pixels","effects","grade","fps"],["weather","snow","water","clock"],["count","scale","spacing"]]
+const FIELDS={
+ "preset":["Профиль",["Экономный","Средний","Высокий","Ультра","Вручную"]],
+ "shadow":["Тени",["Выкл.","Мягкие","Рельеф и лес"]],
+ "texture":["Текстуры",["Низкие","Средние","Высокие"]],
+ "grass":["Трава",["Выкл.","Редкая","Густая","Очень густая"]],
+ "pixels":["Высота рендера",["256 px","356 px","448 px","540 px"]],
+ "effects":["Частицы осадков",["Выкл.","Мало","Средне","Много"]],
+ "grade":["Фильтр «Сумерки»",["Выкл.","Мягкий","Полный"]],
+ "fps":["Лимит кадров",["30 FPS","45 FPS","60 FPS","90 FPS","120 FPS"]],
+ "weather":["Погода",["Авто","Ясно","Дождь","Снег","Метель"]],
+ "snow":["Снежный покров",["Выкл.","Вкл."]],
+ "water":["Лужи",["Выкл.","Вкл."]],
+ "clock":["Время суток",["Авто","Утро","Полдень","Вечер","Ночь"]],
+ "count":["Бойцов в отряде",["От 5 до 9","3","6","10","15","20"]],
+ "scale":["Рост пешек",["60 %","80 %","100 %","120 %"]],
+ "spacing":["Шаг колонны",["Плотный","Обычный","Свободный"]]}
+const PRESETS=[[0,0,0,0,1],[1,1,1,1,2],[2,2,2,2,2],[2,2,3,3,3]]
+var values={"preset":2,"shadow":2,"texture":2,"grass":2,"pixels":2,"effects":2,"grade":1,"fps":2,"weather":0,"snow":1,"water":1,"clock":0,"count":0,"scale":1,"spacing":1}
+var world
+var opened=false
+var launch=Button.new()
+var panel=PanelContainer.new()
+var rows=VBoxContainer.new()
+var tabs=[]
+var labels={}
+var page=0
+var ink=Color("f1e4c8")
+var gold=Color("eac780")
+var muted=Color("afbfbc")
+func box(bg,line):
+ var s=StyleBoxFlat.new()
+ s.bg_color=Color(bg)
+ s.border_color=Color(line)
+ s.set_border_width_all(1)
+ s.set_corner_radius_all(7)
+ return s
+func button(b,caption,callback):
+ b.text=caption
+ b.focus_mode=Control.FOCUS_NONE
+ b.custom_minimum_size=Vector2(62,58)
+ b.add_theme_font_size_override("font_size",24)
+ b.add_theme_color_override("font_color",ink)
+ b.add_theme_stylebox_override("normal",box("1a2829fa","52615c"))
+ b.add_theme_stylebox_override("hover",box("273737","b09a6b"))
+ b.add_theme_stylebox_override("pressed",box("53442f","eac780"))
+ b.pressed.connect(callback)
+ return b
+func label(t,color,sz=23):
+ var l=Label.new()
+ l.text=t
+ l.add_theme_color_override("font_color",color)
+ l.add_theme_font_size_override("font_size",sz)
+ return l
+func setup(scene):
+ world=scene
+ layer=5
+ var config=ConfigFile.new()
+ if config.load(SAVE)==OK:
+  for k in values:values[k]=clampi(int(config.get_value("graphics",k,values[k])),0,FIELDS[k][1].size()-1)
+ add_child(launch)
+ button(launch,"",toggle)
+ launch.icon=load("res://gear.svg")
+ launch.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ launch.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+ launch.offset_left=-100
+ launch.offset_right=-24
+ launch.offset_top=19
+ launch.offset_bottom=91
+ add_child(panel)
+ panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+ panel.offset_left=-696
+ panel.offset_right=-18
+ panel.offset_top=12
+ panel.offset_bottom=-12
+ var bg=box("101a1afa","a68b5c")
+ bg.content_margin_left=22
+ bg.content_margin_right=22
+ bg.content_margin_top=12
+ bg.content_margin_bottom=12
+ panel.add_theme_stylebox_override("panel",bg)
+ panel.hide()
+ var layout=VBoxContainer.new()
+ layout.add_theme_constant_override("separation",10)
+ panel.add_child(layout)
+ var bar=HBoxContainer.new()
+ layout.add_child(bar)
+ var title=label("Настройки",gold,31)
+ title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ bar.add_child(title)
+ bar.add_child(button(Button.new(),"  Готово  ",toggle))
+ var nav=HBoxContainer.new()
+ nav.add_theme_constant_override("separation",8)
+ layout.add_child(nav)
+ for i in PAGES.size():
+  var b=button(Button.new(),PAGES[i],show_page.bind(i))
+  b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  nav.add_child(b)
+  tabs.append(b)
+ layout.add_child(rows)
+ rows.add_theme_constant_override("separation",6)
+ show_page(0)
+ apply()
+func toggle():
+ opened=!opened
+ panel.visible=opened
+ launch.visible=!opened
+ world.fingers.clear()
+ world.reset_pair()
+func show_page(i):
+ page=i
+ for j in tabs.size():
+  tabs[j].add_theme_stylebox_override("normal",box("4b3b27","d8b576") if i==j else box("1a2829","52615c"))
+ for child in rows.get_children():
+  rows.remove_child(child)
+  child.queue_free()
+ labels.clear()
+ for k in KEYS[i]:
+  var line=HBoxContainer.new()
+  rows.add_child(line)
+  var title=label(FIELDS[k][0],ink)
+  title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  line.add_child(title)
+  line.add_child(button(Button.new(),"‹",adjust.bind(k,-1)))
+  var val=label(FIELDS[k][1][values[k]],gold,22)
+  val.custom_minimum_size.x=204
+  val.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  labels[k]=val
+  line.add_child(val)
+  line.add_child(button(Button.new(),"›",adjust.bind(k,1)))
+ if i!=0:
+  var note=label("Автосмена каждые 45 секунд.\nСнег и лужи появляются постепенно." if i==1 else "Масштаб и численность общие для всех отрядов.\nНа дальней карте видны только знамёна.",muted,21)
+  rows.add_child(HSeparator.new())
+  rows.add_child(note)
+func adjust(k,dir):
+ values[k]=posmod(values[k]+dir,FIELDS[k][1].size())
+ if k=="preset" and values[k]<4:
+  for j in 5:values[KEYS[0][j+1]]=PRESETS[values[k]][j]
+ elif k in KEYS[0].slice(1,6):values.preset=4
+ for key in labels:labels[key].text=FIELDS[key][1][values[key]]
+ apply()
+ var config=ConfigFile.new()
+ for key in values:config.set_value("graphics",key,values[key])
+ config.save(SAVE)
+func apply():
+ Engine.max_fps=[30,45,60,90,120][values.fps]
+ world.pixels=[256,356,448,540][values.pixels]
+ world.resize()
+ world.mat.set_shader_parameter("shade_mode",values.shadow)
+ world.grade.set_shader_parameter("strength",[0.,.56,1.][values.grade])
+ for m in [world.mat,world.flora.material,world.flora.undergrowth]:
+  m.set_shader_parameter("bias",[2.,1.,0.][values.texture])
+ world.flora.set_grass(values.grass)
+ world.weather.density=[0.,.36,.79,1.32][values.effects]
+ world.weather.mode=values.weather
+ world.weather.puddles=values.water==1
+ world.weather.accumulation=values.snow==1
+ world.running_clock=values.clock==0
+ if values.clock:world.hour=[0.,8.25,12.,17.2,22.][values.clock]
+ world.parties.shadows=values.shadow!=0
+ world.parties.size_factor=[.6,.8,1.,1.2][values.scale]
+ world.parties.contact.set_shader_parameter("scale_factor",world.parties.size_factor)
+ world.parties.spacing=[.70,.96,1.26][values.spacing]*world.parties.size_factor
+ world.parties.resize_bands([0,3,6,10,15,20][values.count])

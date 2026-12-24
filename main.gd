@@ -23,6 +23,11 @@ var terrain:Image
 var sky=DirectionalLight3D.new()
 var parties=preload("res://parties.gd").new()
 var hour=8.25
+var grade=ShaderMaterial.new()
+var weather=preload("res://weather.gd").new()
+var options=preload("res://options.gd").new()
+var pixels=356
+var running_clock=true
 const DAY_SECONDS=360.0
 
 func light_at(time):
@@ -36,10 +41,13 @@ func light_at(time):
  var dir=Vector3(sin(azimuth)*cos(angle),sin(angle),-cos(azimuth)*cos(angle))
  sky.look_at(sky.global_position-dir)
  sky.light_color=Color("88a8ef").lerp(Color("ffa057").lerp(Color("fff2d6"),high),daylight)
- sky.light_energy=lerpf(.24,1.75,daylight)
+ var cloud=clampf(weather.rain*.73+weather.snow*.53+weather.gale*.35,0.,1.)
+ sky.light_energy=lerpf(.24,1.61,daylight)*(1.-.59*cloud)
+ grade.set_shader_parameter("daylight",daylight)
+ mat.set_shader_parameter("cloud",cloud)
  var env=camera.environment
  env.ambient_light_color=Color("607faf").lerp(Color("98aec8").lerp(Color("b1c8da"),high),daylight)
- env.ambient_light_energy=lerpf(.43,.54,daylight)
+ env.ambient_light_energy=lerpf(.43,.54,daylight)+.19*cloud*daylight
  mat.set_shader_parameter("sun",dir)
  mat.set_shader_parameter("daylight",daylight)
  parties.contact.set_shader_parameter("sun",dir)
@@ -51,9 +59,10 @@ func _ready():
  display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  display.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  display.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
- var grade=ShaderMaterial.new()
+
  grade.shader=preload("res://dusk.gdshader")
  display.material=grade
+ display.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(display)
  add_child(vp)
  vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -76,7 +85,7 @@ func _ready():
  sky.rotation_degrees=Vector3(-42,-53,0)
  sky.light_color=Color(1,.883,.71)
  sky.light_energy=1.06
- sky.shadow_enabled=true
+ sky.shadow_enabled=false
  sky.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
  sky.shadow_bias=.012
  sky.shadow_normal_bias=.075
@@ -95,19 +104,25 @@ func _ready():
  mesh.subdivide_width=299
  land.mesh=mesh
  land.material_override=mat
- land.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+ land.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  land.extra_cull_margin=110
  vp.add_child(land)
  vp.add_child(flora)
  flora.setup(terrain,mat.get_shader_parameter("grain"))
  vp.add_child(parties)
  parties.setup(flora,mat.get_shader_parameter("field"))
+ add_child(weather)
+ weather.setup(self)
+ add_child(options)
+ options.setup(self)
+ weather.step(0.)
  light_at(hour)
  update_camera(1.0)
 
 func resize():
  var a=get_viewport().get_visible_rect().size.aspect()
- vp.size=Vector2i(round(356*a),356)
+ vp.size=Vector2i(round(pixels*a),pixels)
+ grade.set_shader_parameter("grid",Vector2(vp.size))
 
 func update_camera(delta):
  var f=1.-exp(-delta*13.)
@@ -132,8 +147,7 @@ func update_camera(delta):
  var dist=50.+span*.95
  camera.position=center+Vector3(sin(view_yaw)*cos(a),sin(a),cos(view_yaw)*cos(a))*dist
  camera.look_at(center)
- sky.directional_shadow_max_distance=dist+span
- sky.shadow_enabled=span<155.
+
  var side=camera.size*sqrt(1.+pow(1./(aspect*sin(a)),2.))+minf(72.,span*.6)
  var step=side/300.
  land.scale=Vector3(side,1,side)
@@ -143,7 +157,8 @@ func update_camera(delta):
 func _process(delta):
  apply_pair()
  update_camera(minf(delta,.08))
- light_at(hour+delta*24./DAY_SECONDS)
+ weather.step(minf(delta,.25))
+ light_at(hour+delta*24./DAY_SECONDS if running_clock else hour)
  parties.advance(delta,focus,span)
 
 func pan(d):
@@ -191,6 +206,8 @@ func _notification(what):
   reset_pair()
 
 func _input(e):
+ if options.opened:return
+ if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed and options.launch.get_global_rect().has_point(e.position):return
  if e is InputEventScreenTouch and e.double_tap and e.pressed and fingers.is_empty():
   if span>750.:
    var offset=(e.position/get_viewport().get_visible_rect().size-Vector2(.5,.5))*Vector2(camera.size,camera.size/vp.size.aspect())

@@ -22,7 +22,7 @@ func test():
   assert(patrols.bands[0].actors.size()==5)
   assert(patrols.bands[1].actors.size()==8)
   assert(patrols.bands[1].light.visible==(clock==22.))
-  assert(world.sky.shadow_enabled)
+  assert(not world.sky.shadow_enabled and world.parties.shadows)
  patrols.advance(1.,world.focus,500.)
  for b in patrols.bands:assert(b.node==null)
  print("PATROLS OK ",count," samples, min height ",lowest)
