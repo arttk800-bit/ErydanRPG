@@ -14,7 +14,7 @@ func tap(p):
   event.pressed=v
   ui.handle(event)
 func sample(job):
- var sim=preload("res://encounter.gd").new(world.parties.nav,world.flora)
+ var sim=preload("res://battle.gd").new(world.parties.nav,world.flora)
  sim.start(job)
  return sim
 func go():
@@ -22,7 +22,6 @@ func go():
  root.add_child(world)
  world.set_process(false)
  ui=world.hero_ui
- ui.sim.large=false
  await process_frame
  await process_frame
  tap(ui.size*.5+Vector2(105,-8))
@@ -46,10 +45,7 @@ func go():
  ui.tick(.25)
  verify(sim.time==t,"Pause")
  ui.action("Играть")
- tap(ui.screen(sim.people[1].pos,.54))
- verify(sim.hero.id==0 and sim.hero.foe==-1,"No companion possession")
- ui.tactics("Стоять")
- verify(sim.order=="Стоять","Hold order")
+ verify(sim.hero.id==0 and sim.squads.size()==2,"Solo start")
  for j in 4:
   for key in sim.KITS[j]:
    var test=sample(j)
@@ -57,54 +53,40 @@ func go():
    verify(test.request(key,h.pos+Vector2.LEFT*2.,0),key+" request")
    test.advance(1.3)
    verify(test.cooldown.has(key),key+" cooldown")
+ var idle=sample(2)
+ idle.advance(90.)
+ for a in idle.people:verify(a.hp==a.maxhp,"No forced combat")
+ verify(not idle.front and not idle.ended,"Idle world")
+ for index in [1,2]:
+  var run=sample(0)
+  run.target_hero(run.people[index])
+  run.advance(22.)
+  var active=run.bands[index-1]
+  verify(active.alert and active.ids.size()==(1 if index==1 else 3),"Isolated roadside encounter")
+  verify(not run.bands[2-index].alert and not run.front,"No cross-activation")
+  for id in range(5,11):verify(run.people[id].hp==run.people[id].maxhp,"Allies stayed at camp")
+  verify(run.hero.state==1,"Hero can lose")
+  run.correct(0,"Рядом")
+  run.correct(1,"Рядом")
+  run.advance(24.)
+  verify(run.hero.hp>0.,"Rescue after defeat")
+ var roam=sample(1)
+ roam.hurt(roam.hero,roam.people[1],200.)
+ roam.advance(32.)
+ verify(roam.people[1].state==1 and not roam.ended,"No bleed timer or victory freeze")
+ roam.hurt(roam.hero,roam.people[1],1.)
+ verify(roam.people[1].state==2,"Second hit kills")
+ verify(roam.move_hero(Vector2(417,456)),"Travel beyond encounters")
+ roam.advance(15.)
+ verify(roam.hero.pos.distance_to(Vector2(417,456))<.2,"Free travel")
  var mage=sample(2)
- var friend=mage.people[1]
- mage.command("Стоять")
- verify(mage.request("Огнешар",friend.pos),"Fireball")
- mage.advance(1.1)
- verify(friend.hp<friend.maxhp and mage.hero.hp<mage.hero.maxhp,"Blast ally + self")
- var bow=sample(1)
- bow.command("Стоять")
- bow.launch(bow.hero,"Стрела",bow.hero.pos+Vector2(3,-3),18.)
- bow.advance(.25)
- verify(bow.people[1].hp==105.,"Arrow clears intermediate ally")
- var battle=sample(2)
- battle.advance(12.)
- verify(battle.patrol_entered and not battle.patron_angry,"Reinforcements")
- var guard=battle.people[8]
- battle.hurt(battle.people[3],guard,100.)
- verify(guard.state==1,"Down")
- verify(battle.request("Лечение",guard.pos,guard.id),"Heal request")
- battle.advance(.7)
- verify(battle.aided==1 and guard.state==0 and guard.hp>0,"Revive patrol")
- battle.hurt(battle.hero,guard,10.)
- verify(battle.patron_angry,"Retaliation")
- var fatal=sample(0)
- fatal.hurt(fatal.people[3],fatal.hero,200.)
- for a in fatal.people:
-  if a!=fatal.hero:a.stun=50.
- fatal.advance(30.)
- verify(not fatal.ended and fatal.hero.state==1,"No timed death")
- fatal.hurt(fatal.people[3],fatal.hero,1.)
- verify(fatal.ended and fatal.hero.state==2,"Death on second hit")
- var loyal=sample(2)
- loyal.hurt(loyal.hero,loyal.people[1],200.)
- loyal.hurt(loyal.hero,loyal.people[1],1.)
- verify(loyal.mutiny and loyal.stance=="Не атаковать","Refusal after ally execution")
- verify(sim.people.size()==40,"40 participants")
- var auto=sample(2)
- auto.targeting=1
- auto.think(auto.hero)
- verify(auto.hero.foe==auto.closest(auto.hero,8.5),"Nearest")
- auto.targeting=2
- auto.target_hero(auto.people[4])
- auto.think(auto.hero)
- verify(auto.hero.foe==4,"Manual target priority")
- ui.action("Приказы")
- ui.tactics("Огонь")
- sim.think(sim.people[1])
- verify(sim.people[1].foe==-1,"No attack")
- ui.tactics("Герой")
+ verify(mage.request("Огнешар",mage.hero.pos+Vector2.LEFT),"Blast")
+ mage.advance(1.2)
+ verify(mage.hero.hp<mage.hero.maxhp,"Self damage")
+ var lethal=sample(0)
+ lethal.hurt(lethal.people[1],lethal.hero,200.)
+ lethal.hurt(lethal.people[1],lethal.hero,1.)
+ verify(lethal.ended and lethal.hero.state==2,"Hero death")
  ui.movement=1
  ui.aiming=1
  await process_frame
@@ -122,9 +104,6 @@ func go():
  verify(not sim.cast.is_empty() and ui.mover==0,"Stick cast")
  touch(0,base,false)
  verify(sim.stick==Vector2.ZERO,"Release")
- var full=sample(2)
- full.advance(120.)
- verify(full.ended and full.patrol_entered and not full.patron_angry,"Full encounter, no unintended patrol fight")
  verify(ui.icons.size()>=sim.SKILLS.size(),"All icons")
  if not failed:print("HERO TESTS OK")
  quit(1 if failed else 0)
