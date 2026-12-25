@@ -1,355 +1,294 @@
 extends "res://encounter.gd"
-const NAMES=["Щитоносцы","Пехота","Лучники","Конница","Маги","Лекари"]
-const FORMS=["Линия","Колонна","Стена","Клин","Россыпь","Каре"]
-const BEHAVIOR=["Оборона","Агрессия","Осторожно","Свобода","Строго"]
-const CAMP=Vector2(443,468)
-const RIDGE=Vector2(431,468)
-const DUEL=Vector2(424,455)
-const TRIO=Vector2(445,455)
-var squads=[]
-func _init(pathfinder,terrain):
- super(pathfinder,terrain)
- buildings.append_array([Vector2(446,467),Vector2(446,469.5)])
-var reports=[]
-var bands=[]
-var front=false
-var next_plan=0.
-var battles_won=0
-var hp_table=[104,86,76,88]
-func start(job):
- hero=spawn("Герой",0,job,START,hp_table[job])
- spawn_band(DUEL,[0],["Скиталец"])
- spawn_band(TRIO,[3,0,1],["Тень","Клык","Вереск"])
- var busy=[]
- for i in 2:
-  var ids=[]
-  for j in (4 if i==0 else 2):
-   var q=CAMP+Vector2(i*1.6,(j-(1.5 if i==0 else .5))*.96)
-   var a=spawn(["Бран","Радек","Крис","Герд","Ида","Сивый"][4*i+j],0,i,vacant(q,busy),hp_table[i])
-   ids.append(a.id)
-  group(i+1,ids)
- spawn_band(RIDGE,[0,3,0,3,1,1],["Север","Сыч","Горн","Дрозд","Ветер","Рыжий"])
- for g in squads:
-  g.auto=true
-  g.home=people[g.leader].pos
-  g.intent=""
-  g.changed=0.
-  g.reason=""
-  report(g,"держим лагерь")
- note("На западе одиночка, на востоке трое")
-func spawn_band(origin,jobs,names):
- var ids=[]
- var busy=[]
- for i in jobs.size():
-  var pt=origin+Vector2(-floori(i/4.)*1.15,(i%4-(mini(4,jobs.size()-4*floori(i/4.))-1)*.5)*.98)
-  var a=spawn(names[i],1,jobs[i],vacant(pt,busy),hp_table[jobs[i]])
-  a.band=bands.size()
-  a.home=a.pos
-  a.face=Vector2.RIGHT
-  ids.append(a.id)
- bands.append({"ids":ids,"center":origin,"alert":false,"done":false})
-func report(g,text):
- var line=people[g.leader].title+"  ·  "+text
- if g.reason==line:return
- g.reason=line
- reports.push_front({"line":line,"time":time,"index":squads.find(g)})
- if reports.size()>24:reports.pop_back()
-func switch_mode(on):
- if commanding==on:return
- commanding=on
- stop()
- hero.rushing=false
- hero.think=0.
- stopped=on
- for g in squads:
-  g.auto=not on
-  g.intent=""
-  g.changed=0.
-  if on:report(g,"жду приказа")
-  else:report(g,"принимаю командование")
- next_plan=0.
-func rally():
- if front or bands[2].done:return
- front=true
- bands[2].alert=true
- note("У южного лагеря начался бой")
- next_plan=0.
-func correct(index,cmd):
- if ended or mutiny:return
- var g=squads[index]
- if cmd=="Доверить":
-  g.auto=true
-  g.intent=""
-  g.changed=0.
-  next_plan=0.
-  report(g,"командую сам")
+const SAVE="user://wanderer17.dat"
+const DUEL=Vector2(423,455)
+const ATTR=["Сила","Ловкость","Стойкость","Разум"]
+const BASE=[[4,2,4,1],[2,5,2,2],[1,2,3,5],[3,4,2,2]]
+const PLANS=["Костёр","Палатка","Сундук","Изба"]
+const COST=[2,4,3,10]
+const RAD=[.46,.92,.54,1.35]
+const PURPOSE=["Отдых у огня · +20 здоровья","Сон · +45 здоровья","Запас брёвен вне рюкзака","Полный отдых и восстановление"]
+const WEAPONS=["Меч","Лук","Посох","Кинжал"]
+var sex=0
+var stats=[]
+var pack={"Брёвна":0,"Провизия":3}
+var sites=[]
+var work={}
+var last_cut={}
+var revision=0
+var hits={}
+var enemy_awake=false
+var wood_limit=12
+var duel_won=false
+func start(job,title="Странник",gender=0,bonus=[0,0,0,0]):
+ sex=gender
+ stats=BASE[job].duplicate()
+ for i in 4:stats[i]+=bonus[i]
+ hero=spawn(title,0,job,START,72+8*stats[2])
+ hero.speed=2.33+.095*stats[1]
+ hero.damage=9.+stats[[0,1,3,1][job]]
+ hero.regen=4.+stats[2]*.7
+ hero.focus=2.+stats[3]*.5
+ wood_limit=8+stats[0]*2
+ spawn("Скиталец",1,0,DUEL,104)
+ note("Топор — рубка   ·   На западе ждёт дуэль")
+func alert():
+ return hero!=null and not people[1].state and (hero.pos.distance_to(people[1].pos)<7. or enemy_awake)
+func think(a):
+ if a==hero:
+  if work.is_empty():super.think(a)
   return
- var pt=g.home if cmd=="Отход" else hero.pos
- var mark=-1
- if cmd=="В атаку":
-  if hero.foe>=0 and not people[hero.foe].state:mark=hero.foe
-  else:mark=closest(hero,8.)
- issue([index],cmd,pt,Vector2.LEFT,0.,mark)
-func decide(index):
- var g=squads[index]
- var ids=alive(g)
- if ids.is_empty() or not g.auto or mutiny:return
- var leader=people[g.leader]
- var contact=closest(leader,7.)
- var foe=contact
- if foe<0 and front and not bands[2].done:
-  for id in bands[2].ids:
-   if not people[id].state:
-    foe=id
-    break
- var cmd="Стоять"
- var target=leader.pos
- var why="удерживаем рубеж"
- if foe>=0:
-  var b=people[foe]
-  var dist=leader.pos.distance_to(b.pos)
-  if (ids.size()==1 and g.ids.size()>1 and leader.hp<leader.maxhp*.45):
-   cmd="Отход"
-   target=g.home+Vector2.RIGHT*1.8
-   why="отступаем к лагерю"
-  elif g.kind==2 and dist<3.:
-   cmd="Отход"
-   target=leader.pos+b.pos.direction_to(leader.pos)*3.8
-   why="разрываем дистанцию"
-  elif g.kind==2 and dist<=7.8:
-   why="стреляем с места"
-  else:
-   cmd="В атаку"
-   why="сближаемся для выстрела" if g.kind==2 else "цель — "+b.title
- if g.intent==cmd and (cmd!="В атаку" or g.mark==foe):return
- if time<g.changed:return
- issue([index],cmd,target,Vector2.LEFT,0.,foe if cmd=="В атаку" else -1,true)
- g.intent=cmd
- g.changed=time+2.
- report(g,why)
-func world_step():
- for i in bands.size():
-  var band=bands[i]
-  if band.done:continue
-  var living=false
-  var nearby_enemy=false
-  for id in band.ids:
-   var a=people[id]
-   if a.state:continue
-   living=true
-   if closest(a,6.8)>=0 or time-a.hit<1.:nearby_enemy=true
-  if not living:
-   band.done=true
-   battles_won+=1
-   note(["Одиночка повержен","Путь на восток свободен","Южный лагерь в безопасности"][i])
-  elif nearby_enemy:
-   band.alert=true
-   if i==2:rally()
- if hero.pos.distance_to(CAMP)<5.2:rally()
- for g in squads:
-  var old=g.leader
-  var ids=alive(g)
-  if not ids.is_empty() and g.leader!=old:report(g,"принимаю командование")
- if not commanding and time>=next_plan:
-  for i in squads.size():decide(i)
-  next_plan=time+.85
-func withdraw(a):
- a.foe=-1
- var id=closest(a,6.5)
- if id<0:
-  a.path.clear()
-  return
- var away=people[id].pos.direction_to(a.pos)
- var best=-INF
- var dest=a.pos
- for angle in [0.,.75,-.75,1.4,-1.4,2.,-2.]:
-  var q=a.pos+away.rotated(angle)*3.
-  if nav.dry(q) and nav.clear_segment(a.pos,q):
-   var score=4.*cos(angle)
-   for b in people:
-    if b.side==1 and not b.state:
-     score-=3.*maxf(0.,8.-q.distance_to(b.pos))
-   if score>best:
-    best=score
-    dest=q
- if dest!=a.pos:path(a,dest)
- else:a.path.clear()
-func hostile(a):
- var band=bands[a.band]
- var id=closest(a,6.8)
- if band.alert:
-  if a.band==2:id=closest(a,22.)
-  elif not hero.state and hero.pos.distance_to(a.pos)<16. and (id<0 or hero.pos.distance_to(a.pos)<people[id].pos.distance_to(a.pos)):
-   id=hero.id
- if id<0 or a.pos.distance_to(a.home)>23.:
+ a.think=time+.26
+ var d=hero.pos.distance_to(a.pos)
+ enemy_awake=not hero.state and (d<6.4 or (d<16. and (enemy_awake or time-a.hit<2.)))
+ if not enemy_awake:
   a.foe=-1
-  if a.pos.distance_to(a.home)>.5:path(a,a.home)
+  if a.pos.distance_to(DUEL)>.5:path(a,DUEL)
   else:a.path.clear()
   return
- band.alert=true
- if a.band==2:rally()
- a.foe=id
- var b=people[id]
- var d=a.pos.distance_to(b.pos)
- if a.job==0 and d<2. and time>a.get("brace",0.):
+ a.foe=hero.id
+ if d<2. and time>=a.get("brace",0.):
   a.guard=time+1.6
   a.brace=time+9.
- if ranged(a) and d<2.7:
-  var q=a.pos+b.pos.direction_to(a.pos)*2.6
-  if nav.clear_segment(a.pos,q):
-   path(a,q)
+ if d<1.23 and nav.clear_segment(a.pos,hero.pos):a.path.clear()
+ elif not path(a,hero.pos):a.path.clear()
+func world_step():
+ if people[1].state and not duel_won:
+  duel_won=true
+  note("Скиталец повержен")
+ if hero.state:
+  interrupt()
+  ended=true
+  result="Поражение"
+func interrupt():
+ if not work.is_empty():
+  work.clear()
+  stop()
+func eat():
+ if pack["Провизия"]<=0 or hero.hp>=hero.maxhp or hero.state:return false
+ pack["Провизия"]-=1
+ heal(hero,24.)
+ return true
+func refresh_edges(p,r):
+ var center=Vector2i((p*2.).round())
+ var extent=ceili(r*2.)+3
+ for y in range(maxi(1,center.y-extent),mini(2047,center.y+extent+1)):
+  for x in range(maxi(1,center.x-extent),mini(3071,center.x+extent+1)):
+   var at=y*3072+x
+   var bits=0
+   var q=nav.point(at)
+   if nav.dry(q):
+    for d in 8:
+     if nav.clear_segment(q,nav.point(at+nav.STEP[d])):bits|=1<<d
+   nav.edges[at]=bits
+func refresh_map():
+ for p in land.felled:refresh_edges(p,1.)
+ for p in buildings:refresh_edges(p,1.6)
+ for site in sites:
+  if site.built:refresh_edges(site.pos,RAD[site.type])
+ if hero and nav.kind(hero.pos)==2 and not nav.frozen:
+  for radius in 80:
+   for direction_index in 24:
+    var q=hero.pos+Vector2.from_angle(direction_index*TAU/24.)*radius*.5
+    if nav.dry(q):
+     hero.pos=q
+     stop()
+     note("Лёд растаял. Герой выбрался на берег.")
+     return
+func clear_trunk(tree):
+ var p=tree.pos
+ land.remove_tree(p)
+ var other=[]
+ var center=Vector2i((p/16.).floor())
+ for dy in [-1,0,1]:
+  for dx in [-1,0,1]:
+   var groups=land.scatter(center+Vector2i(dx,dy),162)
+   for k in 10:
+    for t in groups[k]:
+     var scale=t.basis.x.length()
+     var q=Vector2(t.origin.x,t.origin.z)
+     if p.distance_to(q)>4. or (k>=7 and scale<.42):continue
+     other.append([q,.35+.24*scale if k<7 else .33+scale*1.25])
+ var radius=.35+.24*tree.transform.basis.x.length()
+ for i in range(-4,5):
+  for j in range(-4,5):
+   var cell=Vector2i((p*4.).round())+Vector2i(i,j)
+   var q=Vector2(cell)*.25
+   if q.distance_to(p)>radius or land.height(q)<.15:continue
+   if absf(land.height(q+Vector2.RIGHT*.5)-land.height(q-Vector2.RIGHT*.5))>1.3:continue
+   if absf(land.height(q+Vector2.DOWN*.5)-land.height(q-Vector2.DOWN*.5))>1.3:continue
+   var clear=true
+   for obj in other:
+    if obj[0].distance_to(q)<obj[1]:clear=false
+   for site in sites:
+    if site.pos.distance_to(q)<RAD[site.type]+.2:clear=false
+   for b in buildings:
+    if absf(q.x-b.x)<=1.3 and absf(q.y-b.y)<=1.1:clear=false
+   if clear:nav.cells[cell.y*6144+cell.x]=1
+ refresh_edges(p,radius)
+func blocked(kind,p):
+ var r=RAD[kind]
+ if p.distance_to(hero.pos)>10.:return "Выбери место ближе к герою"
+ for a in people:
+  if p.distance_to(a.pos)<r+.45:return "Слишком близко к персонажу"
+ for site in sites:
+  if p.distance_to(site.pos)<r+RAD[site.type]+.42:return "Место занято"
+ var h=land.height(p)
+ var n=ceili(r*4.)
+ for i in range(-n,n+1):
+  for j in range(-n,n+1):
+   var q=p+Vector2(i,j)*.25
+   if nav.kind(q)!=1:return "Место занято или в воде"
+   if absf(land.height(q)-h)>.34:return "Слишком крутой склон"
+ return ""
+func occupy(site):
+ var r=RAD[site.type]
+ var n=ceili(r*4.)
+ var c=Vector2i((site.pos*4.).round())
+ for i in range(-n,n+1):
+  for j in range(-n,n+1):nav.cells[(c.y+i)*6144+c.x+j]=0
+ refresh_edges(site.pos,r)
+ if site.type==3:buildings.append(site.pos)
+func approach(p,reach,preview=false):
+ if hero.pos.distance_to(p)<=reach:return true
+ var dir=p.direction_to(hero.pos)
+ for turn in [0.,.45,-.45,.95,-.95,1.6,-1.6,2.4,-2.4,PI]:
+  var q=p+dir.rotated(turn)*(reach-.16)
+  if not people[1].state and q.distance_to(people[1].pos)<7.:continue
+  if preview:
+   if nav.dry(q) and not nav.plan(hero.pos,q,3600).is_empty():return true
+   continue
+  if nav.dry(q) and path(hero,q):
+   hero.going=true
+   return true
+ if not preview:note("Нет безопасного подхода")
+ return false
+func begin(verb,obj):
+ if not available() or alert():
+  note("Сначала выйди из боя")
+  return false
+ if verb=="Рубить":
+  if land.felled.has(obj.pos):return false
+  if pack["Брёвна"]>=wood_limit:
+   note("Рюкзак полон")
+   return false
+ if verb=="Строить" and pack["Брёвна"]<=0:
+  note("Нужно хотя бы одно бревно")
+  return false
+ stop()
+ var reach=1.38 if verb=="Рубить" else RAD[obj.type]+1.05
+ if not approach(obj.pos,reach):return false
+ work={"verb":verb,"obj":obj,"reach":reach,"progress":0.,"wait":time+20.}
+ return true
+func place(kind,p):
+ var reason=blocked(kind,p)
+ if reason!="":
+  note(reason)
+  return false
+ var site={"type":kind,"pos":p,"built":0,"wood":0}
+ if not begin("Строить",site):return false
+ sites.append(site)
+ revision+=1
+ return true
+func complete(s):return s.built>=COST[s.type]
+func work_step():
+ var obj=work.obj
+ if hero.state or alert():
+  interrupt()
+  note("Работа прервана")
+  return
+ if hero.pos.distance_to(obj.pos)>work.reach:
+  if time>work.wait or hero.path.is_empty():
+   interrupt()
+   note("Не удалось подойти")
+  return
+ hero.path.clear()
+ hero.going=false
+ hero.face=hero.pos.direction_to(obj.pos)
+ var action=work.verb
+ if action=="Открыть":
+  interrupt()
+  return
+ var duration=.93-stats[0]*.06 if action=="Рубить" else (.65 if action=="Строить" else 3.)
+ if action!="Отдых" and stam<7.:return
+ work.progress+=DT/duration
+ if work.progress<1.:return
+ work.progress=0.
+ if action=="Отдых":
+  heal(hero,[20.,45.,0.,hero.maxhp][obj.type])
+  stam=100.
+  mana=100.
+  interrupt()
+  return
+ hero.swing=time
+ stam=maxf(0.,stam-7.)
+ effect(obj.pos,.42,"f7cc82",.28)
+ if action=="Рубить":
+  hits[obj.pos]=hits.get(obj.pos,0)+1
+  if hits[obj.pos]>=4:
+   clear_trunk(obj)
+   last_cut=obj
+   var count=mini(4,wood_limit-pack["Брёвна"])
+   pack["Брёвна"]+=count
+   revision+=1
+   interrupt()
+   note("Заготовлено брёвен · +%d"%count)
+ elif action=="Строить":
+  if pack["Брёвна"]<=0:
+   interrupt()
    return
- if d<=(8.5 if ranged(a) else 1.22) and (ranged(a) or nav.clear_segment(a.pos,b.pos)):
-  a.path.clear()
- elif a.path.is_empty() or a.path[-1].distance_to(b.pos)>.45:
-  if not path(a,b.pos):a.path.clear()
-func vacant(q,busy):
- for i in 240:
-  var p=q+Vector2.from_angle(2.4*i)*sqrt(i)*.27
-  if not nav.dry(p):continue
-  var ok=true
-  for b in busy:
-   if b.distance_squared_to(p)<.44:
-    ok=false
+  obj.built+=1
+  pack["Брёвна"]-=1
+  if obj.built==1:occupy(obj)
+  revision+=1
+  if complete(obj) or pack["Брёвна"]==0:
+   interrupt()
+   note(PLANS[obj.type]+" · "+("готово" if complete(obj) else "нужны брёвна"))
+func act(a):
+ super.act(a)
+ if a==hero and not work.is_empty():work_step()
+func store_wood(s,deposit):
+ if not complete(s) or s.type!=2 or hero.pos.distance_to(s.pos)>2.:return
+ var amount=pack["Брёвна"] if deposit else -mini(wood_limit-pack["Брёвна"],s.wood)
+ pack["Брёвна"]-=amount
+ s.wood+=amount
+ note("Брёвен в сундуке · %d"%s.wood)
+
+func save_game(file=SAVE):
+ if not available() or nav.kind(hero.pos)!=1 or alert() or not work.is_empty() or not cast.is_empty() or not shots.is_empty() or not areas.is_empty():return false
+ var f=FileAccess.open(file+".new",FileAccess.WRITE)
+ if f==null:return false
+ f.store_var({"v":17,"people":people,"stats":stats,"sex":sex,"pack":pack,"sites":sites,"trees":land.felled.keys(),"hits":hits,"time":time,"cooldown":cooldown,"mana":mana,"stam":stam})
+ f.flush()
+ var ok=f.get_error()==OK
+ f.close()
+ return ok and DirAccess.rename_absolute(ProjectSettings.globalize_path(file+".new"),ProjectSettings.globalize_path(file))==OK
+func restore(file=SAVE):
+ var f=FileAccess.open(file,FileAccess.READ)
+ if not f:return false
+ var data=f.get_var()
+ if not data is Dictionary or data.get("v",0)!=17:return false
+ people=data.people
+ hero=people[0]
+ stats=data.stats
+ sex=data.sex
+ pack=data.pack
+ sites=data.sites
+ hits=data.hits
+ time=data.time
+ cooldown=data.cooldown
+ mana=data.mana
+ stam=data.stam
+ wood_limit=8+stats[0]*2
+ duel_won=people[1].state!=0
+ for p in data.trees:
+  for t in land.trees_at(Vector2i((p/16.).floor())):
+   if p==t.pos:
+    clear_trunk(t)
     break
-  if ok:
-   busy.append(p)
-   return p
- return free_spot(q)
-func group(kind,ids):
- var g={"kind":kind,"name":NAMES[kind],"ids":ids,"mode":"Оборона","cmd":"Стоять","form":"Линия","face":Vector2.LEFT,"mark":-1,"anchor":people[ids[0]].pos,"width":0.,"silent":false,"leader":ids[0]}
- for id in ids:
-  var a=people[id]
-  a.unit=squads.size()
-  a.role=kind
-  a.hold=a.pos
-  a.rel=a.pos-hero.pos
- squads.append(g)
-func alive(g):
- var ids=[]
- for id in g.ids:
-  if people[id].state==0:ids.append(id)
- if not ids.is_empty() and not g.leader in ids:g.leader=ids[0]
- return ids
-func layout(n,form,at,face,width,mounted=false):
- var out=[]
- var step=1.28 if form=="Россыпь" or mounted else (.68 if form=="Стена" else .85)
- var cols=clampi(roundi(width/step)+1 if width>0. else ceili(n/2.),1,maxi(n,1))
- if form=="Колонна":cols=mini(n,2)
- if form=="Стена" and not width:cols=n
- var tangent=Vector2(-face.y,face.x)
- for i in n:
-  var row=floori(float(i)/cols)
-  var p=Vector2(i%cols-(mini(cols,n-row*cols)-1)*.5,row-(ceili(float(n)/cols)-1)*.5)
-  if form=="Клин":p=Vector2((1 if i%2 else -1)*ceili(i*.5),ceili(i*.5)-floori(n*.25))
-  if form=="Каре":
-   var u=float(i)*4./n
-   var corners=[Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1),Vector2(-1,-1)]
-   p=corners[int(u)].lerp(corners[int(u)+1],fmod(u,1.))*maxf(.6,n/8.)
-  out.append(at+(tangent*p.x-face*p.y)*step)
- return out
-func plan_groups(selection,at,face,width=0.):
- var result_map={}
- var busy=[]
- var depth=0.
- for index in selection:
-  var g=squads[index]
-  var ids=alive(g)
-  if ids.is_empty():continue
-  var pts=layout(ids.size(),g.form,at-face*depth,face,width,g.kind==3)
-  for j in ids.size():result_map[ids[j]]=vacant(pts[j],busy)
-  depth+=2.35
- return result_map
-func issue(selection,cmd,at,face,width=0.,mark=-1,automatic=false):
- if mutiny or ended:return
- if not automatic and cmd=="В атаку" and (mark<0 or people[mark].get("band",-1)==2):rally()
- var slots=plan_groups(selection,at,face,width) if cmd in ["Позиция","Отход"] else {}
- for index in selection:
-  var g=squads[index]
-  if not automatic:
-   g.auto=false
-   report(g,"приказ принят · "+cmd)
-  g.cmd=cmd
-  g.anchor=at
-  g.face=face
-  g.width=width
-  g.mark=mark
-  for id in g.ids:
-   var a=people[id]
-   a.path.clear()
-   a.foe=-1
-   a.think=time
-   a.hold=slots.get(id,a.pos)
-   if cmd in ["Рядом","Защита"]:
-    a.rel=layout(g.ids.size(),g.form,Vector2.ZERO,face,width,g.kind==3)[g.ids.find(id)]-face*(1.6+selection.find(index)*2.1)
- order=cmd
- if not automatic:note(cmd+"   ·   "+str(selection.size())+" подр.")
-func think(a):
- if a==hero and not commanding:
-  super.think(a)
-  return
- a.think=time+.28+.018*(a.id%6)
- if a==hero:
-  withdraw(a)
-  return
- if a.side==1:
-  hostile(a)
-  return
- var g=squads[a.unit]
- var cmd=g.cmd
- var mode=g.mode
- var fixed=cmd in ["Позиция","Стоять","Отход"]
- var goal=a.hold
- var face=g.face
- var lock=-1
- if mutiny:
-  a.foe=-1
-  a.path.clear()
-  return
- a.wall=g.form=="Стена" and a.pos.distance_to(goal)<1.1
- if cmd in ["Защита","Рядом"]:
-  var escort=people[g.mark] if cmd=="Защита" and g.mark>=0 else hero
-  goal=free_spot(escort.pos+a.rel)
- if cmd=="В атаку":
-  var band=people[g.mark].band if g.mark>=0 else 2
-  var d=INF
-  for id in bands[band].ids:
-   var b=people[id]
-   if b.state:continue
-   var cost=b.pos.distance_to(a.pos)+.22*abs((b.id%3)-(a.id%3))
-   if cost<d:
-    d=cost
-    lock=id
- if hero.state==1 and a.pos.distance_to(hero.pos)<2.1 and time>=a.get("mend",0.) and not g.silent:
-  heal(hero,24.)
-  a.mend=time+12.
-  a.ready=time+.8
- if hero.state==1 and cmd in ["Рядом","Защита"] and a.id==g.leader and not g.silent:
-  a.foe=-1
-  if a.pos.distance_to(hero.pos)>1.4:path(a,hero.pos)
-  else:a.path.clear()
-  return
- var reach=8.5 if ranged(a) else 1.24
- var r=reach if cmd=="В атаку" else {"Агрессия":13.,"Свобода":10.,"Оборона":5.,"Осторожно":3.,"Строго":reach}[mode]
- if fixed and mode not in ["Свобода","Агрессия"]:r=reach
- if cmd=="Отход" or g.silent or (fixed and goal.distance_to(a.pos)>1. and mode!="Свобода"):
-  r=0.
-  lock=-1
- a.foe=lock if lock>=0 else closest(a,r)
- if a.foe>=0:
-  var b=people[a.foe]
-  var d=a.pos.distance_to(b.pos)
-  if mode=="Осторожно" and d<2. and not fixed:
-   goal=free_spot(a.pos+b.pos.direction_to(a.pos)*2.)
-  elif d<=reach and (ranged(a) or nav.clear_segment(a.pos,b.pos)):
-   a.path.clear()
-   return
-  else:goal=b.pos
- elif cmd=="В атаку":
-  a.path.clear()
-  return
- if goal.distance_to(a.pos)<.26:
-  a.path.clear()
-  a.face=face
- elif a.path.is_empty() or goal.distance_to(a.path[-1])>.55:
-  if not path(a,goal):a.path.clear()
+ for site in sites:
+  if site.built:occupy(site)
+ stop()
+ stopped=false
+ revision+=1
+ note("Игра загружена")
+ return true

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 uniform float sim_clock;
+uniform vec3 actor_pos=vec3(-100.,-100.,-100.);
 uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
 uniform float span;
 uniform float wind;
@@ -25,6 +26,12 @@ void vertex(){
  shade=small_detail ? .48+.96*smoothstep(.0,.32,VERTEX.y) : .68+.32*smoothstep(-.1,1.95,VERTEX.y);
 }
 void fragment(){
+ vec3 hero=(VIEW_MATRIX*vec4(actor_pos,1.)).xyz;
+ vec2 delta=(VERTEX.xy-hero.xy)*vec2(1.,.86);
+ if(VERTEX.z>hero.z && dot(delta,delta)<1.05){
+  float pattern=mod(floor(FRAGCOORD.x)+2.*floor(FRAGCOORD.y),4.);
+  if(pattern>0.5+3.*smoothstep(.42,1.05,dot(delta,delta)))discard;
+ }
  vec2 uv=pos.xz+pos.y*vec2(.5,.8);
  float g=texture(grain,uv*.035,bias).r;
  float t=texture(grain,uv*.077,bias).r;

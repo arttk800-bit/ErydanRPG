@@ -23,6 +23,7 @@ var lod=0
 var completed=[]
 var undergrowth:ShaderMaterial
 var chunks={}
+var felled={}
 var st:SurfaceTool
 var material=ShaderMaterial.new()
 func height(p:Vector2):
@@ -139,6 +140,7 @@ func scatter(key,amount=420):
   var clearance=.48+size*(.40 if k<7 else .96)
   if k<7 or (k<10 and size>=.42):clearance=1.18+size*(.32 if k<7 else 1.26)
   if k<11 and in_corridor(p,clearance):continue
+  if k<7 and felled.has(p):continue
   groups[k].append(tr)
  return groups
 func build(key,detail):
@@ -204,3 +206,21 @@ func refresh(p,span,aspect=2.,pitch=.8):
     budget-=1
     if budget==0:return
  completed=state
+
+func trees_at(key):
+ var trees=[]
+ var groups=scatter(key,95)
+ for k in 7:
+  for t in groups[k]:
+   var p=Vector2(t.origin.x,t.origin.z)
+   trees.append({"pos":p,"kind":k,"transform":t,"height":t.basis.y.length()*3.2})
+ return trees
+func remove_tree(p):
+ felled[p]=true
+ var key=Vector2i((p/16.).floor())
+ if chunks.has(key):
+  var old=chunks[key]
+  old.hide()
+  old.queue_free()
+  chunks.erase(key)
+  build(key,lod)

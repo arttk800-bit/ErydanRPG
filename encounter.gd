@@ -33,18 +33,13 @@ var mana=100.
 var stam=100.
 var cooldown={}
 var cast={}
-var order="Рядом"
-var stance="Оборона"
 var stick=Vector2.ZERO
 var targeting=2
 var manual=-1
 var chase=true
 var stopped=false
-var executions=0
-var mutiny=false
 var result=""
 var resolve_at=0.
-var commanding=false
 var weather_wet=0.
 var buildings=[Vector2(438,451),Vector2(441,452),Vector2(444,451),Vector2(442,458),Vector2(438,459)]
 
@@ -82,7 +77,7 @@ func move_hero(pt):
  stopped=false
  hero.going=true
  return true
-func available():return hero!=null and hero.state==0 and not hero.rushing and not ended and not commanding
+func available():return hero!=null and hero.state==0 and not hero.rushing and not ended
 func target_hero(a):
  if not available() or a==hero or a.state!=0:return
  cancel()
@@ -116,13 +111,6 @@ func hurt(src,b,amt):
   b.state=2
   src.kills+=1
   note(src.title+" добивает бойца «"+b.title+"»")
-  if src==hero:
-   executions+=1
-   if b.side==0:
-    mutiny=true
-    stance="Не атаковать"
-    order="Отказ"
-    note("Свои отказываются сражаться после добивания союзника")
   if b==hero:
    ended=true
    result="Герой погиб"
@@ -286,7 +274,7 @@ func closest(a,r):
  return choice
 func think(a):
  a.think=time+.2
- if a!=hero or a.going or stopped or commanding:return
+ if a!=hero or a.going or stopped:return
  if manual>=0 and people[manual].state:manual=-1
  if targeting==1:manual=-1
  a.foe=manual
@@ -316,7 +304,7 @@ func act(a):
  if a==hero and stick.length_squared()>.01:
   a.path.clear()
   a.going=false
-  var delta=stick*2.7*DT*(.74 if a.hp<a.maxhp*.3 else 1.)*(.34 if time<a.slow else 1.)
+  var delta=stick*a.get("speed",2.7)*DT*(.74 if a.hp<a.maxhp*.3 else 1.)*(.34 if time<a.slow else 1.)
   for step in [delta,Vector2(delta.x,0.),Vector2(0.,delta.y)]:
    if step.is_zero_approx() or not nav.dry(a.pos+step):continue
    var blocked=false
@@ -335,7 +323,7 @@ func act(a):
    a.path.clear()
  elif time>=a.think:think(a)
  if not a.path.is_empty():
-  var speed=2.7 if a==hero else 2.32
+  var speed=a.get("speed",2.32)
   if a.hp<a.maxhp*.3:speed*=.74
   if time<a.slow:speed*=.34
   var q=a.pos.move_toward(a.path[0],DT*speed)
@@ -365,7 +353,7 @@ func act(a):
   if a.pos.distance_to(a.path[0])<(.12 if a.path.size()==1 else .018):
    a.path.remove_at(0)
    if a.path.is_empty() and a==hero:a.going=false
- if (a==hero and commanding) or a.foe<0 or a.ready>time:return
+ if a.foe<0 or a.ready>time:return
  var b=people[a.foe]
  if b.state:return
  var dist=a.pos.distance_to(b.pos)
@@ -379,13 +367,10 @@ func act(a):
    if along<=0. or along>=dist:continue
    if absf(offset.cross(a.face))<.43 or (dist<=1.5 and offset.normalized().dot(a.face)>.84):
     a.ready=time+.28
-    if a!=hero and ranged(a) and not (a.side==0 and order=="Стоять"):
-     var side=a.face.orthogonal()*(1. if offset.cross(a.face)<0. else -1.)
-     path(a,a.pos+side*.84)
     return
  a.swing=time
  a.ready=time+(1.95 if ranged(a) else 1.42)
- var amount=[12.,11.,10.,11.][a.job]
+ var amount=a.get("damage",[12.,11.,10.,11.][a.job])
  if b.get("wall",false) and b.face.dot(b.pos.direction_to(a.pos))>.4:amount*=.65
  if ranged(a) and dist>1.5:
   if a!=hero or manual<0:
@@ -424,8 +409,8 @@ func advance(dt):
  while reserve>=DT and not ended:
   reserve-=DT
   time+=DT
-  mana=minf(100.,mana+DT*3.1)
-  stam=minf(100.,stam+DT*6.)
+  mana=minf(100.,mana+DT*hero.get("focus",3.1))
+  stam=minf(100.,stam+DT*hero.get("regen",6.))
   partition()
   for a in people:act(a)
   fly()
