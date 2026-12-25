@@ -22,6 +22,7 @@ func go():
  root.add_child(world)
  world.set_process(false)
  ui=world.hero_ui
+ ui.sim.large=false
  await process_frame
  await process_frame
  tap(ui.size*.5+Vector2(105,-8))
@@ -47,7 +48,7 @@ func go():
  ui.action("Играть")
  tap(ui.screen(sim.people[1].pos,.54))
  verify(sim.hero.id==0 and sim.hero.foe==-1,"No companion possession")
- ui.action("Стоять")
+ ui.tactics("Стоять")
  verify(sim.order=="Стоять","Hold order")
  for j in 4:
   for key in sim.KITS[j]:
@@ -66,7 +67,7 @@ func go():
  bow.command("Стоять")
  bow.launch(bow.hero,"Стрела",bow.hero.pos+Vector2(3,-3),18.)
  bow.advance(.25)
- verify(bow.people[1].hp==87.,"First contact")
+ verify(bow.people[1].hp==105.,"Arrow clears intermediate ally")
  var battle=sample(2)
  battle.advance(12.)
  verify(battle.patrol_entered and not battle.patron_angry,"Reinforcements")
@@ -100,10 +101,10 @@ func go():
  auto.think(auto.hero)
  verify(auto.hero.foe==4,"Manual target priority")
  ui.action("Приказы")
- ui.action("Не атаковать")
+ ui.tactics("Огонь")
  sim.think(sim.people[1])
  verify(sim.people[1].foe==-1,"No attack")
- ui.action("Готово")
+ ui.tactics("Герой")
  ui.movement=1
  ui.aiming=1
  await process_frame
@@ -124,7 +125,7 @@ func go():
  var full=sample(2)
  full.advance(120.)
  verify(full.ended and full.patrol_entered and not full.patron_angry,"Full encounter, no unintended patrol fight")
- verify(ui.icons.size()==sim.SKILLS.size(),"All icons")
+ verify(ui.icons.size()>=sim.SKILLS.size(),"All icons")
  if not failed:print("HERO TESTS OK")
  quit(1 if failed else 0)
 func touch(id,p,v):

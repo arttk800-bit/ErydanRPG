@@ -11,18 +11,19 @@ var inspect_id=-1
 var inspect_end=0.
 var pressing={}
 const GOLD=Color("f6d79a")
-const INK=Color("101c20ee")
+const INK=Color("191518f4")
 const WHITE=Color("f6f1df")
 const RED=Color("ff836d")
 const GREEN=Color("8ce7ac")
 const BLUE=Color("79cbff")
 func setup(world):
  w=world
+ texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  mouse_filter=MOUSE_FILTER_IGNORE
  w.parties.visible=false
  w.voyages.visible=false
- sim=preload("res://encounter.gd").new(w.parties.nav,w.flora)
+ sim=preload("res://battle.gd").new(w.parties.nav,w.flora)
  prefs()
  w.MIN_SPAN=13.
  w.width=25.
@@ -63,14 +64,31 @@ func block(q,extent,h,col,slope=0.):
 func start(job):
  buttons.clear()
  sim.start(job)
+ if sim.large:
+  w.target=sim.hero.pos
+  w.focus=w.target
+  w.width=33.
+  w.span=w.width
  for a in sim.people:
+  if a.get("mounted",false):
+   var rider=MeshInstance3D.new()
+   rider.mesh=w.parties.crowd.shapes[4+a.side]
+   var paint=StandardMaterial3D.new()
+   paint.vertex_color_use_as_albedo=true
+   paint.cull_mode=BaseMaterial3D.CULL_DISABLED
+   rider.material_override=paint
+   w.vp.add_child(rider)
+   actors.append(rider)
+   continue
   var key=w.parties.models.PEOPLE[(1 if sim.ranged(a) else 0)+2*(a.id%2)]
   actors.append(w.parties.models.actor(w.vp,key))
  tick(0.)
+ if sim.large:switch_orders(true)
 func tick(dt):
  w.apply_pair()
  w.width=minf(w.width,64.)
- var elapsed=0. if paused or settings or orders or sim.hero==null or sim.ended else minf(dt,.25)
+ var elapsed=0. if paused or settings or sim.hero==null or sim.ended else minf(dt,.25)
+ if orders:elapsed*=[0.,.25,1.][pace]
  sim.weather_wet=w.weather.rain
  sim.advance(elapsed)
  w.sim_clock+=elapsed
@@ -85,6 +103,7 @@ func tick(dt):
   var swing=clampf(1.-(sim.time-a.swing)*3.,0.,1.)
   n.position=Vector3(q.x,w.parties.ground(q)+(.1 if a.state else 0.),q.y)
   n.rotation=Vector3(swing*.54,atan2(a.face.x,a.face.y),1.52 if a.state else 0.)
+  if a.get("mounted",false):continue
   w.parties.models.detail(n,w.vp.size.x/w.span)
   w.parties.models.walk(n,a.walk,.43 if a.moving else 0.)
  if aimer!=null:point_skill(origin+offset)
@@ -185,7 +204,13 @@ func select(p):
 func action(key):
  cursor=null
  w.tap=false
- if key=="Управление" or key=="Приказы" or key=="Готово":
+ if key=="Сценарий":
+  sim.large=!sim.large
+  return
+ if key=="Приказы":
+  switch_orders(true)
+  return
+ if key=="Управление" or key=="Готово":
   reset_controls()
   settings=key=="Управление"
   orders=key=="Приказы"
@@ -203,11 +228,6 @@ func action(key):
   return
  if sim.hero==null:
   start(int(key))
-  return
- if key in MODES or key in ORDERS:
-  if sim.mutiny:return
-  if key in MODES:sim.stance=key
-  sim.command(key if key in ORDERS else sim.order)
   return
  match key:
   "Сначала":get_tree().call_deferred("reload_current_scene")
@@ -237,6 +257,9 @@ func handle(e):
  if not mouse and not (e is InputEventScreenTouch or e is InputEventScreenDrag):return
  var i=-5 if mouse else e.index
  var p=e.position
+ if orders:
+  command_event(e,i,p)
+  return
  if e is InputEventScreenTouch or e is InputEventMouseButton:
   w.apply_pair()
   if e.pressed:
@@ -292,10 +315,22 @@ func handle(e):
 func panel(r,col=INK,border=Color("63716b")):
  var box=StyleBoxFlat.new()
  box.bg_color=col
- box.set_corner_radius_all(9)
+ box.set_corner_radius_all(4)
  box.set_border_width_all(1)
  box.border_color=border
  draw_style_box(box,r)
+ draw_line(r.position+Vector2(3,3),Vector2(r.end.x-3,r.position.y+3),Color("ebcc8d36"),2.)
+ draw_line(Vector2(r.position.x+3,r.end.y-3),r.end-Vector2(3,3),Color("00000091"),2.)
+func frame(r,selected):
+ draw_rect(r.grow(7),Color("0c0806"))
+ draw_rect(r.grow(6),Color("f6dd91") if selected else Color("8b6a44"))
+ draw_rect(r.grow(4),Color("332525"))
+ draw_rect(r.grow(2),Color("ffde8a") if selected else Color("b18c5a"))
+ for dx in [-1,1]:
+  for dy in [-1,1]:
+   var p=r.get_center()+Vector2(dx,dy)*(r.size*.5+Vector2(3,3))
+   draw_rect(Rect2(p-Vector2(3,3),Vector2(6,6)),Color("dbbb82"))
+   draw_rect(Rect2(p-Vector2(1,1),Vector2(3,3)),Color("583d24"))
 func label_at(p,s,font_size=21,col=WHITE):
  var font=ThemeDB.fallback_font
  var dx=font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x*.5
@@ -305,7 +340,7 @@ func label_at(p,s,font_size=21,col=WHITE):
 func button(x,y,width,height,key,caption,sub="",active=false):
  var rect=Rect2(x,y,width,height)
  buttons.append([rect,key])
- panel(rect,Color("55412bfa") if active else INK,GOLD if active else Color("697875"))
+ panel(rect,Color("55412bfa") if active else INK,GOLD if active else Color("96714b"))
  label_at(rect.get_center()-Vector2(0,12 if sub!="" else 0),caption,22,GOLD if active else WHITE)
  if sub!="":label_at(rect.get_center()+Vector2(0,16),sub,17,GOLD)
 func ring(q,r,c,opacity=.0):
@@ -326,16 +361,21 @@ func title_screen():
  panel(Rect2(x,y,934,412),Color("101b20f8"),Color("aa9161"))
  label_at(mid+Vector2(0,-158),"E I R D A N     /     П Е Р Е П Р А В А",25,GOLD)
  label_at(mid+Vector2(0,-96),"Выбери героя",38)
- var roles=["Щит и таран","Стрелы и капкан","Огонь и лечение","Яд и рывок"]
+ var roles=["Щит и таран","Лук и капкан","Огонь и свет","Яд и рывок"]
  for i in 4:
-  button(x+29+i*222,y+151,210,93,str(i),sim.JOBS[i],roles[i])
- label_at(mid+Vector2(0,76),"7 в твоём отряде   ·   17 разбойников   ·   16 дозорных",20)
+  var rx=x+29+i*222
+  button(rx,y+151,210,93,str(i),"       "+sim.JOBS[i],"           "+roles[i])
+  var image_rect=Rect2(rx+10,y+171,52,52)
+  frame(image_rect,false)
+  draw_texture_rect(icons[["Защита","Следопыт","Огнешар","Кинжал"][i]],image_rect,false)
+ label_at(mid+Vector2(0,76),"50 на 50   ·   Шесть подразделений под твоим командованием" if sim.large else "7 в твоём отряде   ·   17 разбойников   ·   16 дозорных",20)
  label_at(mid+Vector2(0,109),"Огонь по своим включён. Повторный урон добивает раненых.",19,RED)
- button(mid.x-121,mid.y+135,242,56,"Управление","Управление")
+ button(mid.x-280,mid.y+135,270,56,"Сценарий","‹  Битва 50 × 50  ›" if sim.large else "‹  Малый отряд  ›","",true)
+ button(mid.x+10,mid.y+135,270,56,"Управление","Управление")
 func _draw():
  buttons.clear()
  if sim==null:return
- if settings or orders:
+ if settings:
   menu()
   return
  if sim.hero==null:
@@ -356,7 +396,7 @@ func _draw():
  for a in sim.people:
   if a.state==2:continue
   if a.state==1:
-   label_at(screen(a.pos,.3),"+",21,WHITE)
+   if not orders and (aim in ["Лечение","Перевязка"] or a.side==0):label_at(screen(a.pos,.3),"+",18,WHITE)
    continue
   var c=GOLD if a==h else (RED if sim.enemy(h,a) else (BLUE if a.side==0 else GREEN))
   var p=screen(a.pos,.35 if a.state else 1.18)
@@ -370,10 +410,14 @@ func _draw():
   if sim.time-a.swing<.2 and not a.state and not sim.ranged(a):
    draw_line(screen(a.pos,.5),screen(a.pos+a.face*1.1,.55),WHITE,3.)
  for s in sim.shots:
-  var p=screen(s.pos,.6)
+  var height=sim.altitude(s,s.pos)-w.parties.ground(s.pos)
+  var p=screen(s.pos,height)
   var hot=s.key=="Огнешар"
-  draw_line(screen(s.pos-s.dir*.48,.6),p,Color("ff6b25") if hot else GOLD,6. if hot else 2.)
+  draw_line(screen(s.pos-s.dir*.48,height),p,Color("ff6b25") if hot else GOLD,6. if hot else 2.)
   draw_circle(p,7. if hot else 2.,WHITE)
+ if orders:
+  field_orders()
+  return
  if aim!="":
   var spec=sim.SKILLS[aim]
   ring(h.pos,spec[0],Color(GOLD,.8))
@@ -383,8 +427,13 @@ func _draw():
    if spec[6]=="shot" and id>=0 and aimer==null:q=sim.people[id].pos
    var color=GREEN if sim.check(aim,q,id)=="" else RED
    if spec[6]=="heal" and id>=0:q=sim.people[id].pos
-   if spec[6]=="shot":q=sim.forecast(q)
-   draw_line(screen(h.pos),screen(q),color,2.)
+   if spec[6]=="shot":
+    var ray=sim.missile(h,aim,q,0.)
+    q=sim.forecast(q,aim)
+    for j in 23:
+     var point=h.pos.lerp(q,j/22.)
+     draw_circle(screen(point,sim.altitude(ray,point)-w.parties.ground(point)),2.8,color)
+   else:draw_line(screen(h.pos),screen(q),color,2.)
    ring(q,maxf(.32,spec[1]),color,.2)
    if aim=="Веер":
     for t in [-.22,.22]:
@@ -396,14 +445,16 @@ func _draw():
  for i in 3:
   var ratio=[h.hp/h.maxhp,sim.stam*.01,sim.mana*.01][i]
   var rect=Rect2(145,29+i*24,182,14)
-  draw_rect(rect,Color("384041"))
+  draw_rect(rect.grow(2),Color("0a0808"))
+  draw_rect(rect,Color("302627"))
   rect.size.x*=ratio
-  draw_rect(rect,[RED,GREEN,BLUE][i])
+  draw_rect(rect,[Color("ab3027"),Color("488244"),Color("265e9b")][i])
+  draw_rect(Rect2(rect.position,Vector2(rect.size.x,4)),Color("fff2ca4a"))
   label_at(Vector2(236,36+i*24),["Здоровье","Силы  %d"%sim.stam,"Мана  %d"%sim.mana][i],15)
  var top=["К герою","Управление","Играть" if paused else "Пауза","Сначала"]
  for i in 4:button(size.x-594+i*145,16,141,62,top[i],top[i],"",i==2 and paused)
  if not sim.notes.is_empty() and sim.time-sim.notes[0][1]<3.8:
-  label_at(Vector2((size.x-207)*.5,46),sim.notes[0][0],18)
+  label_at(Vector2((size.x-240)*.5,46),sim.notes[0][0],17)
  var viewed=inspect_id if sim.time<inspect_end else h.foe
  if viewed>=0:
   var a=sim.people[viewed]
@@ -415,19 +466,21 @@ func _draw():
   var dir=sim.stick.rotated(w.view_yaw)
   dir.y*=sin(w.view_tilt)
   draw_circle(base+dir.normalized()*sim.stick.length()*59.,34.,Color("ebcc8ec9"))
- button(20,119,183,70,"Приказы","Командование",sim.order)
+ button(20,119,198,70,"Приказы","       Отряд", "           Приказы")
+ draw_texture_rect(icons["Приказы"],Rect2(29,128,50,50),false)
  var cancel="Отмена" if aim!="" else "Стоп"
  button(size.x-142,y-98,120,72,cancel,cancel)
  var start_x=size.x-700 if aiming else x-255
- panel(Rect2(start_x-14,y-142,538,135),Color("0c151bf3"),Color("92784f"))
+ panel(Rect2(start_x-14,y-142,538,135),Color("1a1010f5"),Color("92784f"))
  for i in 4:
   var k=sim.KITS[h.job][i]
   var spec=sim.SKILLS[k]
   var left=sim.cooldown.get(k,0.)-sim.time
   var r=Rect2(start_x+i*129+17,y-132,90,90)
   buttons.append([r.grow(9),k])
-  panel(r.grow(3),Color("33281b"),GOLD if aim!=k else GREEN)
+  frame(r,aim==k)
   draw_texture_rect(icons[k],r,false)
+  draw_rect(Rect2(r.end-Vector2(32,23),Vector2(32,23)),Color("100c09ce"))
   if (sim.mana if spec[5] else sim.stam)<spec[2]:draw_rect(r,Color("971b246d"))
   if left>0.:
    var height=r.size.y*left/spec[3]
@@ -435,7 +488,7 @@ func _draw():
    label_at(r.get_center(),"%.1f"%left,27)
   if aim==k:draw_rect(r.grow(3),GREEN,false,4.)
   label_at(r.position+Vector2(74,76),str(spec[2]),17,BLUE if spec[5] else GREEN)
-  label_at(Vector2(r.get_center().x,y-24),k,18)
+  label_at(Vector2(r.get_center().x,y-24),"Огненный шар" if k=="Огнешар" else k,16,GOLD)
  if aimer!=null:
   draw_circle(origin,78.,Color("09141ca1"))
   draw_arc(origin,78.,0.,TAU,64,GOLD,2.)
@@ -472,15 +525,192 @@ func menu():
    label_at(Vector2(x+135,line+33),titles[i],23)
    button(x+334,line,470,67,titles[i],"‹      "+values[i]+"      ›","",true)
    label_at(Vector2(c.x,line+99),hints[i],20,Color("b7c9c4"))
+var chosen=[0]
+var pace=0
+var old_zoom=25.
+var drag_id=null
+var drag_start=Vector2.ZERO
+var drag_end=Vector2.ZERO
+var drag_time=0
+var format_mode="Поле"
+var preview={}
+var destination=Vector2.ZERO
+var heading=Vector2.LEFT
+var frontage=0.
+var feedback=""
+var multi=false
+const CLOCK=["Пауза","¼×","1×"]
+const MODES_MAP=["Поле","Камера","Защита"]
+func switch_orders(on):
+ reset_controls()
+ drag_id=null
+ preview.clear()
+ orders=on
+ feedback=""
+ format_mode="Поле"
+ if on:
+  if paused:pace=0
+  old_zoom=w.width
+  w.follow=-1
+  w.target=sim.hero.pos.lerp(Vector2(436,462),.8) if sim.large else sim.hero.pos
+  w.width=47.
  else:
-  var count=[0,0,0]
-  for a in sim.people:
-   if a.side==0 and a!=sim.hero:count[a.state]+=1
-  label_at(Vector2(c.x,y+113),"Спутники   ·   в строю %d   /   ранены %d   /   погибли %d"%count,21)
-  label_at(Vector2(c.x,y+167),"ПРИКАЗ",18,GOLD)
-  for i in 4:button(x+29+200*i,y+194,190,69,ORDERS[i],ORDERS[i],"",sim.order==ORDERS[i])
-  label_at(Vector2(c.x,y+293),["Следуют за героем","Сосредоточатся на цели героя","Удерживают свои позиции","Отходят к востоку от места приказа"][ORDERS.find(sim.order)],20)
-  label_at(Vector2(c.x,y+350),"ПОВЕДЕНИЕ",18,GOLD)
-  for i in 3:button(x+29+267*i,y+374,256,69,MODES[i],MODES[i],"",sim.stance==MODES[i])
-  var msg=["Защищаются вблизи. Приказ атаковать расширяет поиск.","Сами ищут врагов на расстоянии до 14 м.","Не применяют оружие даже при нападении."][MODES.find(sim.stance)]
-  label_at(Vector2(c.x,y+482),"Спутники отказались сражаться после гибели своего." if sim.mutiny else msg,20,GOLD)
+  w.width=old_zoom
+  w.follow=7
+ buttons.clear()
+ queue_redraw()
+func tactics(key):
+ if key=="Герой":
+  switch_orders(false)
+  return
+ if key=="Время":
+  paused=false
+  pace=(pace+1)%3
+ if key=="Несколько":multi=!multi
+ if key=="Все":chosen=range(sim.squads.size())
+ if key.begins_with("unit"):
+  var i=int(key.substr(4))
+  if not multi:chosen=[i]
+  elif i not in chosen:chosen.append(i)
+  elif chosen.size()>1:chosen.erase(i)
+ if key in MODES_MAP:format_mode=key
+ var base=sim.squads[chosen[0]]
+ if key=="Строй":
+  var form=sim.FORMS[(sim.FORMS.find(base.form)+1)%sim.FORMS.size()]
+  for i in chosen:
+   var g=sim.squads[i]
+   g.form=form
+   var pos=Vector2.ZERO
+   var ids=sim.alive(g)
+   if ids.is_empty():continue
+   for id in ids:pos+=sim.people[id].pos
+   pos/=ids.size()
+   if g.cmd in ["Позиция","Стоять"]:sim.issue([i],"Позиция",pos,g.face)
+   elif g.cmd in ["Защита","Рядом"]:sim.issue([i],g.cmd,g.anchor,g.face,g.width,g.mark)
+  feedback="Строй   ·   "+form
+ if key=="Тактика":
+  var mode=sim.BEHAVIOR[(sim.BEHAVIOR.find(base.mode)+1)%sim.BEHAVIOR.size()]
+  for i in chosen:sim.squads[i].mode=mode
+  feedback="Поведение   ·   "+mode
+ if key=="Огонь":
+  var mute=not base.silent
+  for i in chosen:
+   var g=sim.squads[i]
+   g.silent=mute
+   for id in g.ids:
+    sim.people[id].foe=-1
+    sim.people[id].think=0.
+  feedback="Прекратить огонь" if mute else "Огонь разрешён"
+ if key in ["Рядом","Стоять","В атаку","Отход"]:
+  sim.issue(chosen,key,sim.hero.pos+Vector2.RIGHT*6.,Vector2.LEFT)
+  feedback=key
+func update_drag(p):
+ drag_end=p
+ var a=ground(drag_start)
+ var b=ground(p)
+ destination=a
+ heading=sim.squads[chosen[0]].face
+ frontage=0.
+ if drag_start.distance_to(p)>19.:
+  if Time.get_ticks_msec()-drag_time>370 and not line_gesture:
+   frontage=sim.squads[chosen[0]].width
+   heading=a.direction_to(b)
+  else:
+   line_gesture=true
+   frontage=a.distance_to(b)
+   heading=a.direction_to(b).orthogonal()
+   if heading.dot(sim.squads[chosen[0]].face)<0.:heading=-heading
+   destination=(a+b)*.5
+ if format_mode=="Поле":preview=sim.plan_groups(chosen,destination,heading,frontage)
+var line_gesture=false
+func commit_drag(p):
+ update_drag(p)
+ var tapped=drag_start.distance_to(p)<=19.
+ var id=pick(p,false) if tapped else -1
+ if not sim.available() or sim.mutiny:
+  feedback="Командование недоступно"
+ elif format_mode=="Защита":
+  if id>=0 and not sim.enemy(sim.hero,sim.people[id]) and sim.people[id].get("unit",-1) not in chosen:
+   sim.issue(chosen,"Защита",sim.people[id].pos,heading,0.,id)
+   feedback="Защищать   ·   "+sim.people[id].title
+   format_mode="Поле"
+  else:feedback="Выбери героя или союзника вне выбранной группы"
+ elif id>=0 and sim.enemy(sim.hero,sim.people[id]):
+  sim.issue(chosen,"В атаку",sim.people[id].pos,heading,0.,id)
+  feedback="Атаковать   ·   "+sim.people[id].title
+ elif preview.is_empty():feedback="В строю никого нет"
+ else:
+  sim.issue(chosen,"Позиция",destination,heading,frontage)
+  feedback="Занять позицию   ·   "+str(preview.size())
+func command_event(e,i,p):
+ if e is InputEventScreenTouch or e is InputEventMouseButton:
+  if e.pressed:
+   var key=hit(p)
+   if key!="":
+    pressing[i]=key
+   elif drag_id==null and p.y<size.y-160 and p.y>82:
+    drag_id=i
+    drag_start=p
+    line_gesture=false
+    drag_time=Time.get_ticks_msec()
+    if format_mode!="Камера":update_drag(p)
+  else:
+   var canceled=e is InputEventScreenTouch and e.canceled
+   if i==drag_id:
+    if format_mode!="Камера" and hit(p)=="" and not canceled:commit_drag(p)
+    drag_id=null
+    preview.clear()
+   elif pressing.has(i):
+    if not canceled and hit(p)==pressing[i]:tactics(pressing[i])
+    pressing.erase(i)
+ elif drag_id==i:
+  if format_mode=="Камера":w.pan(e.relative)
+  else:update_drag(p)
+func arrow(start,end,col):
+ draw_line(start,end,col,3.)
+ var dir=end.direction_to(start)
+ for sign_dir in [-1,1]:draw_line(end,end+dir.rotated(sign_dir*.52)*12.,col,3.)
+func field_orders():
+ var x=size.x*.5
+ var y=size.y
+ for i in chosen:
+  var g=sim.squads[i]
+  var ids=sim.alive(g)
+  if ids.is_empty():continue
+  var center=Vector2.ZERO
+  for id in ids:
+   var a=sim.people[id]
+   center+=a.pos
+   draw_circle(screen(a.pos),7.,GOLD,false,1.5)
+   if g.cmd=="Позиция" and preview.is_empty():draw_circle(screen(a.hold),4.,Color(GOLD,.6))
+  center/=ids.size()
+  var to=g.anchor
+  if g.cmd=="Рядом":to=sim.hero.pos
+  if g.mark>=0:to=sim.people[g.mark].pos
+  if g.cmd!="Стоять" and center.distance_to(to)>1. and (g.cmd!="В атаку" or g.mark>=0):
+   arrow(screen(center),screen(to),RED if g.cmd=="В атаку" else GOLD)
+  label_at(screen(sim.people[g.leader].pos,1.9),str(i+1),18,GOLD)
+ for q in preview.values():
+  draw_circle(screen(q),8.,Color("60dcba99"))
+  draw_circle(screen(q),8.,GREEN,false,1.5)
+ if not preview.is_empty():arrow(screen(destination),screen(destination+heading*2.),GREEN)
+ var first=sim.squads[chosen[0]]
+ var top=["Герой","Время","Поле","Камера","Защита","Строй","Тактика","Огонь"]
+ var captions=["К герою",CLOCK[pace],"Приказ","Камера","Защищать",first.form,first.mode,"Запрещён" if first.silent else "Разрешён"]
+ var subs=["","Время","","","","Строй","Поведение","Огонь"]
+ for j in 8:
+  button(x-696+j*174,12,168,68,top[j],captions[j],subs[j],top[j]==format_mode or j==0)
+ var tip="Тап — идти или атаковать   ·   Линия — растянуть строй   ·   Зажми и потяни — повернуть"
+ if format_mode=="Камера":tip="Перетаскивай карту. Для приказа нажми «Приказ»."
+ if format_mode=="Защита":tip="Укажи того, кого нужно охранять"
+ if feedback!="" and format_mode=="Поле":tip=feedback
+ if sim.mutiny:tip="Спутники отказались сражаться"
+ if sim.ended:tip=sim.result+"   ·   Вернись к герою для итогов"
+ label_at(Vector2(x,104),tip,19,GOLD)
+ var keys=["Все","Несколько","Рядом","Стоять","В атаку","Отход"]
+ for j in 6:button(x-615+j*206,y-159,199,57,keys[j],keys[j],"",j==1 and multi)
+ var width=minf(225.,1380./sim.squads.size())
+ for i in sim.squads.size():
+  var g=sim.squads[i]
+  var count=sim.alive(g).size()
+  button(x+(i-sim.squads.size()*.5)*width,y-92,width-6,80,"unit"+str(i),str(i+1)+"  "+g.name+"  "+str(count),g.cmd if count else "Выбыли",i in chosen)

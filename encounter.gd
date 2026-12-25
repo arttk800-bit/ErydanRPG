@@ -144,9 +144,11 @@ func command(value):
 func enemy(a,b):
  if a.side==b.side:return false
  return a.side==1 or b.side==1 or patron_angry
-func hurt(src,b,amt):
+func hurt(src,b,amt,auto_arrow=false):
  if b.state==2:return
- if src.side==0 and b.side==2 and not patron_angry:
+ if auto_arrow and src.side==0 and b.side==2 and not patron_angry:
+  note("Своя стрела задела дозорного")
+ elif src.side==0 and b.side==2 and not patron_angry:
   patron_angry=true
   note("Дозор атакован и теперь враждебен")
  if b.guard>time:amt*=.30
@@ -265,20 +267,29 @@ func blast(src,pt,r,amount,k):
  if k=="Огнешар":zone(src,k,pt,r*.77,4.-weather_wet*2.)
 func zone(src,k,pt,r,duration):
  areas.append({"src":src,"key":k,"pos":pt,"r":r,"end":time+duration,"tick":time+.35})
-func launch(src,k,pt,amount):
+func missile(src,k,pt,amount):
  var dist=src.pos.distance_to(pt)
- var dir=src.pos.direction_to(pt)
- shots.append({"src":src,"key":k,"pos":src.pos,"dir":dir,"remain":dist,"damage":amount,"speed":9. if k=="Огнешар" else 14.})
+ var hot=k=="Огнешар"
+ return {"src":src,"key":k,"pos":src.pos,"from":src.pos,"to":pt,"dir":src.pos.direction_to(pt),"remain":dist,"dist":maxf(.001,dist),"damage":amount,"speed":9. if hot else 14.,"lift":0. if k=="Кинжал" else minf(dist*(.42 if hot else .31),4.),"base":maxf(0.,land.height(src.pos))+.84,"finish":maxf(0.,land.height(pt))+(.14 if hot else .58)}
+func launch(src,k,pt,amount):
+ shots.append(missile(src,k,pt,amount))
+func altitude(s,pt):
+ var t=clampf(s.from.distance_to(pt)/s.dist,0.,1.)
+ return lerpf(s.base,s.finish,t)+s.lift*4.*t*(1.-t)
 func collision(s,pt):
- if nav.kind(pt)==0:return -2
+ var above=altitude(s,pt)-maxf(0.,land.height(pt))
+ if above<=.01:return -2
+ for house in buildings:
+  if absf(pt.x-house.x)<1.22 and absf(pt.y-house.y)<1. and above<2.5:return -2
+ if nav.kind(pt)==0 and above<1.15:return -2
+ if s.key=="Огнешар" or (s.key!="Кинжал" and pt.distance_squared_to(s.to)>.25):return -1
  for b in people:
-  if b!=s.src and (not b.state or (b.state==1 and s.get("key","")!="Стрела")) and b.pos.distance_squared_to(pt)<.13:return b.id
+  if b!=s.src and (not b.state or (b.state==1 and s.key!="Стрела")) and b.pos.distance_squared_to(pt)<.13:return b.id
  return -1
-func forecast(pt):
- var d=hero.pos.distance_to(pt)
- var ray={"src":hero}
- for i in range(1,ceili(d/.08)+1):
-  var q=hero.pos.move_toward(pt,i*.08)
+func forecast(pt,key="Огнешар"):
+ var ray=missile(hero,key,pt,0.)
+ for i in range(1,ceili(ray.dist/.075)+1):
+  var q=hero.pos.move_toward(pt,i*.075)
   if collision(ray,q)!=-1:return q
  return pt
 func fly():
@@ -295,7 +306,7 @@ func fly():
    if hit!=-1:break
   if hit==-1 and s.remain>.0001:continue
   if s.key=="Огнешар":blast(s.src,s.pos,2.55,s.damage,s.key)
-  elif hit>=0:hurt(s.src,people[hit],s.damage)
+  elif hit>=0:hurt(s.src,people[hit],s.damage,s.key=="Стрела")
   else:effect(s.pos,.21,"eab977",.19)
   shots.remove_at(i)
  for z in areas:
@@ -408,10 +419,11 @@ func act(a):
  if not a.path.is_empty():
   var speed=2.7 if a==hero else (1.3 if a.side==2 else 1.65)
   if a.side==0 and a!=hero:speed=2.9
+  if a.get("mounted",false):speed=4.2
   if a.hp<a.maxhp*.3:speed*=.74
   if time<a.slow:speed*=.34
   var q=a.pos.move_toward(a.path[0],DT*speed)
-  for b in people:
+  for b in nearby(q):
    if b==a or b.state:continue
    var d=q.distance_to(b.pos)
    if d<.61:
@@ -429,9 +441,9 @@ func act(a):
  var b=people[a.foe]
  if b.state:return
  var dist=a.pos.distance_to(b.pos)
- if dist>(8.5 if ranged(a) else 1.29) or not nav.clear_segment(a.pos,b.pos):return
+ if dist>(8.5 if ranged(a) else 1.29) or (dist<=1.5 and not nav.clear_segment(a.pos,b.pos)):return
  a.face=a.pos.direction_to(b.pos)
- if a!=hero or manual<0:
+ if (a!=hero or manual<0) and (not ranged(a) or dist<=1.5):
   for ally in people:
    if ally==a or ally.state or enemy(a,ally):continue
    var offset=ally.pos-a.pos
@@ -446,7 +458,14 @@ func act(a):
  a.swing=time
  a.ready=time+(1.95 if ranged(a) else 1.42)
  var amount=14. if a==hero else (9. if a.side==1 else 7.)
+ if a.get("mounted",false):amount=12.
+ if b.get("wall",false) and b.face.dot(b.pos.direction_to(a.pos))>.4:amount*=.65
  if ranged(a) and dist>1.5:
+  if a.side==0 and not patron_angry:
+   for c in nearby(b.pos):
+    if c.side==2 and c.state==0 and c.pos.distance_to(b.pos)<1.:
+     a.ready=time+.3
+     return
   launch(a,"Стрела",b.pos,amount)
  else:
   var victim=b
@@ -457,6 +476,21 @@ func act(a):
     victim=c
     dist=d
   hurt(a,victim,amount)
+var bins={}
+func nearby(pt):
+ var key=floori(pt.x/2.)+floori(pt.y/2.)*1024
+ return bins.get(key,people)
+func partition():
+ bins.clear()
+ for a in people:
+  if a.state:continue
+  var x=floori(a.pos.x/2.)
+  var y=floori(a.pos.y/2.)
+  for dy in [-1,0,1]:
+   for dx in [-1,0,1]:
+    var k=x+dx+(y+dy)*1024
+    if not bins.has(k):bins[k]=[]
+    bins[k].append(a)
 func advance(dt):
  if hero==null or ended:return
  reserve+=dt
@@ -465,6 +499,7 @@ func advance(dt):
   time+=DT
   mana=minf(100.,mana+DT*3.1)
   stam=minf(100.,stam+DT*6.)
+  partition()
   for a in people:act(a)
   fly()
   if not ended and time>=resolve_at:
