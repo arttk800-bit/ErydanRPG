@@ -1,0 +1,10 @@
+.godot/
+*.apk
+*.jks
+*.keystore
+*.glb
+*.bin
+*.png
+*.webp
+*.wav
+*.jpg

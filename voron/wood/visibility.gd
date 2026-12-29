@@ -1,0 +1,113 @@
+extends RefCounted
+# Per-species instance pools. The near and far batches overlap in the fade band.
+var sets=[]
+var last_focus=Vector2.INF
+# Bin on the east-west route. Margin keeps the full camera cone and shadow casters.
+func bins(items):
+ var zones={}
+ for t in items:
+  var id=floori(t.origin.x*4.)
+  if not zones.has(id):zones[id]=[]
+  zones[id].append(t)
+ return zones
+var last=Vector3.INF
+var turn=INF
+var zoom=INF
+var perspective=true
+var previous_grass=-1
+var previous_winter=false
+var far_mats=[]
+func pool(parent,mesh,count,shadow):
+ var node=MultiMeshInstance3D.new()
+ var mm=MultiMesh.new()
+ mm.transform_format=MultiMesh.TRANSFORM_3D
+ mm.mesh=mesh
+ mm.instance_count=count
+ mm.visible_instance_count=0
+ node.multimesh=mm
+ if not shadow:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ parent.add_child(node)
+ return mm
+func setup(parent,woods,trees,beds,plants):
+ var kit=preload("res://wood/range.glb").instantiate()
+ for i in woods.size():
+  var name=["pine","spruce","birch","oak","boulder","crag","stump"][i]
+  var low=kit.get_node(name).mesh
+  var mat=woods[i].surface_get_material(0)
+  if i<4:
+   mat=mat.duplicate()
+   mat.set_shader_parameter("distant",true)
+   far_mats.append(mat)
+  low.surface_set_material(0,mat)
+  var items=trees[i]
+  sets.append([i,bins(items),pool(parent,woods[i],items.size(),true),pool(parent,low,items.size(),false)])
+ kit.free()
+ for k in beds:
+  sets.append([k,bins(beds[k]),pool(parent,plants[k],beds[k].size(),k in ["Snag","Brush","Spire","Fir","Dry","Young"]),null])
+func refresh(w):
+ var cam=w.camera
+ var pos=cam.position
+ var yaw=w.view_yaw
+ var span=w.span
+ var lens=cam.projection==Camera3D.PROJECTION_PERSPECTIVE
+ var grass=w.flora.grass
+ var winter=w.weather.active==4 or (w.weather.accumulation and w.weather.cover>.22)
+ if last_focus.distance_squared_to(w.focus)<.000049 and last.distance_squared_to(pos)<.000049 and absf(yaw-turn)<.044 and absf(zoom-span)<.005 and perspective==lens and grass==previous_grass and winter==previous_winter:return
+ last_focus=w.focus
+ last=pos
+ turn=yaw
+ zoom=span
+ perspective=lens
+ previous_grass=grass
+ previous_winter=winter
+ var center=w.focus
+ var front=Vector2(-sin(yaw),-cos(yaw))
+ var right=Vector2(-front.y,front.x)
+ var origin=Vector2(pos.x,pos.z)
+ var tanhalf=tan(deg_to_rad(cam.fov*.5))
+ var eye_offset=center-origin
+ var eye_depth=eye_offset.dot(front)
+ var ahead=w.reach+.085
+ var west=floori((center.x-ahead-.14)*4.)
+ var east=ceili((center.x+ahead+.14)*4.)
+ for group in sets:
+  var k=group[0]
+  var close=group[2]
+  var far=group[3]
+  var tree=far!=null and k<4
+  var tall=far==null and k in ["Spire","Fir","Dry","Snag"]
+  var radius={"Tuft":.19,"Fern":.245,"Flowers":.21,"Brush":.35,"Cap":.134,"Leaf":.312,"Young":.41,"Moss":.39,"Stone":.39}.get(k,INF)
+  var count=0
+  var back=0
+  for cell in range(west,east):
+   if not group[1].has(cell):continue
+   var items=group[1][cell]
+   var limit=items.size()
+   if far==null and not tall and k not in ["Log","Stone","Moss","Young"]:
+    limit=0 if winter and k!="Tuft" else roundi(limit*[0.,.32,.78,1.][grass])
+   var margin=.117 if tree or tall else .042
+   for i in limit:
+    var t:Transform3D=items[i]
+    var offset=Vector2(t.origin.x,t.origin.z)-center
+    if absf(offset.x)>ahead+margin or absf(offset.y)>ahead+margin:continue
+    var z=offset.dot(front)
+    var radial=offset.length_squared()
+    var width=(maxf(.0,z+eye_depth)*tanhalf if lens else span*.5)
+    if radial>radius*radius:continue
+    var near_shadow=(tree or tall) and radial<.027
+    if not near_shadow and (z>ahead or z< -span-margin or absf(offset.dot(right))>width+margin):continue
+    if tree:
+     if radial<.066:
+      close.set_instance_transform(count,t)
+      count+=1
+     if radial>.0225:
+      far.set_instance_transform(back,t)
+      back+=1
+    elif far!=null and (radial>.0225 or t.basis.y.length_squared()<.000003):
+     far.set_instance_transform(back,t)
+     back+=1
+    else:
+     close.set_instance_transform(count,t)
+     count+=1
+  close.visible_instance_count=count
+  if far!=null:far.visible_instance_count=back

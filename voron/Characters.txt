@@ -1,0 +1,114 @@
+Материалы и анимации изменены для этой демонстрации.
+Quaternius — Universal Base Characters (Standard), Modular Character Outfits Fantasy (Standard)
+https://quaternius.com/packs/universalbasecharacters.html
+https://quaternius.com/packs/modularcharacteroutfitsfantasy.html
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+Adapted CC0 geometry and textures from The Lost Storm, assembled from the packs above.
+https://github.com/marginsystems/the-lost-storm/blob/main/ASSETS.md
+public/models/characters/{man,woman}.glb and public/models/wear/{man,woman}/{hair,peasant,ranger}.glb
+The test uses custom animated loops, reduced texture sizes and unified rigs. No game code from The Lost Storm.
+Regular heads and hairstyles from Universal Base Characters Source by Quaternius (CC0). Eirdan Blender actions and physics.
+
+0.30.0 • Липки
+Персонажи → Действия и предметы. В одиночном режиме можно переключать героя по имени внизу экрана. Удержание бревна требует свободных рук. Через «Работа» можно найти наковальню и поленницу. «Походка» переключает шаг, скрытность, бег и спринт.
+Скелет персонажа Quaternius, 65 костей. Общие имена клипов в Male.glb и Female.glb, скорость и предметы в person.gd, занятия в valley.gd. Действия не наносят урон и не меняют здоровье. Сохранена прежняя рубка деревьев в роще.
+
+Animation sources, adapted and retargeted for both bodies, CC0 1.0
+Quaternius • Universal Animation Library Standard and Universal Animation Library 2 Standard
+https://quaternius.com/packs/universalanimationlibrary.html
+https://quaternius.com/packs/universalanimationlibrary2.html
+https://github.com/marginsystems/the-lost-storm/tree/main/public/models/animations/universal
+Walk_Loop, Idle_Loop, Jog_Fwd_Loop, Sprint_Loop, Crouch_Idle_Loop, Interact, Consume, Chop, Spell_Simple_Shoot, Sword_Attack, Sword_Sweep, Sword_Block, Shield_Block, Shield_Bash, Punch_Jab, Punch_Cross.
+Additional custom poses, hand and foot placement, timing, two handed grips, transitions and gestures for Eirdan.
+
+Props CC0 1.0 from the same repository, public/models/props and public/models/weapons
+Jug 01 by Kuutti Siitonen, Dead Tree Trunk and Tree Stump 01 by Rob Tuytel, Cross Pein Hammer by Tics.
+MIT models adapted from public/models/weapons by The Lost Storm contributors
+hand_axe, bearded_axe, tower_shield, bone_javelin, sword_1h.
+MIT License
+
+Copyright (c) 2026 The Lost Storm contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+0.31.0 • Мастерские Липок
+Персонажи → Действия и предметы → Работа. Плотник и шахтёр уступают рабочее место. Для перемещения груза выберите его, дождитесь подъёма, укажите место и выберите «Положить груз». Ходьба, скрытность и спринт. Новые действия доступны в одиночной игре. Экономика и инвентарь профессий не включены.
+trades.gd — рабочие места и контакты. valley.gd — занятия NPC. distance.gd и walkers.bin — две детализации общей модели человека с 12 и 4 позами шага, формирование групп MultiMesh. На ближнем плане используются оригинальные скелеты.
+New CC0 assets adapted from https://github.com/marginsystems/the-lost-storm/blob/main/ASSETS.md
+Wooden Table 01 by Ethan Place, Wooden Crate 01 and Wooden Barrels 01 by James Ray Cock, Rock Moss Set 01 by Kless Gyzen, Picke Dirty 01 by Dennis Halbeck, Bag Open and Bags by Quaternius.
+MIT plank_pile from The Lost Storm contributors, license above. Simplified walk cycles derived from the CC0 Quaternius character and motions listed above.
+
+0.32.0 • Стол и ремесло
+«За стол» в одиночной игре. Камера от глаз и сверху. Правила и расчёт партий в rules.gd, представление в tavern.gd. Отдельный кошель в user://tavern.cfg, старт 500. Выход из активной партии оставляет поставленные монеты на столе. Графика карт создана для проекта с использованием DejaVu (DejaVu-LICENSE.txt).
+craft.gd — семь рабочих действий. trades.gd — укладка до шести грузов и продукция в текущей сессии. workposes.bin — упрощённые фазы рабочих анимаций для distance.gd.
+
+0.33.0 • Мастерская и карты
+Семь занятий в craft.gd используют касания и движения по заготовке. Удержание усиливает удар молота, предварительный разогрев мехами прощает три сильных удара. Комплект мастерской в gear — quenchvat, brazier, lever, pleats, sawhorse, half0 и half1.
+За столом 2–6 мест с компьютерными игроками, включая дилера в блэкджеке. Только вид сверху. rules.gd рассчитывает ставки, побочные банки, распределение остатка и лучшую комбинацию. tavern.gd отвечает за раздачу, подсказки и оформление. Кости убраны. Кошель сохраняется между сеансами.
+Пикселизация 0.30.0 применяется к миру. Метка назначения рисуется в link.gd поверх него. В rag.gd добавлены шарниры и ограничение углов в локальной системе костей.
+
+0.34.0 • Постоялый двор
+Единый рендер мира высотой 360 пикселей с ближайшей выборкой. В dusk.gdshader убрана повторная группировка пикселей при зуме. Интерфейс и указатель сохраняют экранное разрешение.
+Персонажи → Действия и предметы → Быт → К карточному столу. В постоялом дворе можно коснуться стола. Общая модель inn_table.gd использует существующий Wooden Table 01 и собственную текстуру дубовых досок. Холдем и блэкджек доступны после подхода к столу в одиночном режиме.
+Работа выполняется анимацией на месте без отдельного экрана, за завершённое действие выдаётся 3 единицы результата. Перемещение или остановка прерывают действие. Оборудование и расписание кузнеца сохранены.
+
+0.35.0 • Кузнечная улица
+Касание задаёт маршрут. Перетаскивание с левой части экрана включает плавающий стик. Два пальца меняют масштаб и поворот. Камера следует за героем, наклон фиксирован, ширина кадра 8,5–36 м. Свободного обзора и переключения на континент нет. Wave удалена из обоих GLB.
+trails.gd рисует следы на снежном покрове. Следы привязаны к земле, постепенно исчезают, очищаются при таянии.
+«Кузницы» внизу экрана ведут к четырём вариантам мастерской южнее площади. Тап по фасаду открывает вход. Внутри можно коснуться мехов, наковальни или бочки для закалки. У дома кузнеца есть осмотр верхнего этажа без перемещения по нему.
+smithy.gd и smiths.bin содержат мастерские на участках шириной 8 м с общими границами. Двор и фасады привязаны к месту, редактора размещения пока нет. В каждой мастерской свой мастер с маршрутом от запасов к горну, наковальне, закалке и полке. На полке видны до шести изделий в пределах сессии. Расход сырья и торговля пока не моделируются.
+
+0.36.0 • Модульные кузницы
+Quaternius CC0 1.0, Standard. Адаптированные модели, объединение по материалам, текстуры до 512 пикселей.
+https://quaternius.com/packs/medievalvillagemegakit.html
+https://quaternius.com/packs/fantasypropsmegakit.html
+https://quaternius.com/packs/stylizednaturemegakit.html
+Для повторной сборки hamlet.glb запустить python tools/village.py с путями к трём каталогам glTF из архивов Standard, затем python tools/build_smithies.py для оснований, каркасов и печных труб. Нужны NumPy и Pillow. Готовые ресурсы включены в проект. Первые два дерева GROVE в valley.gd используют CommonTree_1 и CommonTree_2. Остальные деревья без изменений. Одежда Peasant и Ranger уже в Male.glb и Female.glb.
+
+0.38.0 • Верхом по тракту
+Модели wood/Eirdan_* из готовых экспортов проекта в Tripo, упрощены для телефона. Не входят в CC0-набор Quaternius. Посадка всадника в valley.gd, фазы движения и суставы в figure.gd. В настройках графики разрешение сцены меняется независимо от лимита кадров.
+
+0.37.0 • Ворон из Чёрного бора
+В Липках нажми «Заказ старосты», затем «В седло» и «К лесу». Можно менять курс касанием земли или вести коня пальцем слева. Два пальца меняют зум и поворот. Спешься у опушки. Касание противника задаёт цель, «Удар» сближает или атакует. При замахе парируй. После победы выбери судьбу Ворона и вернись за платой. Для нового выезда можно снова взять заказ.
+Одиночный режим Мирона. hunt.gd подключён через link.gd. Состояние контракта и кошелёк хранятся в user://tavern.cfg. Сохраняются позиция, конь, здоровье участников и исход захвата. Дорога на восток в land.gdshader, forest() и scatter.gd. Езда в figure.gd и valley.gd. Предметы и персонажи из прежнего набора CC0. Бой действует только во время заказа.
+
+0.39.0 • Тракт через холмы
+Настройки → Камера и свет → Камера. На улице по умолчанию перспектива. В помещениях сохраняется ортография. Полный фильтр добавляет мягкое свечение. Внешний рельеф вдоль дороги используют scatter.gd и land.gdshader. Для пересборки relief.bin запусти python tools/relief.py (NumPy). Подлесок understory.glb — Quaternius Stylized Nature MegaKit Standard, CC0. Для пересборки передай tools/understory.py каталог glTF набора (NumPy, Pillow). Для запуска игры пересборка данных не требуется.
+
+0.40.0 • На опушке
+Переход между Липками и Чёрным бором, движение дымки и микс окружения находятся в wild/atmosphere.gd. Четыре петли звуков окружения подготовлены с Sound для проекта. Уровень звука меняется в «Камера и свет». Дымка и имитация лучей появляются при включённом фильтре и перспективной камере. В первый запуск 0.40 лимит выше 45 FPS снижается до 45. Пользовательский выбор после этого сохраняется. Сглаживание MSAA 2× только в «Ультра» с полными тенями. Сетка земли 192 × 192, шаг и число ячеек согласованы в main.gd и land.gdshader.
+
+0.40.1 • Совместимость
+В настройках «Камера и свет» по умолчанию включён режим совместимости. Ограничения 45 FPS, 540p, без MSAA, локальных слоёв тумана, лучей и фоновых звуков. Основной туман, освещение, звуки боя и копыт сохранены. Пока MAX_SPAN не превышает 0.6, не загружаются недоступные дальние леса и альпийская карта. В person.gd мечи и топоры повторно используются между ударами. Пакет и формат сохранения прежние.
+
+0.41.0 • Дальняя опушка
+Режим совместимости сохраняется. В нём прежний лимит 45 при первом запуске 0.41 заменяется на «Авто 30–45». Через 1,6 с покоя включается 30, в движении и у лагеря во время заказа действует 45. Фиксированный лимит выбирается в графике.
+wood/visibility.gd отбирает группы по секторам и ракурсу. Детальные деревья и облегчённые модели перекрываются в полосе 17–24 м. Дальние деревья не отбрасывают тени. Для пересборки wood/range.glb из исходных Eirdan_*.glb в корне проекта выполнить blender -b -P tools/forest_lod.py (Blender 4.3). В игре готовые ресурсы уже есть.
+
+0.42.0 • Чёрный бор
+На восточной дороге между 93 и 250 м от Липок лес меняется плавно. В перспективе верхом камера опускается над дорогой. wood/grove.gd использует прежние точки стволов и отдельное зерно для подлеска. Дальность грибов 12 м, кустов 29 м. Атрибуция в wood/Credits.txt.
+
+0.43.0 • Камера
+На улице по умолчанию включён вид от третьего лица вместо прежней перспективы. Ортография сохраняется. В настройках «Камера и свет» доступны оба прежних вида. В помещении включается верхний обзор. Кнопка слева снизу переключает два новых вида. Слева движение, справа поворот и наклон, двумя пальцами справа меняется расстояние за спиной. На автоматическом маршруте взгляд возвращается к направлению движения через 2,1 с. follow.gd управляет позицией, высотой, углом обзора и проверкой препятствий по сетке. В первом лице тело игрока отбрасывает тень. horizon.gdshader рисует небо в дальнем плане.
+
+0.44.0 • Лес и верховая езда
+Сохранён маршрут Липки — лагерь. Материалы используют существующие текстуры. Подлесок отбирается по дальности и направлению камеры. На новом профиле лимит 60 FPS при 540p, выбор «Авто 30–45» и сохранённые настройки остаются доступны.
+steed.gd синхронизирует позу всадника с позвоночником лошади. Покой, шаг и галоп взяты из модели. Рысь адаптирована из шага со сдвигом задних ног на четверть цикла. Аллюр зависит от скорости, на маршруте заказа лошадь постепенно разгоняется.
+Horse — henrysteve973, https://sketchfab.com/3d-models/horse-a6f860e43e364619bccb174a1ac7d0c9
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ — изменены масштаб, материалы, импорт текстур и анимация рыси.
