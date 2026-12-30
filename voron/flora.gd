@@ -84,14 +84,24 @@ func setup(image,grain):
   elif i==10:
    for j in 3:crown(Vector3(j*.18,.12,0),.32,.37,Color("69622a"),6)
   else:
+   # Reuse the tuft mesh slot. Three triangles per blade, with an
+   # anchored root and bent tip. UV.y is height along each individual blade.
    for j in 13:
-    var angle=j*2.39
+    var angle=j*2.39996+rng.randf_range(-.26,.26)
     var ray=Vector3(cos(angle),0,sin(angle))
-    var p=ray*rng.randf_range(.03,.24)
-    var tangent=Vector3(-ray.z,0,ray.x)
-    var v=p+ray*.086+Vector3.UP*rng.randf_range(.19,.42)
-    var tint=Color("657730").lerp(Color("b4a250"),rng.randf())
-    tri(p-tangent*.038,p+tangent*.038,v,tint)
+    var root=ray*rng.randf_range(.025,.205)
+    var across=Vector3(-ray.z,0,ray.x)*rng.randf_range(.008,.015)
+    var rise=Vector3.UP*rng.randf_range(.16,.39)
+    var bend=ray*rng.randf_range(.045,.19)
+    var mid=root+rise*.61+bend*.23
+    var tip=root+rise+bend
+    var tint=Color("466133").lerp(Color("879854"),rng.randf())
+    var points=[root-across,root+across,mid-across*.71,mid+across*.71,tip]
+    for v in [0,1,2,2,1,3,2,3,4]:
+     st.set_color(tint)
+     st.set_uv(Vector2(.5 if v==4 else float(v%2),[0.,0.,.61,.61,1.][v]))
+     st.set_normal((Vector3.UP+ray*.45+across*(28. if v%2 else -28.)).normalized())
+     st.add_vertex(points[v])
   st.set_material(undergrowth if i>=10 else material)
   types.append(st.commit())
  levels.append(types)
@@ -139,30 +149,43 @@ func clear_tile(dict,key):
  dict[key].hide()
  dict[key].queue_free()
  dict.erase(key)
+var root_field:Image
+var meadow=FastNoiseLite.new()
 func grass_patch(key):
  var base=Vector2(key)*.125
  var arr=[]
  rng.seed=key.x*46801+key.y*52361
- for i in [0,60,170,270][grass]:
+ var local=(base-Vector2(443.,456.))*100.
+ var woodland=Rect2(-11.,-23.,311.,82.).has_point(local)
+ var count=([0,440,1410,2240] if woodland else [0,85,220,330])[grass]
+ for i in count:
   var p=base+Vector2(rng.randf(),rng.randf())*.125
   if Rect2(442.69,456.09,.47,.26).has_point(p):continue
   if p.x<0. or p.y<125. or p.x>=1535. or p.y>=1023.:continue
-  var y=height(p)
-  if y<.007 or y>12. or field.get_pixel(int(p.x),int(p.y)).a<.21:continue
   var q=(p-Vector2(443.,456.))*100.
-  var scale=rng.randf_range(.005,.013)
-  if q.x>2 and q.x<298:
+  var scale=rng.randf_range(.005,.011)
+  var width=scale
+  if woodland and q.x>2. and q.x<298.:
    var edge=absf(q.y-23.-smoothstep(8.,45.,q.x)*(6.*sin(q.x*.057)+3.*sin(q.x*.139)))
-   if edge<1.6 or q.distance_to(Vector2(284,23))<5.:continue
-   scale*=smoothstep(1.48,2.6,edge)*(.76+.19*sin(q.x*1.42+q.y*.81))
-   if q.x>35. and q.x<273. and edge<15.:
-    scale*=.29+.37*smoothstep(-.35,.67,sin(q.x*1.35+q.y)*cos(q.y*1.9))
-   elif edge<6.:
-    for j in grass:
-     var a=rng.randf()*TAU
-     var b=p+Vector2(cos(a),sin(a))*.0023
-     arr.append(Transform3D(Basis(Vector3.UP,a).scaled(Vector3.ONE*scale*.8),Vector3(b.x,height(b)-.00038,b.y)))
-  arr.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale),Vector3(p.x,y-.00028,p.y)))
+   var patch=meadow.get_noise_2dv(q*19.)
+   var verge=smoothstep(1.59,2.4,edge+.28*patch)
+   if verge<=0. or q.distance_to(Vector2(284,23))<6.:continue
+   var cell=Vector2i((q*4.+Vector2(64,208)).round())
+   var shade=root_field.get_pixelv(cell).r if root_field and Rect2i(0,0,1536,512).has_point(cell) else 0.
+   var light=smoothstep(-.49,.38,patch+.36*meadow.get_noise_2dv(q*6.)-.93*shade)
+   var density=verge*(.12+.87*light)*(1.-shade)
+   if rng.randf()>density:continue
+   scale*=lerpf(.43,1.14,light)*(.45+.55*verge)
+   width*=.87+.28*light
+  elif woodland and i>=[0,85,220,330][grass]:continue
+  var y=height(p)
+  if y<.007 or y>12. or (not woodland and field.get_pixel(int(p.x),int(p.y)).a<.21):continue
+  if woodland:
+   var slope=absf(height(p+Vector2(.002,0))-y)+absf(height(p+Vector2(0,.002))-y)
+   if slope>.0024:continue
+   width*=1.-.49*smoothstep(.0005,.0024,slope)
+  var frame=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale,width))
+  arr.append(Transform3D(frame,Vector3(p.x,y-.00024,p.y)))
  var node=Node3D.new()
  if not arr.is_empty():batch(node,types[11],arr,false)
  add_child(node)

@@ -291,6 +291,7 @@ func _process(delta):
  apply_pair()
  drive(dt)
  var mount=link.valley.horses[link.mine]
+ flora.undergrowth.set_shader_parameter("actor_pos",link.valley.people[link.mine].position)
  mat.set_shader_parameter("mount_at",Vector4(mount.position.x,mount.position.z,sin(mount.rotation.y),cos(mount.rotation.y)))
  target=link.shown[link.mine]+(Vector2.ZERO if options.values.lens>=2 else link.hunt.lead)
  update_camera(minf(delta,.08))

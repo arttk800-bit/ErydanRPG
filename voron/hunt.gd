@@ -183,7 +183,7 @@ func forest():
     for m in (1 if kind=="Snag" else 3):
      var point=v.spot(Vector2(x+scatter.randf_range(-.74,.74),z+side*scatter.randf_range(0,.68)))
      var high={"Fern":.0044,"Brush":.011,"Flowers":.0041,"Tuft":.0058,"Snag":.067}[kind]*scatter.randf_range(.62,1.31)
-     if kind=="Brush" and x>34. and x<273.:continue
+     if kind in ["Brush","Tuft"] and x>34. and x<273.:continue
      beds[kind].append(Transform3D(Basis(Vector3.UP,scatter.randf()*TAU).scaled(Vector3.ONE*high),v.ground(point)-Vector3.UP*high*.09))
    for kind in beds:all_beds[kind].append_array(beds[kind])
   for species in stands:
@@ -220,6 +220,7 @@ func forest():
  preload("res://wood/grove.gd").new().grow(self,plants,all_beds,all_trees,shade)
  woods_view.setup(v,woods,all_trees,all_beds,plants)
  canopies.append_array(woods_view.far_mats)
+ w.flora.root_field=shade
  w.mat.set_shader_parameter("roots",ImageTexture.create_from_image(shade))
  for a in [["barrel",4,-4],["crate_a",3,-4],["sacks_stack",5,-3],["stump",-2,-3],["dead_log",-1,-5],["table",4,-5],["brazier",0,-2],["crate_a",-5,4],["barrel",-6,4]]:
   var obj=v.prop(a[0],Vector2(284+a[1],23+a[2]),Vector3.ONE)

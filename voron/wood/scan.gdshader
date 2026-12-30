@@ -46,6 +46,7 @@ void fragment(){
  if(cutout){
   NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,.43));
   c*=vec3(.71+.13*autumn,.83,.76);
+  BACKLIGHT=c*(.15+.18*smoothstep(.1,.8,UV.y))*(1.-coat);
  }else{
   NORMAL_MAP=texture(relief,bark_uv).rgb;
   NORMAL_MAP_DEPTH=.62;

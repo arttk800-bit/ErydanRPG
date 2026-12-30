@@ -110,3 +110,27 @@ func grow(h,plants,b,trees,img):
    var zz=h.trail(xx)+side*(band+rng.randf_range(-1.,1.))
    var kind=["Leaf","Fern","Fern","Fern"][rng.randi_range(0,3)]
    place(kind,xx,zz,rng.randf_range(.22,.71),.14,rng.randf_range(.83,1.45))
+ # Small colonies around tree bases. Keep the two open bends and bare trail.
+ rng.seed=576091
+ for side in [-1.,1.]:
+  for j in 460:
+   var x=rng.randf_range(42.,267.)
+   var d=rng.randf_range(2.35,14.)
+   if (side<0. and absf(x-174.)<7.) or (side>0. and absf(x-207.)<5.):continue
+   var z=h.trail(x)+side*d
+   var at=Vector2i((Vector2(x,z)*4.+Vector2(64,208)).round())
+   var roots=shade.get_pixelv(at).r
+   if roots>.82:continue
+   var pocket=.5+.5*sin(.42*x+side)*cos(.78*z)
+   if pocket+roots*.7<.37:continue
+   if roots>.26 and j%4==0:place("Moss",x,z,rng.randf_range(.15,.43),.48,1.56)
+   var radius=rng.randf_range(.39,1.23)
+   for n in rng.randi_range(5,11):
+    var phi=n*2.39996
+    var offset=radius*sqrt(n*.1)
+    var xx=x+offset*cos(phi)
+    var zz=z+offset*sin(phi)
+    if absf(zz-h.trail(xx))<1.92:continue
+    var size=rng.randf_range(.11,.33)*(1.-.41*offset)
+    var fern=n%4==0
+    place("Fern" if fern else "Leaf",xx,zz,size*(1.55 if fern else 1.),.09,1.28)

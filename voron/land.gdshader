@@ -197,10 +197,10 @@ void fragment(){
    float tint=fract(sin(dot(floor(slab),vec2(42.71,18.011)))*4107.);
    vec3 cobble=mix(vec3(.205,.165,.125),vec3(.426,.38,.32),tint);
    cobble*=1.-.29*joint;
-   float patch=noise2(lane*1.36);
+   float soil_patch=noise2(lane*1.36);
    float border=max(abs(lane.x)-16.,abs(lane.y)-2.68);
-   float road=1.-smoothstep(-.43,.72,border+(patch-.5)*1.2);
-   c=mix(c,cobble*(.72+.49*patch),road);
+   float road=1.-smoothstep(-.43,.72,border+(soil_patch-.5)*1.2);
+   c=mix(c,cobble*(.72+.49*soil_patch),road);
   }
   vec2 east=(p-vec2(443.,456.))*100.;
   if(east.x>2.&&east.x<298.){
@@ -211,7 +211,8 @@ void fragment(){
    float litter=noise2(east*3.35);
    float clumps=noise2(east*.61);
    float grit=noise2(east*10.5);
-   float rut=1.-smoothstep(.045,.245,abs(r-.76+.11*(fleck-.5))+.055*grit);
+   float rut=1.-smoothstep(.045,.245,abs(r-.76+.11*(fleck-.5)+.18*(noise2(east*.23)-.5))+.055*grit);
+   rut*=smoothstep(.19,.62,clumps+.33*(litter-.5));
    float path=(1.-smoothstep(1.23,2.4,r+.86*(fleck-.5)))*smoothstep(2.,9.,x)*(1.-smoothstep(273.,288.,x));
    float clearing=1.-smoothstep(3.,11.,length(east-vec2(284.,23.))+fleck*2.);
    // World-space metre UVs. Keep photographs out of the strategic map.
@@ -220,18 +221,28 @@ void fragment(){
    vec3 dirt=vec3(.39,.302,.211)*(.71+.56*fleck);
    float trail=max(path,clearing);
    if(cover>.001){
-    vec2 soil_uv=east*.32;
-    vec2 road_uv=vec2(east.x*.26,east.y*.26);
-    vec3 duff=texture(forest_floor,soil_uv).rgb;
-    vec3 grass=texture(patches,vec2(east.y,-east.x)*.24).rgb;
-    vec3 stone=texture(roadbed,road_uv).rgb;
+    // Two world-space orientations break repeated stones. Rotate the
+    // tangent-space normals with their respective texture samples.
+    vec2 soil_uv=east*.38;
+    vec2 road_uv=east*.36;
+    vec2 cross_uv=vec2(east.y,-east.x)*.53;
+    float turn=smoothstep(.22,.74,noise2(east*.32)+.28*(fleck-.5));
+    vec3 duff=mix(texture(forest_floor,soil_uv).rgb,texture(forest_floor,cross_uv).rgb,turn);
+    vec3 grass=texture(patches,vec2(east.y,-east.x)*.38).rgb;
+    vec3 stone=mix(texture(roadbed,road_uv).rgb,texture(roadbed,cross_uv).rgb,turn);
     float roots_here=texture(roots,(east*4.+vec2(64.5,208.5))/vec2(1536.,512.)).r;
-    float green_mask=smoothstep(.22,.67,clumps+.52*(litter-.5)+.19*(fleck-.5)-.27*roots_here);
-    vec3 bank=mix(duff*1.14,grass*vec3(.68,.87,.61),green_mask);
-    float wheel=clamp(trail+.14*(grit-.5)*trail*(1.-trail),0.,1.);
-    dirt=stone*vec3(1.13,1.18,1.21)*(.82+.34*fleck);
-    dirt=mix(dirt,bank,.31*(1.-smoothstep(.1,.49,r))*clumps);
-    vec3 grain_n=mix(texture(duff_normal,soil_uv).xyz,texture(road_normal,road_uv).xyz,wheel)*2.-1.;
+    // The existing photos have no displacement map. Use local contrast
+    // as a soft blend mask only, leaving terrain and collision unchanged.
+    float breakup=clamp(dot(duff-stone,vec3(.28,.54,.18)),-.25,.25);
+    float green_mask=smoothstep(.39,.68,clumps+.37*(litter-.5)+.21*(fleck-.5)-.38*roots_here+.24*(grass.g-duff.g));
+    vec3 bank=mix(duff*1.12,grass*vec3(.78,.93,.69),green_mask);
+    float wheel=smoothstep(.12,.88,trail+(breakup+.53*(litter-.5)+.32*(grit-.5))*4.*trail*(1.-trail));
+    trail=mix(trail,wheel,cover);
+    dirt=stone*vec3(1.19,1.22,1.24)*(.79+.42*fleck);
+    dirt=mix(dirt,bank,.55*(1.-smoothstep(.05,.46,r))*smoothstep(.38,.72,clumps));
+    vec3 primary=mix(texture(duff_normal,soil_uv).xyz,texture(road_normal,road_uv).xyz,wheel)*2.-1.;
+    vec3 secondary=mix(texture(duff_normal,cross_uv).xyz,texture(road_normal,cross_uv).xyz,wheel)*2.-1.;
+    vec3 grain_n=mix(primary,vec3(-secondary.y,secondary.x,secondary.z),turn);
     vec3 delta=(VIEW_MATRIX*vec4(grain_n.x,0.,-grain_n.y,0.)).xyz;
     NORMAL=normalize(NORMAL+delta*cover*.76*(1.-coat));
     c=mix(c,bank*(.77+.39*fleck),cover);

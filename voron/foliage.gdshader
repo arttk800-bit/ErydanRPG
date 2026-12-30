@@ -20,12 +20,19 @@ void vertex(){
   // Thin whole tufts rather than shortening blades as the camera pulls back.
   float seed=fract(dot(MODEL_MATRIX[3].xz,vec2(.754877,.56984)));
   if(span>.86+.68*fract(seed+float(INSTANCE_ID)*.618034))VERTEX=vec3(0.);
-  VERTEX.x+=sin(2.4*sim_clock+dot(MODEL_MATRIX[3].xz,vec2(.6,.4)))*wind*max(0.,VERTEX.y)*.46;
+  vec2 ground=(MODEL_MATRIX[3].xz-vec2(443.,456.))*100.;
+  float gust=sin(sim_clock*2.1+dot(ground,vec2(.96,.57)))+.36*sin(sim_clock*3.4+ground.y*2.6);
+  vec2 away=(MODEL_MATRIX[3].xz-actor_pos.xz)*100.;
+  float press=1.-smoothstep(.19,.62,length(away));
+  vec3 bend=vec3(gust*.025*(.24+wind),0.,gust*.012);
+  bend.xz+=away*press*.59;
+  VERTEX+=transpose(mat3(MODEL_MATRIX))*bend/max(.0001,length(MODEL_MATRIX[0].xyz))*UV.y*UV.y;
+  VERTEX.y*=1.-.57*press*UV.y;
   float range_fade=1.-smoothstep(.17,.241,distance(MODEL_MATRIX[3].xz,observer));
   VERTEX*=range_fade*(1.-smoothstep(.05,.46,coat-seed*.19));
  }
  pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
- shade=small_detail ? .45+.49*smoothstep(.0,.32,VERTEX.y) : .68+.32*smoothstep(-.1,1.95,VERTEX.y);
+ shade=small_detail ? .31+.69*UV.y : .68+.32*smoothstep(-.1,1.95,VERTEX.y);
 }
 void fragment(){
  float d=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711,.005837))));
@@ -38,8 +45,9 @@ void fragment(){
   base=mix(vec3(.19+.08*green,.345+.10*green,.12)*shade*(.6+.64*g),base,autumn);
  }
  if(small_detail){
-  float lum=dot(base,vec3(.28,.6,.12));
-  base=mix(base,vec3(lum),.22)*vec3(.86,.84,.88);
+  base=mix(base,base*vec3(1.4,.84,.59),autumn);
+  base*=mix(vec3(.64,.74,.72),vec3(.98,1.,.85),UV.y);
+  BACKLIGHT=base*.26*UV.y*(1.-coat);
  }
  float frosting=smoothstep(.35,.91,coat*(.32+.73*upward)+.42*g-.16);
  ALBEDO=mix(base,vec3(.79,.853,.92)*(.73+.32*t),frosting);
