@@ -82,8 +82,8 @@ func light_at(time):
   var clear_sun=zone*daylight*(1.-cloud)
   mist_amount=clear_sun*smoothstep(.02,.23,altitude)
   var forest_light=clear_sun if flora.realism else 0.
-  env.ambient_light_energy*=1.-.30*forest_light
-  env.ambient_light_color=env.ambient_light_color.lerp(Color("94aabb"),.48*forest_light)
+  env.ambient_light_energy*=1.-.19*forest_light
+  env.ambient_light_color=env.ambient_light_color.lerp(Color("a4b9be"),.48*forest_light)
   env.fog_sun_scatter=lerpf(.12,.035,clear_sun)
   sky.light_energy*=1.+.16*forest_light
   env.fog_light_color=env.fog_light_color.lerp(Color("afc4ce"),.38*forest_light)
@@ -107,7 +107,13 @@ func _ready():
  display.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 
  grade.shader=preload("res://dusk.gdshader")
- display.material=grade
+ # Run all scene effects at the selected render size, leaving the HUD native.
+ var pass_rect=ColorRect.new()
+ pass_rect.name="SceneGrade"
+ pass_rect.material=grade
+ pass_rect.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ vp.add_child(pass_rect)
+ pass_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  display.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(display)
  add_child(vp)
@@ -178,6 +184,7 @@ func _ready():
  for m in link.hunt.canopies:
   if m.shader==preload("res://wood/scan.gdshader"):m.set_shader_parameter("realism",flora.realism)
  follow.setup(self)
+ apply_style()
  add_child(air)
  air.setup(self)
  trails.setup(self)
@@ -190,7 +197,7 @@ func resize():
  var a=get_viewport().get_visible_rect().size.aspect()
  var pixels=360 if options==null else [360,540,720,1080][options.values.resolution]
  if options!=null and options.values.safe:pixels=mini(pixels,540)
- display.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+ display.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST if options!=null and options.values.style==1 else CanvasItem.TEXTURE_FILTER_LINEAR
  vp.size=Vector2i(round(pixels*a),pixels)
  grade.set_shader_parameter("grid",Vector2(vp.size))
 
@@ -274,7 +281,7 @@ func update_camera(delta):
   env.fog_depth_curve=lerpf(1.86,1.04,air.deep)
   env.fog_density=.99 if options.values.grade>0 else .92
   env.fog_light_color=env.background_color
-  env.fog_light_energy=.69+.12*air.damp
+  env.fog_light_energy=.76+.12*air.damp
   env.fog_sun_scatter=.12
  camera.near=.006 if cinema else maxf(.02,dist-clip)
  camera.far=dist+reach if cinema else dist+clip+camera.size*1.5
@@ -305,7 +312,7 @@ func update_camera(delta):
  var extra=maxf(0.,2.*elevation/tan(lerpf(.62,1.18,high_pitch))-.26*span)
  extent+=extra*smoothstep(1.8,14.,span)
  extent=maxf(extent,span*3.6*(1.-smoothstep(9.,19.,span)))
- if follow.active:extent=maxf(extent,camera.far*1.18)
+ if follow.active:extent=maxf(extent,(reach+.14)*1.22)
  var ratio=maxf(extent/188.,1./256.)
  var step=pow(2.,ceil(log(ratio)/log(2.)))
  mat.set_shader_parameter("side",step*192.)
@@ -313,6 +320,8 @@ func update_camera(delta):
  land.position=Vector3(snappedf(center.x,step*2.),0,snappedf(center.z,step*2.))
  mat.set_shader_parameter("span",span)
  flora.refresh(focus,span,aspect,a,view_yaw,elevation)
+ flora.material.set_shader_parameter("observer",focus)
+ flora.material.set_shader_parameter("far_limit",reach if follow.active else 0.)
 func _process(delta):
  if link.tavern or link.hunt.modal.visible:
   follow.button.hide()
@@ -325,13 +334,18 @@ func _process(delta):
  if options.opened or link.panel.visible or link.actions.visible or link.lab.visible:cancel_touch()
  apply_pair()
  drive(dt)
+
+# Link calls this after stepping both actors and before projecting labels.
+func sync_view(delta):
+ var dt=minf(delta,.25)
  var mount=link.valley.horses[link.mine]
  var actor=link.valley.people[link.mine].position
+ flora.material.set_shader_parameter("actor_pos",actor+Vector3.UP*.009)
  flora.undergrowth.set_shader_parameter("actor_pos",actor)
  if flora.realism:flora.update_meadow(actor,sim_clock,air.gust,weather)
  mat.set_shader_parameter("mount_at",Vector4(mount.position.x,mount.position.z,sin(mount.rotation.y),cos(mount.rotation.y)))
  target=link.shown[link.mine]+(Vector2.ZERO if options.values.lens>=2 else link.hunt.lead)
- update_camera(minf(delta,.08))
+ update_camera(minf(delta,.15))
  trails.step(dt)
  weather.step(0. if link.role==2 else dt)
  light_at(hour+dt*24./(1800. if link.hunt.active() else DAY_SECONDS) if running_clock and link.role!=2 else hour)
@@ -462,7 +476,7 @@ func _input(e):
  if e is InputEventScreenTouch and not e.pressed:release(e.index,e.position,e.canceled)
  elif e is InputEventScreenDrag:drag(e.index,e.position)
  elif e is InputEventMouseButton and e.button_index==1 and not e.pressed:release(-1,e.position)
- elif e is InputEventMouseMotion and e.device!=-1:drag(-1,e.position)
+ elif e is InputEventMouseMotion and e.device!=-1 and Time.get_ticks_msec()-last_touch>350:drag(-1,e.position)
 func _unhandled_input(e):
  if link.tavern or link.hunt.modal.visible or options.opened or link.panel.visible or link.lab.visible or link.actions.visible:return
  if e is InputEventScreenTouch and e.pressed:press(e.index,e.position)
@@ -474,3 +488,44 @@ func _unhandled_input(e):
   elif e is InputEventMouseMotion and e.button_mask&MOUSE_BUTTON_MASK_RIGHT:
    if follow.active:follow.rotate(self,e.relative)
    else:yaw+=e.relative.x*.006
+
+# Restore original per-instance materials on return to the normal renderer.
+var saved_surfaces=[]
+var style_id=-1
+func apply_style():
+ if link.hunt==null or not follow.dome.is_inside_tree():return
+ var value=options.values
+ var index=0 if value.style==0 else value.blocks+1
+ if style_id==index:return
+ style_id=index
+ var cell=[0.,1.,1.5,2.4][index]
+ for shader in [mat,grade,flora.material,flora.undergrowth,flora.meadow_mat]+link.hunt.canopies:
+  shader.set_shader_parameter("pixel_cell",cell)
+ for entry in saved_surfaces:
+  var part=entry[0].get_ref()
+  if not part:continue
+  if entry[1]<0:part.material_override=entry[2]
+  else:part.set_surface_override_material(entry[1],entry[2])
+ saved_surfaces.clear()
+ if index==0:return
+ var cache={}
+ for part in vp.find_children("*","MeshInstance3D",true,false):
+  if part.mesh==null or not part.is_inside_tree():continue
+  var whole=part.material_override!=null
+  for i in (1 if whole else part.mesh.get_surface_count()):
+   var source=part.material_override if whole else part.get_active_material(i)
+   if not source is StandardMaterial3D:continue
+   if source.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA or source.emission_enabled or source.billboard_mode!=0:continue
+   if not cache.has(source):
+    var pixel=ShaderMaterial.new()
+    pixel.shader=preload("res://wood/pixel.gdshader")
+    if source.albedo_texture:pixel.set_shader_parameter("skin_map",source.albedo_texture)
+    pixel.set_shader_parameter("cell",cell)
+    pixel.set_shader_parameter("dye",source.albedo_color)
+    pixel.set_shader_parameter("uv_scale",Vector2(source.uv1_scale.x,source.uv1_scale.y))
+    pixel.set_shader_parameter("vertex_tint",source.vertex_color_use_as_albedo)
+    pixel.set_shader_parameter("cut",source.alpha_scissor_threshold if source.transparency!=0 else 0.)
+    cache[source]=pixel
+   saved_surfaces.append([weakref(part),-1 if whole else i,source if whole else part.get_surface_override_material(i)])
+   if whole:part.material_override=cache[source]
+   else:part.set_surface_override_material(i,cache[source])

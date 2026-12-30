@@ -10,7 +10,7 @@ void fragment(){
 void light(){
  if(LIGHT_IS_DIRECTIONAL){
   float forward=max(0.,-dot(VIEW,LIGHT));
-  float phase=.024+.29*pow(forward,5.)+.44*pow(forward,20.);
+  float phase=.009+.21*pow(forward,7.)+.58*pow(forward,29.);
   DIFFUSE_LIGHT+=vec3(1.,.945,.84)*LIGHT_COLOR*(phase*ATTENUATION/PI);
  }
 }

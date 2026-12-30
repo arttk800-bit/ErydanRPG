@@ -31,6 +31,7 @@ func setup(w):
  dome.position.z=-.1
  w.camera.add_child(dome)
  setup_mist(w)
+ set_samples(w.options.values.budget)
  for actor in w.link.valley.people:
   var pieces=[]
   for obj in actor.rig.find_children("*","MeshInstance3D",true,false):
@@ -48,12 +49,16 @@ func toggle(w):
  w.options.adjust("lens",1 if w.options.values.lens==2 else -1)
 func rotate(w,d):
  var size=w.get_viewport().get_visible_rect().size
- w.yaw=wrapf(w.yaw-d.x*4.25/size.x,-PI,PI)
- pitch=clampf(pitch-d.y*1.72/size.y,-.73,.72)
+ w.yaw=wrapf(w.yaw-d.x*3.65/size.x,-PI,PI)
+ pitch=clampf(pitch+d.y*1.54/size.y,-.73,.72)
  hold=2.1
 func drag(w,p):
- if start.distance_to(p)>11.:looking=true
- if looking:rotate(w,p-prev)
+ if looking:
+  rotate(w,p-prev)
+ elif start.distance_to(p)>11.:
+  looking=true
+  var delta=p-start
+  rotate(w,delta.normalized()*(delta.length()-11.))
  prev=p
 func begin(w,dt):
  var l=w.link
@@ -87,20 +92,17 @@ func begin(w,dt):
  speed=lerpf(speed,clampf(last.distance_to(p)/maxf(.00001,dt)/(.105 if mounted else .06),0.,1.) if moving else 0.,rate)
  last=p
  hold=maxf(0.,hold-dt)
- var actor=v.people[i]
  if jump:
   ground_y=v.foot(p).y
   w.view_yaw=w.yaw
   speed=0.
   arm=.065 if mounted else .05
- if look_id==-99 and hold<=0. and not w.stick and not w.multi and moving:
-  w.yaw=lerp_angle(w.yaw,actor.rotation.y,1.-exp(-dt*(4.1 if mounted else 6.)))
-  pitch=lerpf(pitch,0.,1.-exp(-dt*1.7))
- var manual=hold>0. or look_id!=-99 or w.multi
- var rotation_step=angle_difference(w.view_yaw,w.yaw)*(1.-exp(-dt*(23. if manual else 12.)))
- w.view_yaw=wrapf(w.view_yaw+(rotation_step if manual else clampf(rotation_step,-dt*2.78,dt*2.78)),-PI,PI)
+ # Preserve the last user heading, even when walking sideways or reversing.
+ var rotation_step=angle_difference(w.view_yaw,w.yaw)*(1.-exp(-dt*12.))
+ var max_turn=minf(.26,dt*4.2)
+ w.view_yaw=wrapf(w.view_yaw+clampf(rotation_step,-max_turn,max_turn),-PI,PI)
  var y=v.foot(p).y
- ground_y=clampf(lerpf(ground_y,y,1.-exp(-dt*14.)),y-.002,y+.002)
+ ground_y=clampf(lerpf(ground_y,y,1.-exp(-dt*9.)),y-.004,y+.004)
  phase+=dt*(10.+speed*3.)
 func place(w,dt):
  var l=w.link
@@ -111,11 +113,11 @@ func place(w,dt):
  var right=Vector2(back.y,-back.x)
  var seat=w.chase
  var y=ground_y
- var ahead=w.flora.height(p-back*.049)
- var slope=clampf(atan2(y-ahead,.049),-.38,.38)
- var angle=(.088 if first else .155)+pitch+slope*(.58 if first else .74)
- tilt=lerpf(tilt,angle,1.-exp(-dt*(17. if hold>0. else 6.)))
- var fov=(84. if first else 71.)+speed*(3.+seat*4.)
+ var ahead=(w.flora.height(p-back*.034)+w.flora.height(p-back*.066))*.5
+ var slope=clampf(atan2(y-ahead,.05),-.31,.31)
+ var angle=(.088 if first else .155)+pitch+slope*(.12 if first else .35)
+ tilt+=clampf((angle-tilt)*(1.-exp(-dt*(11. if hold>0. else 5.))),-.16,.16)
+ var fov=(84. if first else 71.)+speed*(1.2+seat*1.5)
  cam.fov=clampf(rad_to_deg(2.*atan(tan(deg_to_rad(fov*.5))*w.vp.size.aspect()/1.95)),62.,101.)
  cam.near=.0008 if first else .0016
  var origin=p
@@ -124,22 +126,23 @@ func place(w,dt):
   origin-=back*.0015
   height+=.0164+.0089*seat+sin(phase)*speed*.00018
  else:
-  var length=(.053+.021*seat+.007*speed)*zoom
+  var length=(.053+.021*seat+.003*speed)*zoom
   var side=.0056*(1.-seat*.65)
   var anchor=.013+.0044*seat
   var safe=length
-  # Shorten immediately against walls and trunks. Ease back out when clear.
+  # The navigation grid also marks open space near trunks. Use canopy
+  # cutouts in the forest and retain wall collisions around buildings.
   for n in range(1,25):
    var r=length*n/24.
    var sample=p+back*r*cos(tilt)+right*side*(n/24.)
    var cell=l.cell(sample)
-   if l.mounted_grid.is_in_boundsv(cell) and l.mounted_grid.is_point_solid(cell) and cell!=l.cell(p):
+   if (p.x<443.34 or p.x>445.72) and l.mounted_grid.is_in_boundsv(cell) and l.mounted_grid.is_point_solid(cell) and cell!=l.cell(p):
     safe=maxf(.012,r-.007)
     break
    if w.flora.height(sample)+.003>y+anchor+r*sin(tilt):
     safe=maxf(.012,r-.004)
     break
-  arm=minf(safe,lerpf(arm,safe,1.-exp(-dt*4.7)))
+  arm=minf(safe,lerpf(arm,safe,1.-exp(-dt*3.4)))
   origin+=back*arm*cos(tilt)+right*side*minf(1.,arm/.035)
   height+=anchor+arm*sin(tilt)
   height=maxf(height,w.flora.height(origin)+.003)
@@ -152,13 +155,14 @@ func place(w,dt):
  cam.environment.fog_enabled=fog>0
  cam.environment.fog_density=.99
  cam.environment.fog_depth_begin=offset+[.09,.135,.08,.048][fog]
- cam.environment.fog_depth_end=offset+w.reach*[.96,.97,.88,.74][fog]
+ cam.environment.fog_depth_end=offset+w.reach*[.96,.93,.84,.72][fog]
  cam.environment.fog_depth_curve=fog_curve(w)
  w.sky.directional_shadow_max_distance=.245
 
 # Reuse the sky quad as view-aligned light samples. Real positions are
 # needed for Godot's directional shadow cascades and ordinary depth testing.
 const SAMPLES=24
+var sample_count=16
 var haze=ShaderMaterial.new()
 var layers=Node3D.new()
 func setup_mist(w):
@@ -181,7 +185,17 @@ func illuminate(w,amount):
  if not layers.visible:return
  var extent=tan(deg_to_rad(w.camera.fov)*.5)*1.01
  layers.scale=Vector3(extent,extent/w.vp.size.aspect(),1.)
- haze.set_shader_parameter("scattering",amount*.23/SAMPLES)
+ haze.set_shader_parameter("scattering",amount*.20/sample_count)
 
 func fog_curve(w):
  return maxf(.67,[1.72,1.66,1.22,.96][w.options.values.mist]-.28*w.air.damp)
+
+func set_samples(tier):
+ sample_count=[8,16,24][tier]
+ for i in layers.get_child_count():
+  var slice=layers.get_child(i)
+  slice.visible=i<sample_count
+  if not slice.visible:continue
+  var depth=.009+.29*(i+.5)/sample_count
+  slice.position.z=-depth
+  slice.scale=Vector3(depth,depth,1.)

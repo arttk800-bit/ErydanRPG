@@ -1,8 +1,11 @@
 extends CanvasLayer
 const SAVE="user://landscape19.cfg"
-const PAGES=["Графика","Камера и мир","Лес и свет"]
-const KEYS=[["preset","shadow","grass","effects","grade","resolution","fps","monitor"],["lens","weather","season","snow","clock","ambient","safe"],["forest","distance","tree_lod","height","mist","rays","glare","aa"]]
+const PAGES=["Графика","Камера","Лес","Стиль"]
+const KEYS=[["preset","shadow","grass","effects","grade","resolution","fps","monitor"],["lens","weather","season","snow","clock","ambient","safe"],["forest","distance","tree_lod","height","mist","rays","glare","aa"],["style","blocks","budget"]]
 var FIELDS={
+ "style":["Рендер",["Объёмный","Пиксельный"]],
+ "blocks":["Пиксельная сетка",["Мелкая","Средняя","Крупная"]],
+ "budget":["Нагрузка эффектов",["Легче","Баланс","Полная"]],
  "forest":["Детализация леса",["Стандарт","Реализм"]],
  "distance":["Дальность леса",["60 м","80 м","100 м","120 м"]],
  "tree_lod":["Детальные деревья",["20 м","36 м","52 м","70 м"]],
@@ -30,7 +33,7 @@ var FIELDS={
 const REALISM=4
 const MANUAL=5
 const PRESETS=[[0,0],[1,1],[2,2],[2,3],[2,3]]
-var values={"forest":0,"distance":1,"tree_lod":1,"height":1,"mist":2,"rays":0,"glare":0,"aa":0,"safe":1,"ambient":2,"lens":0,"resolution":1,"monitor":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":1,"weather":0,"snow":1,"season":0,"clock":0}
+var values={"style":0,"blocks":1,"budget":1,"forest":0,"distance":1,"tree_lod":1,"height":1,"mist":2,"rays":0,"glare":0,"aa":0,"safe":1,"ambient":2,"lens":0,"resolution":1,"monitor":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":1,"weather":0,"snow":1,"season":0,"clock":0}
 var world
 var opened=false
 var launch=Button.new()
@@ -169,6 +172,10 @@ func show_page(i):
   labels[k]=val
   line.add_child(val)
   line.add_child(button(Button.new(),"›",adjust.bind(k,1)))
+ if i==3:
+  rows.add_child(label("Сетка влияет на модели, свет и контуры.",muted,20))
+  rows.add_child(label("В пиксельном режиме MSAA отключено.",muted,20))
+  rows.add_child(label("Нагрузка меняет тени, лучи и изгиб травы.",muted,20))
  if i==1:
   rows.add_child(HSeparator.new())
   rows.add_child(label("Совместимость · до 540p и 60 FPS, без MSAA.",muted,20))
@@ -225,7 +232,12 @@ func apply():
  sun.directional_shadow_split_3=.54
  sun.directional_shadow_blend_splits=detailed
  sun.directional_shadow_fade_start=.9
- world.vp.msaa_3d=Viewport.MSAA_DISABLED if values.safe else [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][values.aa]
+ world.vp.msaa_3d=Viewport.MSAA_DISABLED if values.safe or values.style==1 else [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][values.aa]
+ var tier=values.budget
+ RenderingServer.directional_shadow_atlas_set_size([1024,2048,4096][tier],true)
+ world.flora.set_budget(tier)
+ world.follow.set_samples(tier)
+ world.apply_style()
  world.resize()
  world.mat.set_shader_parameter("shade_mode",mini(values.shadow,1) if values.safe else values.shadow)
  world.grade.set_shader_parameter("strength",[0.,.56,1.][values.grade])

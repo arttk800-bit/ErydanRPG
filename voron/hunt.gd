@@ -218,6 +218,10 @@ func forest():
    var sz=debris.randf_range(.00058,.0022)
    all_trees[4].append(Transform3D(Basis(Vector3.UP,debris.randf()*TAU).scaled(Vector3(sz,sz*.65,sz)),v.ground(p)))
  preload("res://wood/grove.gd").new().grow(self,plants,all_beds,all_trees,shade)
+ # Reuse the scanned forest kit for nearby field debris, too.
+ for idx in [7,8,9]:
+  w.flora.levels[0][idx]=plants["Moss" if idx==8 else "Stone"]
+ w.flora.types[10]=plants["Leaf"]
  woods_view.setup(v,woods,all_trees,all_beds,plants)
  canopies.append_array(woods_view.far_mats)
  w.flora.root_field=shade

@@ -23,5 +23,8 @@ void fragment(){
  float mist=smoothstep(.38,.71,n+.21*overcast)*smoothstep(.01,.21,h);
  c=mix(c,horizon*(1.19-.34*overcast),mist*.79);
  c+=vec3(1.,.76,.42)*(halo*(pow(glow,25.)*.15+pow(glow,235.)*.53)+smoothstep(.99986,.99998,glow))*daylight*(1.-overcast);
+ // Match the near-horizontal sky to the distant terrain fog.
+ float horizon_mix=1.-smoothstep(.0,.145,max(0.,d.y));
+ c=mix(c,horizon*.76,horizon_mix*.92*(1.-pow(glow,65.)));
  ALBEDO=c;
 }

@@ -51,7 +51,7 @@ func begin(world):
  var cam=world.camera
  eye=cam.global_transform.affine_inverse()
  half_size=Vector2(cam.size*.5,cam.size*.5/world.vp.size.aspect())+Vector2(.014,.017)
- pixels=.0176*world.vp.size.x/maxf(.001,cam.size)
+ pixels=.0176*world.get_viewport().get_visible_rect().size.x/maxf(.001,cam.size)
  if pixels>70:detail=0
  elif pixels<1.45:detail=3
  elif pixels<8:detail=2

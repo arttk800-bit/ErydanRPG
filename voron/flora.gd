@@ -19,6 +19,14 @@ func set_grass_height(value):
  blade_height=value
  for k in blades.keys():clear_tile(blades,k)
 var realism=false
+var budget=2
+func set_budget(level):
+ if level==budget:return
+ budget=level
+ var pixels=meadow_mat.get_shader_parameter("pixel_cell")
+ prepare_meadow(meadow_mat.get_shader_parameter("grain"))
+ if pixels!=null:meadow_mat.set_shader_parameter("pixel_cell",pixels)
+ for k in blades.keys():clear_tile(blades,k)
 var meadow_mesh:ArrayMesh
 var meadow_mat=ShaderMaterial.new()
 func set_realism(enabled):
@@ -47,9 +55,10 @@ func prepare_meadow(grain):
   var tint=Color(rand.randf(),rand.randf(),rand.randf(),1.)
   var h=rand.randf_range(.19,.42)
   var w=rand.randf_range(.004,.009)
-  for step in 4:
-   for idx in ([0,1,2] if step==3 else [0,1,2,2,1,3]):
-    var t=(step+floori(idx*.5))*.25
+  var segments=[2,3,4][budget]
+  for step in segments:
+   for idx in ([0,1,2] if step==segments-1 else [0,1,2,2,1,3]):
+    var t=(step+floori(idx*.5))/float(segments)
     var u=.5 if t==1. else float(idx%2)
     mesh.set_color(tint)
     mesh.set_normal(Vector3.BACK)
@@ -250,10 +259,11 @@ func grass_patch(key):
    var slope=absf(height(p+Vector2(.002,0))-y)+absf(height(p+Vector2(0,.002))-y)
    if slope>.0024:continue
    width*=1.-.49*smoothstep(.0005,.0024,slope)
-  var frame=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale*blade_height,width))
+  var variation=clampf(1.+.39*meadow.get_noise_2dv(q*8.)+.16*sin(q.x*2.+q.y),.56,1.42)
+  var frame=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale*blade_height*variation,width))
   arr.append(Transform3D(frame,Vector3(p.x,y-.00024,p.y)))
  var node=Node3D.new()
- if not arr.is_empty():batch(node,meadow_mesh if realism else types[11],arr,realism)
+ if not arr.is_empty():batch(node,meadow_mesh if realism else types[11],arr,realism and budget==2)
  add_child(node)
  blades[key]=node
 func refresh(p,span,aspect=2.,pitch=.8,_yaw=0.,_elevation=0.):

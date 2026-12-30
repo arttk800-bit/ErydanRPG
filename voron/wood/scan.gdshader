@@ -15,6 +15,7 @@ uniform float lod_center=.36;
 varying float lod_weight;
 uniform float range_m;
 uniform vec2 focus;
+uniform float pixel_cell;
 uniform vec3 rider;
 varying float shade;
 varying vec2 bark_uv;
@@ -51,34 +52,47 @@ void vertex(){
  lod_weight=smoothstep(lod_center-.05,lod_center+.05,dist);
  float limit=abs(lod_role)>.5 ? reach : min(reach,range_m*.01);
  fade=1.-smoothstep(limit*.8,limit,distance(base.xz,focus));
+ if(pixel_cell>0.){
+  vec3 axes=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
+  vec3 unit=min(vec3(.015),vec3(.00016*pixel_cell)/max(axes,vec3(.000001)));
+  VERTEX=round(VERTEX/unit)*unit;
+ }
  vec3 eye=(VIEW_MATRIX*vec4(rider,1.)).xyz;
  vec3 leaf=(VIEW_MATRIX*MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  float r=PROJECTION_MATRIX[3][3]<.5?clamp(leaf.z/min(-.001,eye.z),.12,1.):1.;
  sight=vec3((leaf.xy-eye.xy*r)/r,leaf.z-eye.z);
 }
 void fragment(){
- if(cutout && texture(mask,UV,-.45).r<.28)discard;
+ vec2 sample_uv=UV;
+ if(pixel_cell>0.)sample_uv=(floor(UV*160./pixel_cell)+.5)*pixel_cell/160.;
+ if(cutout && texture(mask,sample_uv,-.45).r<.28)discard;
  float dither=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711,.005837))));
  if((lod_role<-.5 && dither<lod_weight) || (lod_role>.5 && dither>=lod_weight))discard;
  float alpha=fade;
- if(sight.z>0.)alpha*=smoothstep(.016,.032,length(sight.xy*vec2(1.,.77)));
+ if(sight.z>0.)alpha*=smoothstep(.027,.058,length(sight.xy*vec2(1.,.77)));
  if(alpha<1. && alpha<=fract(dither+.47))discard;
  if(!FRONT_FACING)NORMAL=-NORMAL;
- vec3 c=texture(albedo,cutout?UV:bark_uv).rgb*shade;
+ vec2 detail_uv=bark_uv;
+ if(pixel_cell>0.)detail_uv=(floor(detail_uv*112./pixel_cell)+.5)*pixel_cell/112.;
+ vec3 c=texture(albedo,cutout?sample_uv:detail_uv).rgb*shade;
  if(cutout){
   NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,.43));
   c*=vec3(.71+.13*autumn,.83,.76);
 
  }else{
-  NORMAL_MAP=texture(relief,bark_uv).rgb;
+  NORMAL_MAP=texture(relief,detail_uv).rgb;
   NORMAL_MAP_DEPTH=.62;
   c*=1.32;
   if(realism){
-   float moss=smoothstep(.22,.73,foot_moss+.42*(NORMAL_MAP.y-.5));
+   float ridge=texture(albedo,detail_uv*2.7).g;
+   c*=.81+.52*ridge;
+   float moss=smoothstep(.12,.70,foot_moss+.48*(NORMAL_MAP.y-.5)+.18*ridge);
    c=mix(c,c*vec3(.62,.91,.48),moss);
    NORMAL_MAP_DEPTH=.91;
   }
  }
+ if(pixel_cell>0.)c=floor(c*22.+.5)/22.;
+ EMISSION=c*.06;
  ALBEDO=mix(c,vec3(.74,.81,.87),coat*smoothstep(.1,.85,(mat3(INV_VIEW_MATRIX)*NORMAL).y));
 }
 

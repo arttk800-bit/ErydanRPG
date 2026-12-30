@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 uniform float sim_clock;
+uniform float pixel_cell;
 uniform float forest;
 uniform bool realism;
 // Terrain3D lightweight.gdshader and macro_variation.glsl. World scale in metres.
@@ -208,7 +209,12 @@ void fragment(){
    float road=1.-smoothstep(-.43,.72,border+(soil_patch-.5)*1.2);
    c=mix(c,cobble*(.72+.49*soil_patch),road);
   }
+  float packed_trail=0.;
   vec2 east=(p-vec2(443.,456.))*100.;
+  if(pixel_cell>0.){
+   float texel=.038*pixel_cell;
+   east=(floor(east/texel)+.5)*texel;
+  }
   if(east.x>2.&&east.x<298.){
    float x=east.x;
    float z=23.+smoothstep(8.,45.,x)*(6.*sin(x*.057)+3.*sin(x*.139));
@@ -277,13 +283,20 @@ void fragment(){
     NORMAL=normalize(NORMAL+delta*cover*.76*(1.-coat));
     c=mix(c,bank*(.77+.39*fleck),cover);
    }
+   packed_trail=trail*(.40+.42*rut);
    c=mix(c,dirt*(1.-rut*.25)*(1.-wet*.24),trail);
 
   }
   c*=1.-.24*wet;
   float drift=.45*noise2(p*.093)+.35*noise2(p*.027)+.20*n;
   float spread=smoothstep(.04,.31,coat*1.28-.82*drift+.002*z-steep*.73);
-  c=mix(c,vec3(.76,.826,.914)*(.72+.38*n),spread*(1.-smoothstep(.28,.82,steep)));
+  if(spread>.001){
+   float crust=noise2(east*3.25)*.46+noise2(east*14.1)*.19+noise2(east*.82)*.35;
+   float compressed=packed_trail*(.84+.16*crust);
+   vec3 powder=mix(vec3(.71,.80,.91),vec3(.91,.935,.96),crust)*(.84+.23*n);
+   powder=mix(powder,vec3(.43,.48,.54),compressed);
+   c=mix(c,powder,spread*(1.-.24*compressed)*(1.-smoothstep(.28,.82,steep)));
+  }
   if(traces && spread>.01){
    vec2 q=(p-track_origin)/.512+.5;
    float dent=texture(prints,q).a;
@@ -322,7 +335,7 @@ void fragment(){
   }
   dim=max(local*smoothstep(.65,1.65,span),dim);
   }
-  c*=1.-dim*(.42+.58*daylight)*(1.-.68*cloud);
+  c*=1.-min(dim,.68)*(.42+.58*daylight)*(1.-.68*cloud);
  }
  if(coast<0.){
   float glitter=pow(max(0.,noise2(p*vec2(1.85,5.5)+vec2(sim_clock*.25,sim_clock*.6))),8.);
@@ -336,5 +349,10 @@ void fragment(){
  }
  EMISSION=vec3(.048,.061,.084)*smoothstep(14.,42.,z)*daylight;
  c=mix(c,c*vec3(.99,.97,.94),forest);
+ // Diffuse sky fill on steep faces and shaded banks.
+ vec3 up_world=mat3(INV_VIEW_MATRIX)*NORMAL;
+ float bank_fill=1.-smoothstep(.45,.98,up_world.y);
+ EMISSION+=daylight*(1.-farview)*(.033+.093*bank_fill)*max(c,vec3(.12,.15,.13))*vec3(.85,.98,1.);
+ if(pixel_cell>0.)c=floor(c*22.+.5)/22.;
  ALBEDO=c*vec3(.85,.89,.93);
 }

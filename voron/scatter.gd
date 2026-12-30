@@ -108,7 +108,10 @@ func scatter_local(key,detail):
     var k=rng.randi_range(7,9) if j<54 else 10
     if k==10 and grass==0:continue
     var s=rng.randf_range(.002,.011) if k<10 else rng.randf_range(.009,.027)
-    groups[k].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*s),Vector3(p.x,alt-s*.1,p.y)))
+    var dims=Vector3.ONE*s
+    if detail==0 and k<10:dims=Vector3(1.7,.76,1.35)*s
+    if k==10:dims=Vector3(.34,.19,.34)*s
+    groups[k].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(dims),Vector3(p.x,alt-dims.y*.16,p.y)))
  return groups
 func trees_at(cell):
  var g=[[],[],[],[],[],[],[]]

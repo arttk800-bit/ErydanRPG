@@ -4,6 +4,10 @@ uniform float sim_clock;
 uniform vec3 actor_pos=vec3(-100.,-100.,-100.);
 uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
 uniform float span;
+uniform float far_limit;
+uniform float pixel_cell;
+varying float distance_fade;
+varying vec3 sight;
 uniform vec2 observer;
 uniform float wind;
 uniform float autumn;
@@ -16,6 +20,12 @@ varying vec3 pos;
 varying float shade;
 void vertex(){
  upward=NORMAL.y;
+ float distance_m=distance(MODEL_MATRIX[3].xz,observer);
+ distance_fade=far_limit>0.?1.-smoothstep(far_limit*.72,far_limit*.98,distance_m):1.;
+ vec3 eye=(VIEW_MATRIX*vec4(actor_pos,1.)).xyz;
+ vec3 canopy=(MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+ float ratio=PROJECTION_MATRIX[3][3]<.5?clamp(canopy.z/min(-.001,eye.z),.14,1.):1.;
+ sight=vec3((canopy.xy-eye.xy*ratio)/ratio,canopy.z-eye.z);
  if(small_detail){
   // Thin whole tufts rather than shortening blades as the camera pulls back.
   float seed=fract(dot(MODEL_MATRIX[3].xz,vec2(.754877,.56984)));
@@ -36,7 +46,8 @@ void vertex(){
 }
 void fragment(){
  float d=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711,.005837))));
- if(d<smoothstep(38.,65.,span))discard;
+ if(d<smoothstep(38.,65.,span) || d>=distance_fade)discard;
+ if(!small_detail && sight.z>0. && d>smoothstep(.029,.059,length(sight.xy*vec2(1.,.82))))discard;
  vec2 uv=(pos.xz+pos.y*vec2(.5,.8))*22.;
  float g=texture(grain,uv*.035,bias).r;
  float t=texture(grain,uv*.077,bias).r;
@@ -50,5 +61,7 @@ void fragment(){
   BACKLIGHT=base*.26*UV.y*(1.-coat);
  }
  float frosting=smoothstep(.35,.91,coat*(.32+.73*upward)+.42*g-.16);
+ if(pixel_cell>0.)base=floor(base*22.+.5)/22.;
+ EMISSION=base*.075;
  ALBEDO=mix(base,vec3(.79,.853,.92)*(.73+.32*t),frosting);
 }

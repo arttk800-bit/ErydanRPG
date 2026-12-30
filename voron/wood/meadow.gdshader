@@ -8,6 +8,7 @@ uniform vec2 observer;
 uniform float wind;
 uniform float autumn;
 uniform float clock;
+uniform float pixel_cell;
 uniform float coat;
 varying float tint;
 mat3 rotate_x(float angle) {
@@ -92,6 +93,7 @@ void fragment(){
  ALBEDO=mix(base_color,tip_color,ease_in_quartic(height_factor));
  ALBEDO*=mix(.45,1.,height_factor*(.6+.4*height_factor));
  ALBEDO=tint*mix(mix(base_color,tip_color,.5)*.55,ALBEDO,fog_factor);
+ if(pixel_cell>0.)ALBEDO=floor(ALBEDO*17.+.5)/17.;
  ROUGHNESS=mix(1.,.58,ease_out_quartic(height_factor));
 }
 void light(){

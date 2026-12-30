@@ -749,6 +749,7 @@ func _process(dt):
    var heading=displacement if displacement.length_squared()>0. else paths[i][0]-shown[i]
    if heading.length_squared()>.000000001:valley.people[i].rotation.y=lerp_angle(valley.people[i].rotation.y,atan2(-heading.x,-heading.y),1.-exp(-dt*(8. if rider[i] else 16.)))
   if rider[i]:valley.horses[i].rotation.y=valley.people[i].rotation.y
+ world.sync_view(dt)
  var prev=valley.inside
  var oldshop=valley.shop_id
  valley.scene_step(dt)

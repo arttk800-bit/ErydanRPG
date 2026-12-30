@@ -3,6 +3,7 @@ render_mode specular_disabled;
 uniform sampler2D bark : source_color,filter_linear_mipmap;
 uniform vec3 rider;
 uniform vec2 focus;
+uniform float pixel_cell;
 uniform float reach=.54;
 uniform bool distant=false;
 varying float blend;
@@ -18,6 +19,11 @@ void vertex(){
  float phase=dot(MODEL_MATRIX[3].xz,vec2(57.,31.));
  VERTEX.x+=sin(TIME*1.83+phase)*wind*crown*.014;
  exposure=(.83+.14*crown+.065*sin(phase));
+ if(pixel_cell>0.){
+  vec3 axes=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
+  vec3 unit=min(vec3(.015),vec3(.00016*pixel_cell)/max(axes,vec3(.000001)));
+  VERTEX=round(VERTEX/unit)*unit;
+ }
  vec3 at=(VIEW_MATRIX*vec4(rider,1.)).xyz;
  vec3 leaf=(VIEW_MATRIX*MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  vec3 trunk=(VIEW_MATRIX*vec4(MODEL_MATRIX[3].xyz,1.)).xyz;
@@ -29,16 +35,20 @@ void vertex(){
  sight=vec3((leaf.xy-at.xy*ratio)/ratio,leaf.z-at.z);
 }
 void fragment(){
+ vec2 sample_uv=UV;
+ if(pixel_cell>0.)sample_uv=(floor(UV*160./pixel_cell)+.5)*pixel_cell/160.;
  float d=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711,.005837))));
  if(d>=cover || (distant ? d>=blend : d<blend))discard;
- if(sight.z>0. && abs(sight.x)<.027 && abs(sight.y)<.032){
-  float fade=smoothstep(.020,.026,length(sight.xy*vec2(1.,.8)));
+ if(sight.z>0.){
+  float fade=smoothstep(.027,.058,length(sight.xy*vec2(1.,.8)));
   if(d>fade)discard;
  }
- vec3 c=texture(bark,UV).rgb;
+ vec3 c=texture(bark,sample_uv).rgb;
  float leaves=smoothstep(.01,.13,c.g-c.r*.74);
  vec3 tint=deciduous?mix(vec3(.78,1.,.68),vec3(.93,.75,.47),autumn):vec3(.63,.81,.65);
  c*=mix(vec3(1.),tint,leaves);
  float frost=coat*smoothstep(-.12,.8,(mat3(INV_VIEW_MATRIX)*NORMAL).y);
+ if(pixel_cell>0.)c=floor(c*22.+.5)/22.;
+ EMISSION=c*.06;
  ALBEDO=mix(c*exposure,vec3(.78,.83,.88),frost);
 }
