@@ -13,6 +13,11 @@ var losses=sampler.losses
 var rng=RandomNumberGenerator.new()
 var types=[]
 var grass=2
+var blade_height=1.
+func set_grass_height(value):
+ if is_equal_approx(blade_height,value):return
+ blade_height=value
+ for k in blades.keys():clear_tile(blades,k)
 var realism=false
 var meadow_mesh:ArrayMesh
 var meadow_mat=ShaderMaterial.new()
@@ -213,7 +218,7 @@ func grass_patch(key):
  var local=(base-Vector2(443.,456.))*100.
  var woodland=Rect2(-11.,-23.,311.,82.).has_point(local)
  var count=([0,440,1410,2240] if woodland else [0,85,220,330])[grass]
- if realism and woodland:count=[0,680,2000,3600][grass]
+ if realism and woodland:count=[0,800,2300,4200][grass]
  for i in count:
   var p=base+Vector2(rng.randf(),rng.randf())*.125
   if Rect2(442.69,456.09,.47,.26).has_point(p):continue
@@ -234,9 +239,9 @@ func grass_patch(key):
     var clearing=maxf(1.-smoothstep(3.,9.,absf(q.x-174.)),1.-smoothstep(2.,6.,absf(q.x-207.)))
     var canopy=mask_density(q,true,.17)
     light=clampf(light+.37*clearing,0.,1.)
-    density=verge*canopy*lerpf(.18,1.,light)
+    density=verge*canopy*lerpf(.34,1.,light)
    if rng.randf()>density:continue
-   scale*=lerpf(.43,1.14,light)*(.45+.55*verge)
+   scale*=lerpf(.62,1.14,light)*(.45+.55*verge)
    width*=.87+.28*light
   elif woodland and i>=[0,85,220,330][grass]:continue
   var y=height(p)
@@ -245,7 +250,7 @@ func grass_patch(key):
    var slope=absf(height(p+Vector2(.002,0))-y)+absf(height(p+Vector2(0,.002))-y)
    if slope>.0024:continue
    width*=1.-.49*smoothstep(.0005,.0024,slope)
-  var frame=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale,width))
+  var frame=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale*blade_height,width))
   arr.append(Transform3D(frame,Vector3(p.x,y-.00024,p.y)))
  var node=Node3D.new()
  if not arr.is_empty():batch(node,meadow_mesh if realism else types[11],arr,realism)

@@ -43,7 +43,7 @@ func grow(h,plants,b,trees,img):
    var mat=ShaderMaterial.new()
    mat.shader=preload("res://wood/scan.gdshader")
    mat.set_shader_parameter("cutout",fern or twig)
-   mat.set_shader_parameter("range_m",24. if fern else 60.)
+   mat.set_shader_parameter("range_m",24. if fern else 55.)
    if fern:
     mat.set_shader_parameter("albedo",preload("res://wood/ph/fern_02_diff_1k.jpg"))
     mat.set_shader_parameter("mask",preload("res://wood/ph/fern_02_alpha_1k.jpg"))

@@ -3,6 +3,7 @@ render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never, shadows_dis
 uniform sampler2D grain:filter_linear_mipmap,repeat_enable;
 uniform vec3 horizon:source_color;
 uniform vec3 sun;
+uniform float halo;
 uniform float daylight;
 uniform float overcast;
 varying vec3 ray;
@@ -21,6 +22,6 @@ void fragment(){
  float n=.53*texture(grain,q).r+.3*texture(grain,q*2.32).r+.17*texture(grain,q*5.6).r;
  float mist=smoothstep(.38,.71,n+.21*overcast)*smoothstep(.01,.21,h);
  c=mix(c,horizon*(1.19-.34*overcast),mist*.79);
- c+=vec3(1.,.76,.42)*(pow(glow,13.)*.31+pow(glow,140.)*.75+smoothstep(.9997,.99996,glow))*daylight*(1.-overcast);
+ c+=vec3(1.,.76,.42)*(halo*(pow(glow,25.)*.15+pow(glow,235.)*.53)+smoothstep(.99986,.99998,glow))*daylight*(1.-overcast);
  ALBEDO=c;
 }

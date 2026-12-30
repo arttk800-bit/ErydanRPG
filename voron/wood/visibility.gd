@@ -18,6 +18,9 @@ var was_real=false
 var previous_grass=-1
 var previous_winter=false
 var far_mats=[]
+var lod_materials=[]
+var last_range=-1.
+var last_detail=-1.
 func pool(parent,mesh,count,shadow):
  var node=MultiMeshInstance3D.new()
  var mm=MultiMesh.new()
@@ -45,7 +48,21 @@ func setup(parent,woods,trees,beds,plants):
  kit.free()
  for k in beds:
   var close_mesh=plants.get(k+"Near",plants[k])
-  var proxy=pool(parent,plants[k],beds[k].size(),false) if plants.has(k+"Near") else null
+  var proxy=null
+  if plants.has(k+"Near"):
+   # The young fir and low boughs share the source mesh. Only mature trees
+   # participate in the complementary near/far transition.
+   var distant=plants[k].duplicate()
+   for i in distant.get_surface_count():
+    var m=distant.surface_get_material(i).duplicate()
+    m.set_shader_parameter("lod_role",1.)
+    distant.surface_set_material(i,m)
+    far_mats.append(m)
+    lod_materials.append(m)
+    var near_mat=close_mesh.surface_get_material(i)
+    near_mat.set_shader_parameter("lod_role",-1.)
+    lod_materials.append(near_mat)
+   proxy=pool(parent,distant,beds[k].size(),false)
   sets.append([k,bins(beds[k]),pool(parent,close_mesh,beds[k].size(),k in ["Snag","Brush","Spire","Fir","Dry","Young","Bough","BedYoung","BedMoss","Log"]),proxy])
 func refresh(w):
  var cam=w.camera
@@ -56,7 +73,13 @@ func refresh(w):
  var grass=w.flora.grass
  var winter=w.weather.active==4 or (w.weather.accumulation and w.weather.cover>.22)
  var real_forest=w.flora.realism
- if real_forest==was_real and last_focus.distance_squared_to(w.focus)<.000049 and last.distance_squared_to(pos)<.000049 and absf(yaw-turn)<.044 and absf(zoom-span)<.005 and perspective==lens and grass==previous_grass and winter==previous_winter:return
+ var detail=[.20,.36,.52,.70][w.options.values.tree_lod] if lens else (.36 if real_forest else .16)
+ detail=minf(detail,w.reach-.065)
+ if detail!=last_detail:
+  for m in lod_materials:m.set_shader_parameter("lod_center",detail)
+ if last_detail==detail and last_range==w.reach and real_forest==was_real and last_focus.distance_squared_to(w.focus)<.000049 and last.distance_squared_to(pos)<.000049 and absf(yaw-turn)<.044 and absf(zoom-span)<.005 and perspective==lens and grass==previous_grass and winter==previous_winter:return
+ last_detail=detail
+ last_range=w.reach
  last_focus=w.focus
  last=pos
  turn=yaw
@@ -90,7 +113,7 @@ func refresh(w):
   var conifer=k is String and far!=null
   var tree=far!=null and not conifer and k<4
   var tall=conifer or (far==null and k in ["Dry","Snag","Bough"])
-  var radius={"Bough":.38,"Spire":.60,"Fir":.60,"Tuft":.19,"Fern":.245,"Flowers":.21,"Brush":.35,"Cap":.134,"Leaf":.312,"Young":.32,"Moss":.39,"Stone":.39}.get(k,INF)
+  var radius={"Bough":.56,"Spire":w.reach+.025,"Fir":w.reach+.025,"Tuft":.19,"Fern":.245,"Flowers":.21,"Brush":.35,"Cap":.134,"Leaf":.312,"Young":.56,"Moss":.39,"Stone":.39}.get(k,INF)
   var count=0
   var back=0
   for cell in range(west,east):
@@ -126,11 +149,11 @@ func refresh(w):
      t.basis=t.basis.scaled(Vector3(wide,1.,wide))
      t.basis=Basis(Vector3.BACK,.056*sin(local.x*14.+local.y))*t.basis
     if conifer:
-     # Switch once per instance. Shadow casters within the player's view.
-     if radial<(.1296 if real_forest else (.0256 if grass>=2 else .0121)):
+     # Leave a one metre guard band around the shader's 10 m blend.
+     if radial<(detail+.06)*(detail+.06):
       close.set_instance_transform(count,t)
       count+=1
-     else:
+     if radial>(detail-.06)*(detail-.06):
       far.set_instance_transform(back,t)
       back+=1
     elif tree:

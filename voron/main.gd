@@ -69,31 +69,33 @@ func light_at(time):
   env.background_color=env.background_color.lerp(Color("f4e6cf"),.32*clear)
   follow.horizon.set_shader_parameter("horizon",env.background_color)
   follow.horizon.set_shader_parameter("sun",dir)
+  follow.horizon.set_shader_parameter("halo",[0.,.48,1.][options.values.glare])
   follow.horizon.set_shader_parameter("daylight",daylight)
   follow.horizon.set_shader_parameter("overcast",cloud)
  # Project the same light used by the sky and shadows. Reset on camera changes.
  var beam=Vector3.ZERO
  var mist_amount=0.
- if flora.realism and follow.active:
+ if follow.active:
   var q=(focus-Vector2(443.,456.))*100.
   var zone=smoothstep(30.,54.,q.x)*(1.-smoothstep(249.,274.,q.x))
   zone*=1.-smoothstep(10.,23.,absf(q.y-link.hunt.trail(q.x)))
   var clear_sun=zone*daylight*(1.-cloud)
   mist_amount=clear_sun*smoothstep(.02,.23,altitude)
-  env.ambient_light_energy*=1.-.30*clear_sun
-  env.ambient_light_color=env.ambient_light_color.lerp(Color("94aabb"),.48*clear_sun)
+  var forest_light=clear_sun if flora.realism else 0.
+  env.ambient_light_energy*=1.-.30*forest_light
+  env.ambient_light_color=env.ambient_light_color.lerp(Color("94aabb"),.48*forest_light)
   env.fog_sun_scatter=lerpf(.12,.035,clear_sun)
-  sky.light_energy*=1.+.16*clear_sun
-  env.fog_light_color=env.fog_light_color.lerp(Color("afc4ce"),.38*clear_sun)
-  env.fog_depth_curve=1.72-.49*air.damp-.38*clear_sun
+  sky.light_energy*=1.+.16*forest_light
+  env.fog_light_color=env.fog_light_color.lerp(Color("afc4ce"),.38*forest_light)
+  env.fog_depth_curve=follow.fog_curve(self)-.17*forest_light
   var local=camera.global_basis.inverse()*dir
   if local.z<-.15 and clear_sun>.001:
    var uv=Vector2(.5,.5)+Vector2(local.x,-local.y*vp.size.aspect())/(-2.*local.z*tan(deg_to_rad(camera.fov*.5)))
    var border=maxf(absf(uv.x-.5),absf(uv.y-.5))
    beam=Vector3(uv.x,uv.y,clear_sun*(1.-smoothstep(.51,.91,border))*smoothstep(.02,.23,altitude))
- if follow.layers.is_inside_tree():follow.illuminate(self,mist_amount)
- grade.set_shader_parameter("shaft",beam)
- grade.set_shader_parameter("under_trees",mist_amount)
+ if follow.layers.is_inside_tree():follow.illuminate(self,mist_amount*[0.,.42,.74,1.][options.values.rays] if not options.values.safe else 0.)
+ grade.set_shader_parameter("shaft",Vector3(beam.x,beam.y,beam.z*[0.,.50,1.][options.values.glare]))
+ grade.set_shader_parameter("under_trees",mist_amount if flora.realism else 0.)
  grade.set_shader_parameter("forest",air.deep)
  mat.set_shader_parameter("forest",air.deep)
  mat.set_shader_parameter("sun",dir)
@@ -188,7 +190,7 @@ func resize():
  var a=get_viewport().get_visible_rect().size.aspect()
  var pixels=360 if options==null else [360,540,720,1080][options.values.resolution]
  if options!=null and options.values.safe:pixels=mini(pixels,540)
- display.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST if pixels==360 else CanvasItem.TEXTURE_FILTER_LINEAR
+ display.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
  vp.size=Vector2i(round(pixels*a),pixels)
  grade.set_shader_parameter("grid",Vector2(vp.size))
 
@@ -263,7 +265,7 @@ func update_camera(delta):
   a=minf(1.24,a+safety_pitch)
   view_tilt=a
  var env=camera.environment
- reach=maxf(.54,span*1.98)
+ reach=[.60,.80,1.,1.20][options.values.distance] if follow.active else maxf(.54,span*1.98)
  env.fog_enabled=cinema
  if env.fog_enabled:
   env.fog_mode=Environment.FOG_MODE_DEPTH
@@ -303,6 +305,7 @@ func update_camera(delta):
  var extra=maxf(0.,2.*elevation/tan(lerpf(.62,1.18,high_pitch))-.26*span)
  extent+=extra*smoothstep(1.8,14.,span)
  extent=maxf(extent,span*3.6*(1.-smoothstep(9.,19.,span)))
+ if follow.active:extent=maxf(extent,camera.far*1.18)
  var ratio=maxf(extent/188.,1./256.)
  var step=pow(2.,ceil(log(ratio)/log(2.)))
  mat.set_shader_parameter("side",step*192.)

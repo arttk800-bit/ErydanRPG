@@ -1,14 +1,22 @@
 extends CanvasLayer
 const SAVE="user://landscape19.cfg"
-const PAGES=["Графика","Камера и свет"]
-const KEYS=[["preset","shadow","grass","effects","grade","resolution","fps","monitor"],["lens","weather","season","snow","clock","ambient","safe"]]
+const PAGES=["Графика","Камера и мир","Лес и свет"]
+const KEYS=[["preset","shadow","grass","effects","grade","resolution","fps","monitor"],["lens","weather","season","snow","clock","ambient","safe"],["forest","distance","tree_lod","height","mist","rays","glare","aa"]]
 var FIELDS={
+ "forest":["Детализация леса",["Стандарт","Реализм"]],
+ "distance":["Дальность леса",["60 м","80 м","100 м","120 м"]],
+ "tree_lod":["Детальные деревья",["20 м","36 м","52 м","70 м"]],
+ "height":["Высота травы",["100 %","135 %","170 %","210 %"]],
+ "mist":["Дымка вдали",["Выкл.","Лёгкая","Лесная","Плотная"]],
+ "rays":["Солнечные лучи",["Выкл.","Мягкие","Обычные","Сильные"]],
+ "glare":["Ореол солнца",["Выкл.","Слабый","Обычный"]],
+ "aa":["Сглаживание",["Выкл.","MSAA 2×","MSAA 4×"]],
  "preset":["Профиль",["Экономный","Средний","Высокий","Ультра","Реализм","Вручную"]],
  "shadow":["Тени",["Выкл.","Мягкие","Рельеф и лес"]],
  "grass":["Трава",["Выкл.","Редкая","Густая","Очень густая"]],
  "effects":["Частицы осадков",["Выкл.","Вкл."]],
  "grade":["Фильтр «Сумерки»",["Выкл.","Мягкий","Полный"]],
- "resolution":["Разрешение сцены",["360p · пиксели","540p","720p","1080p"]],
+ "resolution":["Разрешение сцены",["360p","540p","720p","1080p"]],
  "fps":["Лимит кадров",["30 FPS","45 FPS","60 FPS","90 FPS","120 FPS","Авто 30–45"]],
  "monitor":["Производительность",["Скрыть","Показать"]],
  "safe":["Режим совместимости",["Выкл.","Вкл."]],
@@ -22,7 +30,7 @@ var FIELDS={
 const REALISM=4
 const MANUAL=5
 const PRESETS=[[0,0],[1,1],[2,2],[2,3],[2,3]]
-var values={"safe":1,"ambient":2,"lens":0,"resolution":1,"monitor":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":1,"weather":0,"snow":1,"season":0,"clock":0}
+var values={"forest":0,"distance":1,"tree_lod":1,"height":1,"mist":2,"rays":0,"glare":0,"aa":0,"safe":1,"ambient":2,"lens":0,"resolution":1,"monitor":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":1,"weather":0,"snow":1,"season":0,"clock":0}
 var world
 var opened=false
 var launch=Button.new()
@@ -83,6 +91,10 @@ func setup(scene):
   config.save(SAVE)
  if not config.has_section_key("graphics","follow43") and values.lens==0:
   values.lens=2
+ if not config.has_section_key("graphics","forest"):
+  # Migrate old saves without overwriting their chosen resolution or camera.
+  apply_forest_defaults(values.preset if values.preset!=MANUAL else 3)
+  persist()
  # Select the new profile once. Save camera, time and gameplay preferences intact.
  if not config.has_section_key("graphics","forest47"):
   select_profile(REALISM)
@@ -161,26 +173,32 @@ func show_page(i):
   rows.add_child(HSeparator.new())
   rows.add_child(label("Совместимость · до 540p и 60 FPS, без MSAA.",muted,20))
   rows.add_child(label("Без объёмных эффектов и фоновых звуков.",muted,20))
+func apply_forest_defaults(index):
+ values.forest=int(index==REALISM)
+ values.distance=[0,0,1,2,2][index]
+ values.tree_lod=[0,0,1,1,2][index]
+ values.height=[0,1,1,1,2][index]
+ values.mist=2
+ values.rays=[0,0,0,0,2][index]
+ values.glare=[0,0,0,1,1][index]
+ values.aa=[0,0,0,1,2][index]
 func select_profile(index):
  values.preset=index
  if index==MANUAL:return
+ apply_forest_defaults(index)
  values.shadow=PRESETS[index][0]
  values.grass=PRESETS[index][1]
- if index==REALISM:
-  values.safe=0
-  values.resolution=3
-  values.grade=0
-  values.effects=1
- elif values.resolution==3:
-  values.resolution=[0,1,2,2][index]
-  values.grade=1
+ values.safe=0
+ values.grade=0 if index==REALISM else 1
+ values.effects=1
 
 func adjust(k,dir):
  values[k]=posmod(values[k]+dir,FIELDS[k][1].size())
  if k=="preset":select_profile(values[k])
- elif k in ["shadow","grass","safe","resolution"]:values.preset=MANUAL
+ elif k in KEYS[2] or k in ["shadow","grass","safe","grade","effects"]:values.preset=MANUAL
  for key in labels:labels[key].text=FIELDS[key][1][values[key]]
- if k!="lens":apply()
+ if k=="resolution":world.resize()
+ elif k!="lens":apply()
  persist()
 func persist():
  var config=ConfigFile.new()
@@ -193,7 +211,8 @@ func apply():
  Engine.max_fps=[30,45,60,90,120,45][values.fps]
  if values.safe:Engine.max_fps=mini(60,Engine.max_fps)
 
- var detailed=values.preset==REALISM
+ var detailed=values.forest==1
+ world.flora.set_grass_height([1.,1.35,1.70,2.1][values.height])
  world.flora.set_realism(detailed)
  world.mat.set_shader_parameter("realism",detailed)
  for m in (world.link.hunt.canopies if world.link.hunt else []):
@@ -206,7 +225,7 @@ func apply():
  sun.directional_shadow_split_3=.54
  sun.directional_shadow_blend_splits=detailed
  sun.directional_shadow_fade_start=.9
- world.vp.msaa_3d=Viewport.MSAA_4X if detailed else Viewport.MSAA_2X if not values.safe and values.shadow==2 and values.preset==3 else Viewport.MSAA_DISABLED
+ world.vp.msaa_3d=Viewport.MSAA_DISABLED if values.safe else [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][values.aa]
  world.resize()
  world.mat.set_shader_parameter("shade_mode",mini(values.shadow,1) if values.safe else values.shadow)
  world.grade.set_shader_parameter("strength",[0.,.56,1.][values.grade])

@@ -81,6 +81,15 @@ void fragment(){
   final_rgb=mix(final_rgb,forest_rgb,under_trees*(1.-smoothstep(.65,.94,y)));
  }
  if(shaft.z>.001){
+  // Sample the area around the projected disk, not just bright clouds.
+  vec2 aspect=vec2(grid.x/grid.y,1.);
+  float visibility=0.;
+  for(int j=0;j<9;j++){
+   vec2 tap=shaft.xy+vec2(float(j%3)-1.,float(j/3)-1.)*.007/aspect;
+   vec2 border=min(tap,1.-tap);
+   vec3 probe=textureLod(TEXTURE,clamp(tap,vec2(.001),vec2(.999)),0.).rgb;
+   visibility+=smoothstep(.76,.97,dot(probe,vec3(.26,.64,.10)))*smoothstep(0.,.035,min(border.x,border.y))/9.;
+  }
   // Radial integration of bright gaps in the game viewport, before the HUD.
   vec2 toward=shaft.xy-UV;
   float radius=length(toward*vec2(grid.x/grid.y,1.));
@@ -95,7 +104,7 @@ void fragment(){
    float hot=smoothstep(.69,.97,dot(sky_sample,vec3(.25,.62,.13)));
    rays+=hot*edge*(1.-.45*t);
   }
-  float glow=shaft.z*(rays/32.)*(.36+.52*exp(-7.*radius))*(1.-smoothstep(.32,1.08,radius));
+  float glow=visibility*shaft.z*(rays/32.)*(.36+.52*exp(-7.*radius))*(1.-smoothstep(.32,1.08,radius));
   final_rgb+=vec3(1.,.83,.56)*glow*(1.-clamp(final_rgb,vec3(0.),vec3(1.)));
  }
  COLOR=vec4(final_rgb,1.);

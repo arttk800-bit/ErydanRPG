@@ -147,9 +147,13 @@ func place(w,dt):
  cam.rotation=Vector3(-tilt,w.view_yaw,0.)
  w.view_tilt=tilt
  cam.far=w.reach+(0. if first else arm)
- cam.environment.fog_depth_begin=(.092 if first else arm+.09)
- cam.environment.fog_depth_end=cam.far*.94
- cam.environment.fog_depth_curve=1.72-.49*w.air.damp
+ var fog=w.options.values.mist
+ var offset=0. if first else arm
+ cam.environment.fog_enabled=fog>0
+ cam.environment.fog_density=.99
+ cam.environment.fog_depth_begin=offset+[.09,.135,.08,.048][fog]
+ cam.environment.fog_depth_end=offset+w.reach*[.96,.97,.88,.74][fog]
+ cam.environment.fog_depth_curve=fog_curve(w)
  w.sky.directional_shadow_max_distance=.245
 
 # Reuse the sky quad as view-aligned light samples. Real positions are
@@ -178,3 +182,6 @@ func illuminate(w,amount):
  var extent=tan(deg_to_rad(w.camera.fov)*.5)*1.01
  layers.scale=Vector3(extent,extent/w.vp.size.aspect(),1.)
  haze.set_shader_parameter("scattering",amount*.23/SAMPLES)
+
+func fog_curve(w):
+ return maxf(.67,[1.72,1.66,1.22,.96][w.options.values.mist]-.28*w.air.damp)

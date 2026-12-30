@@ -10,6 +10,9 @@ uniform float wind;
 uniform float coat;
 uniform float autumn;
 uniform float reach;
+uniform float lod_role=0.;
+uniform float lod_center=.36;
+varying float lod_weight;
 uniform float range_m;
 uniform vec2 focus;
 uniform vec3 rider;
@@ -44,7 +47,9 @@ void vertex(){
   float stand=smoothstep(30.,54.,east)*(1.-smoothstep(249.,274.,east));
   shade*=mix(1.,.78+.21*height+.08*sin(phase*3.),stand);
  }
- float limit=min(reach*1.05,range_m*.01);
+ float dist=distance(base.xz,focus);
+ lod_weight=smoothstep(lod_center-.05,lod_center+.05,dist);
+ float limit=abs(lod_role)>.5 ? reach : min(reach,range_m*.01);
  fade=1.-smoothstep(limit*.8,limit,distance(base.xz,focus));
  vec3 eye=(VIEW_MATRIX*vec4(rider,1.)).xyz;
  vec3 leaf=(VIEW_MATRIX*MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -53,9 +58,11 @@ void vertex(){
 }
 void fragment(){
  if(cutout && texture(mask,UV,-.45).r<.28)discard;
+ float dither=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711,.005837))));
+ if((lod_role<-.5 && dither<lod_weight) || (lod_role>.5 && dither>=lod_weight))discard;
  float alpha=fade;
  if(sight.z>0.)alpha*=smoothstep(.016,.032,length(sight.xy*vec2(1.,.77)));
- if(alpha<1. && alpha<=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711,.005837)))))discard;
+ if(alpha<1. && alpha<=fract(dither+.47))discard;
  if(!FRONT_FACING)NORMAL=-NORMAL;
  vec3 c=texture(albedo,cutout?UV:bark_uv).rgb*shade;
  if(cutout){
