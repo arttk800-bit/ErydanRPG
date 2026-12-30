@@ -32,6 +32,10 @@ var weather=preload("res://weather.gd").new()
 var options
 var air=preload("res://wild/atmosphere.gd").new()
 var reach=.55
+var outlook=preload("res://wood/outlook.gd").new()
+var panorama=.55
+var close_grid=PlaneMesh.new()
+var map_grid
 var chase=0.
 var follow=preload("res://follow.gd").new()
 var safety_pitch=0.
@@ -75,13 +79,14 @@ func light_at(time):
  # Project the same light used by the sky and shadows. Reset on camera changes.
  var beam=Vector3.ZERO
  var mist_amount=0.
+ var zone=0.
  if follow.active:
   var q=(focus-Vector2(443.,456.))*100.
-  var zone=smoothstep(30.,54.,q.x)*(1.-smoothstep(249.,274.,q.x))
+  zone=smoothstep(30.,54.,q.x)*(1.-smoothstep(249.,274.,q.x))
   zone*=1.-smoothstep(10.,23.,absf(q.y-link.hunt.trail(q.x)))
-  var clear_sun=zone*daylight*(1.-cloud)
+  var clear_sun=daylight*(1.-cloud)
   mist_amount=clear_sun*smoothstep(.02,.23,altitude)
-  var forest_light=clear_sun if flora.realism else 0.
+  var forest_light=zone*clear_sun if flora.realism else 0.
   env.ambient_light_energy*=1.-.19*forest_light
   env.ambient_light_color=env.ambient_light_color.lerp(Color("a4b9be"),.48*forest_light)
   env.fog_sun_scatter=lerpf(.12,.035,clear_sun)
@@ -94,8 +99,9 @@ func light_at(time):
    var border=maxf(absf(uv.x-.5),absf(uv.y-.5))
    beam=Vector3(uv.x,uv.y,clear_sun*(1.-smoothstep(.51,.91,border))*smoothstep(.02,.23,altitude))
  if follow.layers.is_inside_tree():follow.illuminate(self,mist_amount*[0.,.42,.74,1.][options.values.rays] if not options.values.safe else 0.)
+ grade.set_shader_parameter("rays",beam.z*[0.,.15,.29,.45][options.values.rays] if not options.values.safe else 0.)
  grade.set_shader_parameter("shaft",Vector3(beam.x,beam.y,beam.z*[0.,.50,1.][options.values.glare]))
- grade.set_shader_parameter("under_trees",mist_amount if flora.realism else 0.)
+ grade.set_shader_parameter("under_trees",mist_amount*zone if flora.realism else 0.)
  grade.set_shader_parameter("forest",air.deep)
  mat.set_shader_parameter("forest",air.deep)
  mat.set_shader_parameter("sun",dir)
@@ -163,6 +169,10 @@ func _ready():
  mesh.size=Vector2.ONE
  mesh.subdivide_depth=191
  mesh.subdivide_width=191
+ map_grid=mesh
+ close_grid.size=Vector2.ONE
+ close_grid.subdivide_width=639
+ close_grid.subdivide_depth=255
  land.mesh=mesh
  land.material_override=mat
  land.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -272,7 +282,13 @@ func update_camera(delta):
   a=minf(1.24,a+safety_pitch)
   view_tilt=a
  var env=camera.environment
- reach=[.60,.80,1.,1.20][options.values.distance] if follow.active else maxf(.54,span*1.98)
+ if follow.active:
+  panorama=outlook.update(self,delta)
+  reach=minf(4.,panorama)
+ else:
+  outlook.previous=-1
+  reach=maxf(.54,span*1.98)
+  panorama=reach
  env.fog_enabled=cinema
  if env.fog_enabled:
   env.fog_mode=Environment.FOG_MODE_DEPTH
@@ -306,22 +322,29 @@ func update_camera(delta):
    sky.directional_shadow_max_distance=minf(.46,camera.far)
  link.hunt.woods_view.refresh(self)
 
- # Fixed world lattice. Tilt never rescales the terrain. A pair of
- # neighbouring levels shares every second sample, including the origin.
- var extent=camera.size*sqrt(1.+pow(1./(aspect*sin(.62)),2.))+.38*span
- var extra=maxf(0.,2.*elevation/tan(lerpf(.62,1.18,high_pitch))-.26*span)
- extent+=extra*smoothstep(1.8,14.,span)
- extent=maxf(extent,span*3.6*(1.-smoothstep(9.,19.,span)))
- if follow.active:extent=maxf(extent,(reach+.14)*1.22)
- var ratio=maxf(extent/188.,1./256.)
- var step=pow(2.,ceil(log(ratio)/log(2.)))
- mat.set_shader_parameter("side",step*192.)
- mat.set_shader_parameter("morph",smoothstep(.72,1.,ratio/step))
- land.position=Vector3(snappedf(center.x,step*2.),0,snappedf(center.z,step*2.))
+ if not follow.active:
+  # Fixed world lattice. Tilt never rescales the terrain. A pair of
+  # neighbouring levels shares every second sample, including the origin.
+  var extent=camera.size*sqrt(1.+pow(1./(aspect*sin(.62)),2.))+.38*span
+  var extra=maxf(0.,2.*elevation/tan(lerpf(.62,1.18,high_pitch))-.26*span)
+  extent+=extra*smoothstep(1.8,14.,span)
+  extent=maxf(extent,span*3.6*(1.-smoothstep(9.,19.,span)))
+
+  var ratio=maxf(extent/188.,1./256.)
+  var step=pow(2.,ceil(log(ratio)/log(2.)))
+  mat.set_shader_parameter("side",step*192.)
+  mat.set_shader_parameter("morph",smoothstep(.72,1.,ratio/step))
+  land.position=Vector3(snappedf(center.x,step*2.),0,snappedf(center.z,step*2.))
+ # Fixed grid covering the complete walkable rectangle plus a coarse apron.
+ var mesh=close_grid if follow.active else map_grid
+ if land.mesh!=mesh:land.mesh=mesh
+ mat.set_shader_parameter("local_grid",follow.active)
+ if follow.active:land.position=Vector3(444.5,0.,456.)
  mat.set_shader_parameter("span",span)
  flora.refresh(focus,span,aspect,a,view_yaw,elevation)
  flora.material.set_shader_parameter("observer",focus)
- flora.material.set_shader_parameter("far_limit",reach if follow.active else 0.)
+ flora.material.set_shader_parameter("far_limit",minf(reach,1.2) if follow.active else 0.)
+ flora.view_horizon(focus,panorama if follow.active else 0.)
 func _process(delta):
  if link.tavern or link.hunt.modal.visible:
   follow.button.hide()

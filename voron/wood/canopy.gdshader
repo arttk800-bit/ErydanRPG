@@ -17,13 +17,13 @@ varying vec3 sight;
 void vertex(){
  float crown=smoothstep(-.4,.42,VERTEX.y);
  float phase=dot(MODEL_MATRIX[3].xz,vec2(57.,31.));
- VERTEX.x+=sin(TIME*1.83+phase)*wind*crown*.014;
  exposure=(.83+.14*crown+.065*sin(phase));
  if(pixel_cell>0.){
   vec3 axes=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
   vec3 unit=min(vec3(.015),vec3(.00016*pixel_cell)/max(axes,vec3(.000001)));
   VERTEX=round(VERTEX/unit)*unit;
  }
+ VERTEX.x+=sin(TIME*1.83+phase)*wind*crown*.014;
  vec3 at=(VIEW_MATRIX*vec4(rider,1.)).xyz;
  vec3 leaf=(VIEW_MATRIX*MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  vec3 trunk=(VIEW_MATRIX*vec4(MODEL_MATRIX[3].xyz,1.)).xyz;

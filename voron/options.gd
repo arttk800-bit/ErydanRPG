@@ -7,7 +7,7 @@ var FIELDS={
  "blocks":["Пиксельная сетка",["Мелкая","Средняя","Крупная"]],
  "budget":["Нагрузка эффектов",["Легче","Баланс","Полная"]],
  "forest":["Детализация леса",["Стандарт","Реализм"]],
- "distance":["Дальность леса",["60 м","80 м","100 м","120 м"]],
+ "distance":["Дальность леса",["60 м","80 м","100 м","120 м","Авто"]],
  "tree_lod":["Детальные деревья",["20 м","36 м","52 м","70 м"]],
  "height":["Высота травы",["100 %","135 %","170 %","210 %"]],
  "mist":["Дымка вдали",["Выкл.","Лёгкая","Лесная","Плотная"]],
@@ -102,6 +102,9 @@ func setup(scene):
  if not config.has_section_key("graphics","forest47"):
   select_profile(REALISM)
   persist()
+ if not config.has_section_key("graphics","outlook52"):
+  values.distance=4
+  persist()
  add_child(launch)
  button(launch,"",toggle)
  launch.icon=load("res://gear.svg")
@@ -182,7 +185,7 @@ func show_page(i):
   rows.add_child(label("Без объёмных эффектов и фоновых звуков.",muted,20))
 func apply_forest_defaults(index):
  values.forest=int(index==REALISM)
- values.distance=[0,0,1,2,2][index]
+ values.distance=[0,0,1,2,4][index]
  values.tree_lod=[0,0,1,1,2][index]
  values.height=[0,1,1,1,2][index]
  values.mist=2
@@ -212,6 +215,7 @@ func persist():
  config.set_value("graphics","forest47",true)
  config.set_value("graphics","auto41",true)
  config.set_value("graphics","follow43",true)
+ config.set_value("graphics","outlook52",true)
  for key in values:config.set_value("graphics",key,values[key])
  config.save(SAVE)
 func apply():

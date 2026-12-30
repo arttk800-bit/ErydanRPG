@@ -19,6 +19,7 @@ uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
 uniform sampler2D canopy_map : filter_linear,repeat_disable;
 uniform sampler2D crowns : filter_nearest,repeat_enable;
 uniform float side;
+uniform bool local_grid;
 uniform float morph;
 uniform sampler2D alpine : filter_linear_mipmap,repeat_disable;
 uniform float span;
@@ -61,11 +62,17 @@ float h(vec2 pt){
  return height;
 }
 void vertex(){
+ if(local_grid){
+  vec2 grid=round(VERTEX.xz*vec2(640.,256.));
+  vec2 rim=max(abs(grid)-vec2(272.,80.),vec2(0.))/48.;
+  VERTEX.xz=grid/128.+sign(grid)*rim*rim*rim*13.;
+ }else{
  vec2 index=round(VERTEX.xz*192.);
  VERTEX.xz=(index-mod(index,vec2(2.))*morph)*(side/192.);
  // More coverage on the outer grid while keeping the same centre spacing.
  vec2 rim=smoothstep(vec2(58.),vec2(96.),abs(index));
  VERTEX.xz*=1.+rim*.79;
+ }
  p=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;
  VERTEX.y=h(p);
  float s=clamp(span*.014,.005,1.8);

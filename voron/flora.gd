@@ -392,3 +392,33 @@ func remove_tree(p):
  var key=Vector2i((p/float([1,2,3,6][lod])).floor())
  if chunks.has(key):clear_tile(chunks,key)
  completed=[]
+
+# Batch the existing low-detail crowns from the world stand map once.
+# This map is sparse outside the handcrafted forest, so no additional
+# grass, stones or shadows are requested from the chunk workers.
+var skyline:Node3D
+var skyline_mat:ShaderMaterial
+func view_horizon(p,distance):
+ if distance<=1.2:
+  if skyline:skyline.hide()
+  return
+ if not skyline:
+  skyline=Node3D.new()
+  add_child(skyline)
+  skyline_mat=material.duplicate()
+  skyline_mat.set_shader_parameter("skyline_pass",true)
+  var groups=[[],[],[],[],[],[],[]]
+  for y in range(443,469):
+   for x in range(430,459):
+    var cell=Vector2i(x,y)
+    if sampler.population(cell)>0:sampler.populate(cell,groups,2)
+  for k in groups.size():
+   if groups[k].is_empty():continue
+   var mesh=levels[2][k].duplicate()
+   mesh.surface_set_material(0,skyline_mat)
+   batch(skyline,mesh,groups[k],false)
+ skyline.show()
+ skyline_mat.set_shader_parameter("observer",p)
+ skyline_mat.set_shader_parameter("far_limit",distance)
+ for key in ["coat","autumn","green","span","pixel_cell","bias","actor_pos"]:
+  skyline_mat.set_shader_parameter(key,material.get_shader_parameter(key))

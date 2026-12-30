@@ -5,6 +5,7 @@ uniform float pixel_cell;
 uniform float sim_clock;
 uniform float forest;
 uniform vec3 shaft;
+uniform float rays;
 uniform float under_trees;
 uniform float strength=0.56;
 uniform vec3 storm;
@@ -83,6 +84,22 @@ void fragment(){
   vec3 forest_rgb=mix(final_rgb,vec3(y),.27*leaf);
   forest_rgb*=mix(vec3(.91,.97,1.04),vec3(1.075,1.025,.94),smoothstep(.21,.64,y));
   final_rgb=mix(final_rgb,forest_rgb,under_trees*(1.-smoothstep(.65,.94,y)));
+ }
+ // Short radial integration over bright gaps. Shadowed world samples
+ // remain responsible for the light crossing opaque geometry.
+ if(rays>.001){
+  vec2 delta=shaft.xy-coord;
+  float radius=length(delta*vec2(grid.x/grid.y,1.));
+  float streak=0.;
+  for(int i=0;i<16;i++){
+   float t=(float(i)+.5)/16.;
+   vec2 tap=coord+delta*t*.73;
+   vec2 edge=min(tap,1.-tap);
+   vec3 src=textureLod(scene_color,clamp(tap,vec2(.001),vec2(.999)),0.).rgb;
+   streak+=smoothstep(.69,.94,dot(src,vec3(.27,.63,.1)))*smoothstep(0.,.035,min(edge.x,edge.y))*(1.-.6*t);
+  }
+  float veil=rays*streak/11.2*exp(-radius*2.7)*smoothstep(.035,.22,luma);
+  final_rgb+=vec3(1.,.84,.56)*veil*(1.-clamp(final_rgb,vec3(0.),vec3(1.)));
  }
  if(shaft.z>.001){
   // Sample the area around the projected disk, not just bright clouds.

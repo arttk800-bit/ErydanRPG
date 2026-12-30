@@ -4,13 +4,11 @@ var active=false
 var mode=-1
 var mine=-1
 var last=Vector2.INF
-var speed=0.
 var pitch=0.
 var tilt=.15
 var hold=0.
 var arm=.052
 var ground_y=0.
-var phase=0.
 var zoom=1.
 var look_id=-99
 var start=Vector2.ZERO
@@ -86,16 +84,12 @@ func begin(w,dt):
  if not active:return
  var p=l.shown[i]
  var jump=last.distance_squared_to(p)>.0225
- var moving=not jump and last.distance_squared_to(p)>0.
  var mounted=l.rider[i]
- var rate=1.-exp(-dt*5.)
- speed=lerpf(speed,clampf(last.distance_to(p)/maxf(.00001,dt)/(.105 if mounted else .06),0.,1.) if moving else 0.,rate)
  last=p
  hold=maxf(0.,hold-dt)
  if jump:
   ground_y=v.foot(p).y
   w.view_yaw=w.yaw
-  speed=0.
   arm=.065 if mounted else .05
  # Preserve the last user heading, even when walking sideways or reversing.
  var rotation_step=angle_difference(w.view_yaw,w.yaw)*(1.-exp(-dt*12.))
@@ -103,7 +97,6 @@ func begin(w,dt):
  w.view_yaw=wrapf(w.view_yaw+clampf(rotation_step,-max_turn,max_turn),-PI,PI)
  var y=v.foot(p).y
  ground_y=clampf(lerpf(ground_y,y,1.-exp(-dt*9.)),y-.004,y+.004)
- phase+=dt*(10.+speed*3.)
 func place(w,dt):
  var l=w.link
  var cam=w.camera
@@ -115,18 +108,18 @@ func place(w,dt):
  var y=ground_y
  var ahead=(w.flora.height(p-back*.034)+w.flora.height(p-back*.066))*.5
  var slope=clampf(atan2(y-ahead,.05),-.31,.31)
- var angle=(.088 if first else .155)+pitch+slope*(.12 if first else .35)
+ var angle=(.088 if first else .155)+pitch+slope*(.045 if first else .12)
  tilt+=clampf((angle-tilt)*(1.-exp(-dt*(11. if hold>0. else 5.))),-.16,.16)
- var fov=(84. if first else 71.)+speed*(1.2+seat*1.5)
+ var fov=(84. if first else 71.)
  cam.fov=clampf(rad_to_deg(2.*atan(tan(deg_to_rad(fov*.5))*w.vp.size.aspect()/1.95)),62.,101.)
  cam.near=.0008 if first else .0016
  var origin=p
  var height=y
  if first:
   origin-=back*.0015
-  height+=.0164+.0089*seat+sin(phase)*speed*.00018
+  height+=.0164+.0089*seat
  else:
-  var length=(.053+.021*seat+.003*speed)*zoom
+  var length=(.053+.021*seat)*zoom
   var side=.0056*(1.-seat*.65)
   var anchor=.013+.0044*seat
   var safe=length
@@ -149,13 +142,13 @@ func place(w,dt):
  cam.position=Vector3(origin.x,height,origin.y)
  cam.rotation=Vector3(-tilt,w.view_yaw,0.)
  w.view_tilt=tilt
- cam.far=w.reach+(0. if first else arm)
+ cam.far=w.panorama+(0. if first else arm)
  var fog=w.options.values.mist
  var offset=0. if first else arm
  cam.environment.fog_enabled=fog>0
  cam.environment.fog_density=.99
  cam.environment.fog_depth_begin=offset+[.09,.135,.08,.048][fog]
- cam.environment.fog_depth_end=offset+w.reach*[.96,.93,.84,.72][fog]
+ cam.environment.fog_depth_end=offset+w.panorama*[.96,.93,.84,.72][fog]
  cam.environment.fog_depth_curve=fog_curve(w)
  w.sky.directional_shadow_max_distance=.245
 
@@ -185,7 +178,7 @@ func illuminate(w,amount):
  if not layers.visible:return
  var extent=tan(deg_to_rad(w.camera.fov)*.5)*1.01
  layers.scale=Vector3(extent,extent/w.vp.size.aspect(),1.)
- haze.set_shader_parameter("scattering",amount*.20/sample_count)
+ haze.set_shader_parameter("scattering",amount*.38/sample_count)
 
 func fog_curve(w):
  return maxf(.67,[1.72,1.66,1.22,.96][w.options.values.mist]-.28*w.air.damp)

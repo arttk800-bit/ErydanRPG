@@ -25,5 +25,7 @@ void fragment(){
 }
 void light(){
  float diffuse=max(0.,dot(NORMAL,LIGHT));
+ float rim=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.)*max(0.,-dot(VIEW,LIGHT));
+ if(LIGHT_IS_DIRECTIONAL)DIFFUSE_LIGHT+=vec3(1.,.83,.56)*floor(rim*5.+.5)*.11*ATTENUATION*LIGHT_COLOR/PI;
  DIFFUSE_LIGHT+=floor(diffuse*5.+.5)*.2*ATTENUATION*LIGHT_COLOR/PI;
 }

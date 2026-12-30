@@ -41,7 +41,6 @@ void vertex(){
   if(realism && height<.073)VERTEX.xz*=min(1.,(.021+.005*foot)/max(.0001,length(VERTEX.xz)));
   VERTEX.y-=.14*skirt+.035*foot;
  }
- if(cutout) VERTEX.x+=.004*wind*height*height*sin(TIME*1.9+phase);
  shade=.86+.13*sin(phase)+.23*height;
  float east=(base.x-443.)*100.;
  if(realism && range_m>30.){
@@ -57,6 +56,7 @@ void vertex(){
   vec3 unit=min(vec3(.015),vec3(.00016*pixel_cell)/max(axes,vec3(.000001)));
   VERTEX=round(VERTEX/unit)*unit;
  }
+ if(cutout) VERTEX.x+=.004*wind*height*height*sin(TIME*1.9+phase);
  vec3 eye=(VIEW_MATRIX*vec4(rider,1.)).xyz;
  vec3 leaf=(VIEW_MATRIX*MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  float r=PROJECTION_MATRIX[3][3]<.5?clamp(leaf.z/min(-.001,eye.z),.12,1.):1.;

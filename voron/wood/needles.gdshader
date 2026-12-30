@@ -17,7 +17,6 @@ void vertex(){
  vec3 root=MODEL_MATRIX[3].xyz;
  float phase=dot(root.xz,vec2(47.,149.));
  float h=clamp(VERTEX.y,0.,1.);
- if(foliage)VERTEX.x+=wind*.009*h*h*sin(phase+TIME*1.7);
  value=.78+.095*sin(phase)+.17*h;
  float dist=distance(root.xz,focus);
  float end=min(reach*1.05,range_m*.01);
@@ -27,6 +26,7 @@ void vertex(){
   vec3 unit=min(vec3(.015),vec3(.00016*pixel_cell)/max(axes,vec3(.000001)));
   VERTEX=round(VERTEX/unit)*unit;
  }
+ if(foliage)VERTEX.x+=wind*.009*h*h*sin(phase+TIME*1.7);
  vec3 eye=(VIEW_MATRIX*vec4(rider,1.)).xyz;
  vec3 leaf=(VIEW_MATRIX*MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  float ratio=PROJECTION_MATRIX[3][3]<.5?clamp(leaf.z/min(-.001,eye.z),.12,1.):1.;

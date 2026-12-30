@@ -5,6 +5,7 @@ uniform vec3 actor_pos=vec3(-100.,-100.,-100.);
 uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
 uniform float span;
 uniform float far_limit;
+uniform bool skyline_pass;
 uniform float pixel_cell;
 varying float distance_fade;
 varying vec3 sight;
@@ -22,6 +23,7 @@ void vertex(){
  upward=NORMAL.y;
  float distance_m=distance(MODEL_MATRIX[3].xz,observer);
  distance_fade=far_limit>0.?1.-smoothstep(far_limit*.72,far_limit*.98,distance_m):1.;
+ if(skyline_pass)distance_fade*=smoothstep(.864,1.176,distance_m)*smoothstep(1.2,1.6,far_limit);
  vec3 eye=(VIEW_MATRIX*vec4(actor_pos,1.)).xyz;
  vec3 canopy=(MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz;
  float ratio=PROJECTION_MATRIX[3][3]<.5?clamp(canopy.z/min(-.001,eye.z),.14,1.):1.;
