@@ -30,6 +30,7 @@ func setup(w):
  dome.extra_cull_margin=2.
  dome.position.z=-.1
  w.camera.add_child(dome)
+ setup_mist(w)
  for actor in w.link.valley.people:
   var pieces=[]
   for obj in actor.rig.find_children("*","MeshInstance3D",true,false):
@@ -150,3 +151,30 @@ func place(w,dt):
  cam.environment.fog_depth_end=cam.far*.94
  cam.environment.fog_depth_curve=1.72-.49*w.air.damp
  w.sky.directional_shadow_max_distance=.245
+
+# Reuse the sky quad as view-aligned light samples. Real positions are
+# needed for Godot's directional shadow cascades and ordinary depth testing.
+const SAMPLES=24
+var haze=ShaderMaterial.new()
+var layers=Node3D.new()
+func setup_mist(w):
+ haze.shader=preload("res://wood/sunmist.gdshader")
+ haze.render_priority=-10
+ layers.hide()
+ w.camera.add_child(layers)
+ for i in SAMPLES:
+  var slice=MeshInstance3D.new()
+  slice.mesh=dome.mesh
+  slice.material_override=haze
+  slice.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  var depth=.009+.29*(i+.5)/SAMPLES
+  slice.position.z=-depth
+  slice.scale=Vector3(depth,depth,1.)
+  layers.add_child(slice)
+
+func illuminate(w,amount):
+ layers.visible=active and amount>.001 and w.sky.shadow_enabled
+ if not layers.visible:return
+ var extent=tan(deg_to_rad(w.camera.fov)*.5)*1.01
+ layers.scale=Vector3(extent,extent/w.vp.size.aspect(),1.)
+ haze.set_shader_parameter("scattering",amount*.23/SAMPLES)

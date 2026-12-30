@@ -298,7 +298,12 @@ void fragment(){
   vec2 oval=vec2(dot(yard,mount_at.zw),dot(yard,vec2(mount_at.w,-mount_at.z)))*vec2(79.,161.);
   float shadow=1.-smoothstep(.07,1.,dot(oval,oval));
   vec2 address=((p-vec2(443.,456.))*400.+vec2(64.5,208.5))/vec2(1536.,512.);
-  c*=1.-.31*max(shadow,texture(roots,address).r);
+  vec2 shelter=texture(roots,address).rg;
+  c*=1.-.31*max(shadow,shelter.r);
+  if(realism && span<.65){
+   float overhead=shelter.g*daylight*(1.-.42*cloud)*(1.-smoothstep(.42,.65,span));
+   c*=mix(vec3(1.),vec3(.69,.76,.82),overhead);
+  }
   float dim=hill*.48*(1.-smoothstep(520.,1100.,span));
   if(span>.6){
   vec2 shift=sun.xz/max(.36,sun.y);

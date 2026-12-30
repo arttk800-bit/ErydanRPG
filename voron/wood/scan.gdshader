@@ -41,7 +41,7 @@ void vertex(){
  shade=.86+.13*sin(phase)+.23*height;
  float east=(base.x-443.)*100.;
  if(realism && range_m>30.){
-  float stand=smoothstep(118.,134.,east)*(1.-smoothstep(222.,238.,east));
+  float stand=smoothstep(30.,54.,east)*(1.-smoothstep(249.,274.,east));
   shade*=mix(1.,.78+.21*height+.08*sin(phase*3.),stand);
  }
  float limit=min(reach*1.05,range_m*.01);
@@ -61,7 +61,7 @@ void fragment(){
  if(cutout){
   NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,.43));
   c*=vec3(.71+.13*autumn,.83,.76);
-  BACKLIGHT=c*(.15+.18*smoothstep(.1,.8,UV.y))*(1.-coat);
+
  }else{
   NORMAL_MAP=texture(relief,bark_uv).rgb;
   NORMAL_MAP_DEPTH=.62;
@@ -73,4 +73,18 @@ void fragment(){
   }
  }
  ALBEDO=mix(c,vec3(.74,.81,.87),coat*smoothstep(.1,.85,(mat3(INV_VIEW_MATRIX)*NORMAL).y));
+}
+
+// Keep transmission tied to the same shadow sample as diffuse lighting.
+void light(){
+ float nl=dot(NORMAL,LIGHT);
+ float response=max(nl,0.);
+ if(realism && LIGHT_IS_DIRECTIONAL && cutout){
+  float through=pow(max(0.,-dot(VIEW,LIGHT)),3.);
+  vec3 transmission=vec3(.84,.90,.48)*through*(.10+.26*max(-nl,0.))*(1.-coat);
+  DIFFUSE_LIGHT+=(vec3(response*.88)+transmission)*LIGHT_COLOR*ATTENUATION/PI;
+ }else{
+  if(cutout && !realism)response+=max(-nl,0.)*.23*(1.-coat);
+  DIFFUSE_LIGHT+=response*LIGHT_COLOR*ATTENUATION/PI;
+ }
 }

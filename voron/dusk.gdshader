@@ -3,6 +3,7 @@ render_mode unshaded;
 uniform float sim_clock;
 uniform float forest;
 uniform vec3 shaft;
+uniform float under_trees;
 uniform float strength=0.56;
 uniform vec3 storm;
 uniform float density;
@@ -71,6 +72,14 @@ void fragment(){
  vec2 corner=UV-.5;
  toned*=1.-.23*dot(corner,corner);
  vec3 final_rgb=mix(c,toned,strength);
+ if(under_trees>.001){
+  // Separate cool shade from sunlit surfaces, keeping the sky and HUD intact.
+  float y=dot(final_rgb,vec3(.26,.64,.10));
+  float leaf=smoothstep(.018,.19,final_rgb.g-max(final_rgb.r,final_rgb.b));
+  vec3 forest_rgb=mix(final_rgb,vec3(y),.27*leaf);
+  forest_rgb*=mix(vec3(.91,.97,1.04),vec3(1.075,1.025,.94),smoothstep(.21,.64,y));
+  final_rgb=mix(final_rgb,forest_rgb,under_trees*(1.-smoothstep(.65,.94,y)));
+ }
  if(shaft.z>.001){
   // Radial integration of bright gaps in the game viewport, before the HUD.
   vec2 toward=shaft.xy-UV;
@@ -86,7 +95,7 @@ void fragment(){
    float hot=smoothstep(.69,.97,dot(sky_sample,vec3(.25,.62,.13)));
    rays+=hot*edge*(1.-.45*t);
   }
-  float glow=shaft.z*(rays/32.)*(.58+.58*exp(-7.*radius))*(1.-smoothstep(.32,1.08,radius));
+  float glow=shaft.z*(rays/32.)*(.36+.52*exp(-7.*radius))*(1.-smoothstep(.32,1.08,radius));
   final_rgb+=vec3(1.,.83,.56)*glow*(1.-clamp(final_rgb,vec3(0.),vec3(1.)));
  }
  COLOR=vec4(final_rgb,1.);

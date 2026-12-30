@@ -221,7 +221,7 @@ func forest():
  woods_view.setup(v,woods,all_trees,all_beds,plants)
  canopies.append_array(woods_view.far_mats)
  w.flora.root_field=shade
- w.mat.set_shader_parameter("roots",ImageTexture.create_from_image(shade))
+ w.mat.set_shader_parameter("roots",forest_light_field(shade,all_beds))
  for a in [["barrel",4,-4],["crate_a",3,-4],["sacks_stack",5,-3],["stump",-2,-3],["dead_log",-1,-5],["table",4,-5],["brazier",0,-2],["crate_a",-5,4],["barrel",-6,4]]:
   var obj=v.prop(a[0],Vector2(284+a[1],23+a[2]),Vector3.ONE)
   obj.rotation.y=rng.randf()*2.
@@ -739,3 +739,25 @@ func _draw():
  if not l.rider[0] and state==OUT and dist<20:
   draw_rect(Rect2(18,size.y-135,430,40),Color("11191be6"))
   write(self,"Коснись цели. Парируй в момент замаха.",Vector2(26,size.y-107),19,GOLD)
+
+# Preserve the red root mask used by the terrain. Green measures overlapping
+# crowns for diffuse skylight, independent of directional cascade shadows.
+func forest_light_field(roots,beds):
+ var field=roots.duplicate()
+ field.convert(Image.FORMAT_RG8)
+ for kind in ["Spire","Fir","Young"]:
+  for tree in beds[kind]:
+   var q=(Vector2(tree.origin.x,tree.origin.z)-Vector2(443.,456.))*400.+Vector2(64,208)
+   var radius=clampf(tree.basis.x.length()*95.,5.,27.)
+   var r=ceili(radius)
+   var center=Vector2i(q.round())
+   if center.x<r or center.y<r or center.x+r>=field.get_width() or center.y+r>=field.get_height():continue
+   for y in range(-r,r+1):
+    for x in range(-r,r+1):
+     var influence=1.-float(x*x+y*y)/(radius*radius)
+     if influence<=0.:continue
+     var at=center+Vector2i(x,y)
+     var sample_color=field.get_pixelv(at)
+     sample_color.g+=(1.-sample_color.g)*influence*.78
+     field.set_pixelv(at,sample_color)
+ return ImageTexture.create_from_image(field)

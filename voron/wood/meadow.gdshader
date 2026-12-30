@@ -98,7 +98,6 @@ void light(){
  vec3 subsurface_scattering_color=vec3(.64,.81,.35);
 	float diffuse_factor = pow(4.0, dot(NORMAL, LIGHT)) / 4.0; // Diffuse never drops to 0 to simulate ambient bounces
 	float sss_factor = max(-dot(VIEW, LIGHT), 0.0) * 0.5;
-	DIFFUSE_LIGHT += (diffuse_factor + sss_factor*subsurface_scattering_color) * ATTENUATION * LIGHT_COLOR;
+	DIFFUSE_LIGHT += (diffuse_factor + sss_factor*subsurface_scattering_color) * ATTENUATION * LIGHT_COLOR / PI;
 
 }
-
