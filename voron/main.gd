@@ -114,7 +114,11 @@ func _ready():
  var g=Image.create_from_data(256,256,false,Image.FORMAT_L8,FileAccess.get_file_as_bytes("res://grain.bin"))
  flora.sampler.relief=Image.create_from_data(1536,512,false,Image.FORMAT_RH,FileAccess.get_file_as_bytes("res://relief.bin"))
  mat.shader=preload("res://land.gdshader")
- mat.set_shader_parameter("forest_floor",preload("res://wood/grove_M_Mossy_RockColor.png"))
+ mat.set_shader_parameter("forest_floor",preload("res://wood/ph/stony_dirt_path_diff_1k.jpg"))
+ mat.set_shader_parameter("duff_normal",preload("res://wood/ph/stony_dirt_path_nor_gl_1k.jpg"))
+ mat.set_shader_parameter("patches",preload("res://wood/ph/leafy_grass_diff_1k.jpg"))
+ mat.set_shader_parameter("roadbed",preload("res://wood/ph/forest_ground_04_diff_1k.jpg"))
+ mat.set_shader_parameter("road_normal",preload("res://wood/ph/forest_ground_04_nor_gl_1k.jpg"))
  mat.set_shader_parameter("relief",ImageTexture.create_from_image(flora.sampler.relief))
  mat.set_shader_parameter("field",ImageTexture.create_from_image(terrain))
  # The playable Lipki area is below the alpine shading threshold.

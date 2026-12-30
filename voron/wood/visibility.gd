@@ -43,7 +43,9 @@ func setup(parent,woods,trees,beds,plants):
   sets.append([i,bins(items),pool(parent,woods[i],items.size(),true),pool(parent,low,items.size(),false)])
  kit.free()
  for k in beds:
-  sets.append([k,bins(beds[k]),pool(parent,plants[k],beds[k].size(),k in ["Snag","Brush","Spire","Fir","Dry","Young"]),null])
+  var close_mesh=plants.get(k+"Near",plants[k])
+  var proxy=pool(parent,plants[k],beds[k].size(),false) if plants.has(k+"Near") else null
+  sets.append([k,bins(beds[k]),pool(parent,close_mesh,beds[k].size(),k in ["Snag","Brush","Spire","Fir","Dry","Young"]),proxy])
 func refresh(w):
  var cam=w.camera
  var pos=cam.position
@@ -74,9 +76,10 @@ func refresh(w):
   var k=group[0]
   var close=group[2]
   var far=group[3]
-  var tree=far!=null and k<4
-  var tall=far==null and k in ["Spire","Fir","Dry","Snag"]
-  var radius={"Tuft":.19,"Fern":.245,"Flowers":.21,"Brush":.35,"Cap":.134,"Leaf":.312,"Young":.41,"Moss":.39,"Stone":.39}.get(k,INF)
+  var conifer=k is String and far!=null
+  var tree=far!=null and not conifer and k<4
+  var tall=conifer or (far==null and k in ["Dry","Snag"])
+  var radius={"Spire":.60,"Fir":.60,"Tuft":.19,"Fern":.245,"Flowers":.21,"Brush":.35,"Cap":.134,"Leaf":.312,"Young":.32,"Moss":.39,"Stone":.39}.get(k,INF)
   var count=0
   var back=0
   for cell in range(west,east):
@@ -96,7 +99,15 @@ func refresh(w):
     if radial>radius*radius:continue
     var near_shadow=(tree or tall) and radial<.027
     if not near_shadow and (z>ahead or z< -span-margin or absf(offset.dot(right))>width+margin):continue
-    if tree:
+    if conifer:
+     # Switch once per instance. Shadow casters within the player's view.
+     if radial<(.0256 if grass>=2 else .0121):
+      close.set_instance_transform(count,t)
+      count+=1
+     else:
+      far.set_instance_transform(back,t)
+      back+=1
+    elif tree:
      if radial<.066:
       close.set_instance_transform(count,t)
       count+=1

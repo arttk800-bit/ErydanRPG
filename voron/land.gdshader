@@ -3,6 +3,10 @@ render_mode cull_disabled, specular_disabled;
 uniform float sim_clock;
 uniform float forest;
 uniform sampler2D forest_floor : source_color,filter_linear_mipmap,repeat_enable;
+uniform sampler2D duff_normal : filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D patches : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D roadbed : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D road_normal : filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D field : filter_linear,repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
 uniform sampler2D canopy_map : filter_linear,repeat_disable;
@@ -206,38 +210,34 @@ void fragment(){
    float fleck=noise2(east*1.52);
    float litter=noise2(east*3.35);
    float clumps=noise2(east*.61);
-   float banks=smoothstep(1.7,3.8,r)*smoothstep(25.,44.,x)*(1.-smoothstep(272.,283.,x));
-   vec3 moss=mix(vec3(.168,.124,.065),vec3(.303,.338,.135),smoothstep(.21,.76,clumps+.25*(litter-.5)));
-   c=mix(c,moss*(.65+.55*litter+.22*fleck),banks*.64);
    float grit=noise2(east*10.5);
    float rut=1.-smoothstep(.045,.245,abs(r-.76+.11*(fleck-.5))+.055*grit);
    float path=(1.-smoothstep(1.23,2.4,r+.86*(fleck-.5)))*smoothstep(2.,9.,x)*(1.-smoothstep(273.,288.,x));
    float clearing=1.-smoothstep(3.,11.,length(east-vec2(284.,23.))+fleck*2.);
-   vec3 dirt=mix(vec3(.168,.102,.056),vec3(.39,.281,.154),.35*noise2(east*.24)+.65*fleck);
-   float groove=exp(-pow(abs(r-2.27)*2.,2.));
-   c*=1.-.29*groove;
-   float clouds=smoothstep(.22,.74,noise2(east*.045+sim_clock*vec2(.05,.024)));
-   c*=.84+.16*clouds;
-   dirt*=.77+.39*grit+.18*smoothstep(.68,.77,grit);
-   dirt=mix(dirt,c,.35*(1.-smoothstep(.08,.47,r)) * fleck);
-   dirt+=vec3(.13,.11,.08)*smoothstep(.72,.86,grit)*smoothstep(.44,.62,litter);
-   float pinewoods=smoothstep(97.,135.,x)*(1.-smoothstep(213.,247.,x));
-   dirt=mix(dirt,dirt*vec3(1.42,1.62,1.93)+vec3(.045,.05,.047),pinewoods*.82);
-   // Reuse the moss/stone atlas at two scales, anchored in metres.
-   vec3 bed=texture(forest_floor,east*.197).rgb;
-   vec3 fines=texture(forest_floor,vec2(east.y,-east.x)*.68).rgb;
-   float floor_lum=dot(bed,vec3(.28,.6,.12));
-   float grain_lum=dot(fines,vec3(.28,.6,.12));
-   float shade_mask=smoothstep(.31,.71,clumps+.34*(litter-.5)+.25*(floor_lum-.34));
-   vec3 duff=mix(vec3(.30,.215,.145),vec3(.225,.258,.139),shade_mask);
-   duff*=.48+.84*floor_lum+.48*grain_lum;
-   duff+=vec3(.12,.093,.052)*smoothstep(.66,.86,litter)*fleck;
-   c=mix(c,duff,banks*(.52+.39*pinewoods));
-   dirt*=.76+.45*grain_lum+.18*floor_lum;
-   dirt=mix(dirt,bed*.92,smoothstep(.65,.86,clumps)*.31);
-   dirt=mix(dirt,duff,smoothstep(1.05,2.28,r+.47*(litter-.5))*.67);
-   dirt*=1.-wet*.29*max(rut,clumps);
-   c=mix(c,dirt*(.86+.14*clouds)*(1.-rut*(.30-.16*pinewoods)),max(path*(.72+rut*.28),clearing));
+   // World-space metre UVs. Keep photographs out of the strategic map.
+   float detail_weight=(1.-smoothstep(.42,1.4,span))*smoothstep(3.,21.,x)*(1.-smoothstep(288.,298.,x));
+   float cover=detail_weight*(1.-smoothstep(13.,24.,r));
+   vec3 dirt=vec3(.39,.302,.211)*(.71+.56*fleck);
+   float trail=max(path,clearing);
+   if(cover>.001){
+    vec2 soil_uv=east*.32;
+    vec2 road_uv=vec2(east.x*.26,east.y*.26);
+    vec3 duff=texture(forest_floor,soil_uv).rgb;
+    vec3 grass=texture(patches,vec2(east.y,-east.x)*.24).rgb;
+    vec3 stone=texture(roadbed,road_uv).rgb;
+    float roots_here=texture(roots,(east*4.+vec2(64.5,208.5))/vec2(1536.,512.)).r;
+    float green_mask=smoothstep(.22,.67,clumps+.52*(litter-.5)+.19*(fleck-.5)-.27*roots_here);
+    vec3 bank=mix(duff*1.14,grass*vec3(.68,.87,.61),green_mask);
+    float wheel=clamp(trail+.14*(grit-.5)*trail*(1.-trail),0.,1.);
+    dirt=stone*vec3(1.13,1.18,1.21)*(.82+.34*fleck);
+    dirt=mix(dirt,bank,.31*(1.-smoothstep(.1,.49,r))*clumps);
+    vec3 grain_n=mix(texture(duff_normal,soil_uv).xyz,texture(road_normal,road_uv).xyz,wheel)*2.-1.;
+    vec3 delta=(VIEW_MATRIX*vec4(grain_n.x,0.,-grain_n.y,0.)).xyz;
+    NORMAL=normalize(NORMAL+delta*cover*.76*(1.-coat));
+    c=mix(c,bank*(.77+.39*fleck),cover);
+   }
+   c=mix(c,dirt*(1.-rut*.25)*(1.-wet*.24),trail);
+
   }
   c*=1.-.24*wet;
   float drift=.45*noise2(p*.093)+.35*noise2(p*.027)+.20*n;

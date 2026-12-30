@@ -29,69 +29,84 @@ func grow(h,plants,b,trees,img):
   plants[k]=mesh
   beds[k]=[]
  kit.free()
- var pines=preload("res://wood/pines.glb").instantiate()
- for child in pines.get_children():
-  var k={"Cedar":"Spire","Silver":"Fir","Sapling":"Young"}[str(child.name)]
-  for i in child.mesh.get_surface_count():
+ beds["Young"]=[]
+ beds["Spire"]=[]
+ beds["Fir"]=[]
+ # Poly Haven models are normalized to unit height and share the same root.
+ var detail=preload("res://wood/taiga.glb").instantiate()
+ for node in detail.get_children():
+  var fern=node.name=="Bracken"
+  var key={"HighFirFar":"Spire","LowFirFar":"Fir","HighFir":"SpireNear","LowFir":"FirNear","Bracken":"Fern"}[str(node.name)]
+  var mesh=node.mesh
+  for surface in mesh.get_surface_count():
+   var twig=mesh.surface_get_material(surface).resource_name.ends_with("_twig")
    var mat=ShaderMaterial.new()
-   mat.shader=preload("res://wood/needles.gdshader")
-   mat.set_shader_parameter("bark",child.mesh.surface_get_material(i).albedo_texture)
-   mat.set_shader_parameter("range_m",39. if k=="Young" else 60.)
-   mat.set_shader_parameter("foliage",i>0)
+   mat.shader=preload("res://wood/scan.gdshader")
+   mat.set_shader_parameter("cutout",fern or twig)
+   mat.set_shader_parameter("range_m",24. if fern else 60.)
+   if fern:
+    mat.set_shader_parameter("albedo",preload("res://wood/ph/fern_02_diff_1k.jpg"))
+    mat.set_shader_parameter("mask",preload("res://wood/ph/fern_02_alpha_1k.jpg"))
+   elif twig:
+    mat.set_shader_parameter("albedo",preload("res://wood/ph/fir_tree_01_twig_diff_1k.jpg"))
+    mat.set_shader_parameter("mask",preload("res://wood/ph/twig.png"))
+   else:
+    mat.set_shader_parameter("albedo",preload("res://wood/ph/fir_tree_01_bark_diff_1k.jpg"))
+    mat.set_shader_parameter("relief",preload("res://wood/ph/fir_tree_01_bark_nor_gl_1k.jpg"))
    h.canopies.append(mat)
-   child.mesh.surface_set_material(i,mat)
-  plants[k]=child.mesh
-  beds[k]=[]
- pines.free()
+   mesh.surface_set_material(surface,mat)
+  plants[key]=mesh
+ plants["Young"]=plants["Fir"]
+ detail.free()
  # Reuse occupied trunk cells. The old paths and collision map stay valid.
  for i in 4:
   for j in range(trees[i].size()-1,-1,-1):
    var t=trees[i][j]
    var x=(t.origin.x-443.)*100.
    var z=(t.origin.z-456.)*100.
-   var strength=smoothstep(93.,135.,x)*(1.-smoothstep(214.,250.,x))
-   if strength<=0. or rng.randf()>.95*strength:continue
+   var strength=smoothstep(32.,63.,x)*(1.-smoothstep(244.,274.,x))
+   if strength<=0. or rng.randf()>strength:continue
    trees[i].remove_at(j)
    var edge=absf(z-h.trail(x))
-   var k="Spire" if rng.randf()<.54 or edge<6. else "Fir"
+   var k="Spire" if rng.randf()<.58 else "Fir"
    if edge>7. and rng.randf()<.058:k="Dry"
    var height=rng.randf_range(12.,19.) if k=="Spire" else rng.randf_range(6.5,13.)
-   place(k,x,z,height,.042,rng.randf_range(.79,1.04))
+   place(k,x,z,height,.023,rng.randf_range(1.24,1.64))
  # Groves break at the sunlit bend. Keep the wheel tracks unobstructed.
  for side in [-1.,1.]:
-  for j in 84:
-   var x=108.+j*1.52+rng.randf_range(-.6,.6)
+  for j in 141:
+   var x=49.+j*1.52+rng.randf_range(-.6,.6)
    var d=rng.randf_range(2.8,7.6)
    var z=h.trail(x)+side*d
    var opening=(absf(x-174.)<7. and side<0.) or (absf(x-207.)<5. and side>0.)
-   if not opening and rng.randf()<.42:place("Young",x,z,rng.randf_range(.7,4.1),.08,rng.randf_range(.7,1.12))
+   if not opening and rng.randf()<.58:place("Young",x,z,rng.randf_range(.95,5.9),.064,rng.randf_range(1.02,1.54))
    if j%4==1:
-    place("Stone" if j%8==1 else "Moss",x,z,rng.randf_range(.65,1.65),.36,1.55)
+    place("Stone" if j%8==1 else "Moss",x,z,rng.randf_range(.53,1.3),.52,1.32)
     place("Stone",x+.62,z-side*.42,rng.randf_range(.3,.76),.31,1.4)
    var start=rng.randf_range(2.05,3.85)
    for a in (1 if opening else rng.randi_range(2,8)):
     var xx=x+rng.randf_range(-1.,1.)
     var spread=start+rng.randf_range(-.18,2.6)
     var zz=h.trail(xx)+side*spread
-    place("Leaf",xx,zz,rng.randf_range(.21,.57)*minf(1.6,spread*.35),.14,rng.randf_range(.8,1.45))
+    place("Fern" if a%3 else "Leaf",xx,zz,rng.randf_range(.13,.41),.055,rng.randf_range(.76,1.1))
    if j%3==0:
     for a in 4:place("Cap",x+rng.randf_range(-.29,.29),h.trail(x)+side*rng.randf_range(2.,2.47),rng.randf_range(.095,.235),.09)
  # Low fronds follow the ragged inside edge, independent from tree placement.
- for i in 155:
-  var x=rng.randf_range(113.,229.)
+ for i in 214:
+  var x=rng.randf_range(50.,260.)
   var side=1. if i%2 else -1.
   var band=rng.randf_range(1.95,3.2)
-  for n in 3:
+  for n in 5:
    var xx=x+rng.randf_range(-.57,.57)
-   place("Fern",xx,h.trail(xx)+side*(band+rng.randf_range(-.12,.46)),rng.randf_range(.36,.71),.095,1.16)
+   place("Fern",xx,h.trail(xx)+side*(band+rng.randf_range(-.12,.46)),rng.randf_range(.31,.65),.035,.95)
  # Independent pockets of ground cover further into the wood.
- for i in 94:
-  var x=rng.randf_range(96.,253.)
+ for i in 203:
+  var x=rng.randf_range(50.,258.)
   var side=1. if i%2 else -1.
-  var band=rng.randf_range(5.5,13.)
+  var band=rng.randf_range(4.4,11.)
   if absf(x-174.)<8. and side<0.:continue
   for n in rng.randi_range(3,7):
    var xx=x+rng.randf_range(-1.5,1.5)
    var zz=h.trail(xx)+side*(band+rng.randf_range(-1.,1.))
-   var kind=["Leaf","Fern","Tuft","Fern"][rng.randi_range(0,3)]
+   var kind=["Leaf","Fern","Fern","Fern"][rng.randi_range(0,3)]
    place(kind,xx,zz,rng.randf_range(.22,.71),.14,rng.randf_range(.83,1.45))

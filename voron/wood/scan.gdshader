@@ -1,0 +1,55 @@
+shader_type spatial;
+render_mode cull_disabled,specular_disabled;
+uniform sampler2D albedo:source_color,filter_linear_mipmap,repeat_enable;
+uniform sampler2D mask:filter_linear_mipmap,repeat_enable;
+uniform sampler2D relief:hint_normal,filter_linear_mipmap,repeat_enable;
+uniform bool cutout;
+uniform float wind;
+uniform float coat;
+uniform float autumn;
+uniform float reach;
+uniform float range_m;
+uniform vec2 focus;
+uniform vec3 rider;
+varying float shade;
+varying vec2 bark_uv;
+varying float fade;
+varying vec3 sight;
+void vertex(){
+ vec3 base=MODEL_MATRIX[3].xyz;
+ bark_uv=UV*vec2(1.8,5.);
+ float phase=dot(base.xz,vec2(53.,123.));
+ float height=clamp(VERTEX.y,0.,1.);
+ // The scan includes a flat patch of soil. Tuck it into steep banks.
+ if(!cutout){
+  float foot=1.-smoothstep(.012,.065,height);
+  float skirt=smoothstep(.021,.055,length(VERTEX.xz))*foot;
+  VERTEX.xz*=1.+.46*(1.-smoothstep(.03,.25,height))-.97*skirt;
+  VERTEX.y-=.14*skirt+.035*foot;
+ }
+ if(cutout) VERTEX.x+=.004*wind*height*height*sin(TIME*1.9+phase);
+ shade=.86+.13*sin(phase)+.23*height;
+ float limit=min(reach*1.05,range_m*.01);
+ fade=1.-smoothstep(limit*.8,limit,distance(base.xz,focus));
+ vec3 eye=(VIEW_MATRIX*vec4(rider,1.)).xyz;
+ vec3 leaf=(VIEW_MATRIX*MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+ float r=PROJECTION_MATRIX[3][3]<.5?clamp(leaf.z/min(-.001,eye.z),.12,1.):1.;
+ sight=vec3((leaf.xy-eye.xy*r)/r,leaf.z-eye.z);
+}
+void fragment(){
+ if(cutout && texture(mask,UV,-.45).r<.28)discard;
+ float alpha=fade;
+ if(sight.z>0.)alpha*=smoothstep(.016,.032,length(sight.xy*vec2(1.,.77)));
+ if(alpha<1. && alpha<=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711,.005837)))))discard;
+ if(!FRONT_FACING)NORMAL=-NORMAL;
+ vec3 c=texture(albedo,cutout?UV:bark_uv).rgb*shade;
+ if(cutout){
+  NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,.43));
+  c*=vec3(.71+.13*autumn,.83,.76);
+ }else{
+  NORMAL_MAP=texture(relief,bark_uv).rgb;
+  NORMAL_MAP_DEPTH=.62;
+  c*=1.32;
+ }
+ ALBEDO=mix(c,vec3(.74,.81,.87),coat*smoothstep(.1,.85,(mat3(INV_VIEW_MATRIX)*NORMAL).y));
+}

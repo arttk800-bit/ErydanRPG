@@ -19,3 +19,10 @@ Low Poly Forest Tree Pack
 99.Miles (https://sketchfab.com/99.Miles)
 https://sketchfab.com/3d-models/low-poly-forest-tree-pack-5ff5a51e74324845a4e4905f182dfb2b
 CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+0.45 • Poly Haven — CC0 1.0, https://polyhaven.com/license
+Rob Tuytel, Rico Cilliers — https://polyhaven.com/a/fir_tree_01
+Rob Tuytel, Rico Cilliers — https://polyhaven.com/a/fern_02
+Rob Tuytel, Rico Cilliers — https://polyhaven.com/a/forest_ground_04
+Charlotte Baglioni — https://polyhaven.com/a/leafy_grass
+eye-candy.xyz — https://polyhaven.com/a/stony_dirt_path
+Tree and fern meshes adapted for mobile. Separate texture masks and two fir LODs.

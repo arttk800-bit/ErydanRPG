@@ -183,6 +183,7 @@ func forest():
     for m in (1 if kind=="Snag" else 3):
      var point=v.spot(Vector2(x+scatter.randf_range(-.74,.74),z+side*scatter.randf_range(0,.68)))
      var high={"Fern":.0044,"Brush":.011,"Flowers":.0041,"Tuft":.0058,"Snag":.067}[kind]*scatter.randf_range(.62,1.31)
+     if kind=="Brush" and x>34. and x<273.:continue
      beds[kind].append(Transform3D(Basis(Vector3.UP,scatter.randf()*TAU).scaled(Vector3.ONE*high),v.ground(point)-Vector3.UP*high*.09))
    for kind in beds:all_beds[kind].append_array(beds[kind])
   for species in stands:

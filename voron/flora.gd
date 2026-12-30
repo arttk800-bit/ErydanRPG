@@ -155,7 +155,9 @@ func grass_patch(key):
    var edge=absf(q.y-23.-smoothstep(8.,45.,q.x)*(6.*sin(q.x*.057)+3.*sin(q.x*.139)))
    if edge<1.6 or q.distance_to(Vector2(284,23))<5.:continue
    scale*=smoothstep(1.48,2.6,edge)*(.76+.19*sin(q.x*1.42+q.y*.81))
-   if edge<6.:
+   if q.x>35. and q.x<273. and edge<15.:
+    scale*=.29+.37*smoothstep(-.35,.67,sin(q.x*1.35+q.y)*cos(q.y*1.9))
+   elif edge<6.:
     for j in grass:
      var a=rng.randf()*TAU
      var b=p+Vector2(cos(a),sin(a))*.0023
