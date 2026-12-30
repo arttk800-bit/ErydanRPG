@@ -34,17 +34,17 @@ func target(p,yaw,road=0.):
   var ray=front.rotated(a)
   blockage+=maxf(density(p+ray*.17),density(p+ray*.36)) / 3.
  var village=1.-smoothstep(.32,.68,p.distance_to(Vector2(443.,456.)))
- var open=lerpf(12.,6.,village)
- var edge=lerpf(2.,.76+.42*road,local)
- return lerpf(lerpf(open,2.4,local),edge,smoothstep(.08,.78,blockage))
+ var open=lerpf(18.,10.,village)
+ var edge=lerpf(3.,1.02+.64*road,local)
+ return lerpf(lerpf(open,3.8,local),edge,smoothstep(.08,.78,blockage))
 
 func update(w,dt):
  var mode=w.options.values.distance
  var p=w.focus
  var reset=previous!=mode or p.distance_squared_to(sample_at)>.25
  previous=mode
- if mode<4:
-  distance=[.60,.80,1.,1.20][mode]
+ if mode!=4:
+  distance=[.60,.80,1.,1.20,0.,2.,3.5,6.][mode]
   return distance
  if canopy.is_empty():index(w.link.hunt.woods_view.sets)
  if reset or p.distance_squared_to(sample_at)>.0001 or absf(angle_difference(sample_yaw,w.view_yaw))>.065:

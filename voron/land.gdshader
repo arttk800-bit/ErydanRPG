@@ -65,7 +65,7 @@ void vertex(){
  if(local_grid){
   vec2 grid=round(VERTEX.xz*vec2(640.,256.));
   vec2 rim=max(abs(grid)-vec2(272.,80.),vec2(0.))/48.;
-  VERTEX.xz=grid/128.+sign(grid)*rim*rim*rim*13.;
+  VERTEX.xz=grid/128.+sign(grid)*rim*rim*rim*20.;
  }else{
  vec2 index=round(VERTEX.xz*192.);
  VERTEX.xz=(index-mod(index,vec2(2.))*morph)*(side/192.);

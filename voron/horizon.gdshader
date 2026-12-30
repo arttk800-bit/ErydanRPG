@@ -22,7 +22,7 @@ void fragment(){
  float n=.53*texture(grain,q).r+.3*texture(grain,q*2.32).r+.17*texture(grain,q*5.6).r;
  float mist=smoothstep(.38,.71,n+.21*overcast)*smoothstep(.01,.21,h);
  c=mix(c,horizon*(1.19-.34*overcast),mist*.79);
- c+=vec3(1.,.76,.42)*(halo*(pow(glow,25.)*.15+pow(glow,235.)*.53)+smoothstep(.99986,.99998,glow))*daylight*(1.-overcast);
+ c+=vec3(1.,.76,.42)*(halo*(pow(glow,25.)*.15+pow(glow,235.)*.53)+1.7*smoothstep(.99963,.99982,glow)+.38*pow(glow,1080.))*daylight*(1.-overcast);
  // Match the near-horizontal sky to the distant terrain fog.
  float horizon_mix=1.-smoothstep(.0,.145,max(0.,d.y));
  c=mix(c,horizon*.76,horizon_mix*.92*(1.-pow(glow,65.)));

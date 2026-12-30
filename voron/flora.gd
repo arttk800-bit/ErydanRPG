@@ -408,8 +408,8 @@ func view_horizon(p,distance):
   skyline_mat=material.duplicate()
   skyline_mat.set_shader_parameter("skyline_pass",true)
   var groups=[[],[],[],[],[],[],[]]
-  for y in range(443,469):
-   for x in range(430,459):
+  for y in range(437,475):
+   for x in range(424,465):
     var cell=Vector2i(x,y)
     if sampler.population(cell)>0:sampler.populate(cell,groups,2)
   for k in groups.size():

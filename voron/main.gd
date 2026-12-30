@@ -37,6 +37,7 @@ var panorama=.55
 var close_grid=PlaneMesh.new()
 var map_grid
 var chase=0.
+var world_map=preload("res://world_map.gd").new()
 var follow=preload("res://follow.gd").new()
 var safety_pitch=0.
 var sim_clock=0.
@@ -51,7 +52,7 @@ func light_at(time):
  var daylight=smoothstep(-.18,.15,altitude)
  var high=smoothstep(.04,.79,altitude)
  var azimuth=phase-PI*.5
- var angle=deg_to_rad(13.+50.*maxf(0.,altitude))
+ var angle=deg_to_rad(6.+36.*pow(maxf(0.,altitude),3.7))
  var dir=Vector3(sin(azimuth)*cos(angle),sin(angle),cos(azimuth)*cos(angle))
  sky.look_at(sky.global_position-dir)
  sky.light_color=Color("88a8ef").lerp(Color("ffa057").lerp(Color("fff2d6"),high),daylight)
@@ -85,7 +86,7 @@ func light_at(time):
   zone=smoothstep(30.,54.,q.x)*(1.-smoothstep(249.,274.,q.x))
   zone*=1.-smoothstep(10.,23.,absf(q.y-link.hunt.trail(q.x)))
   var clear_sun=daylight*(1.-cloud)
-  mist_amount=clear_sun*smoothstep(.02,.23,altitude)
+  mist_amount=clear_sun*smoothstep(.0,.16,altitude)
   var forest_light=zone*clear_sun if flora.realism else 0.
   env.ambient_light_energy*=1.-.19*forest_light
   env.ambient_light_color=env.ambient_light_color.lerp(Color("a4b9be"),.48*forest_light)
@@ -97,10 +98,17 @@ func light_at(time):
   if local.z<-.15 and clear_sun>.001:
    var uv=Vector2(.5,.5)+Vector2(local.x,-local.y*vp.size.aspect())/(-2.*local.z*tan(deg_to_rad(camera.fov*.5)))
    var border=maxf(absf(uv.x-.5),absf(uv.y-.5))
-   beam=Vector3(uv.x,uv.y,clear_sun*(1.-smoothstep(.51,.91,border))*smoothstep(.02,.23,altitude))
+   beam=Vector3(uv.x,uv.y,clear_sun*(1.-smoothstep(.55,2.4,border))*smoothstep(.0,.16,altitude))
  if follow.layers.is_inside_tree():follow.illuminate(self,mist_amount*[0.,.42,.74,1.][options.values.rays] if not options.values.safe else 0.)
- grade.set_shader_parameter("rays",beam.z*[0.,.15,.29,.45][options.values.rays] if not options.values.safe else 0.)
- grade.set_shader_parameter("shaft",Vector3(beam.x,beam.y,beam.z*[0.,.50,1.][options.values.glare]))
+ var beams=beam.z*[0.,.24,.50,.82][options.values.rays]
+ var flare=beam.z*[0.,.5,1.][options.values.glare]
+ follow.optics.visible=not options.values.safe and maxf(beams,flare)>.001
+ if follow.optics.visible:
+  follow.lens_light.set_shader_parameter("disk",Vector2(beam.x,beam.y))
+  follow.lens_light.set_shader_parameter("beams",beams)
+  follow.lens_light.set_shader_parameter("flare",flare)
+  follow.lens_light.set_shader_parameter("aspect",vp.size.aspect())
+  follow.lens_light.set_shader_parameter("disk_radius",.011*vp.size.aspect()/tan(deg_to_rad(camera.fov*.5)))
  grade.set_shader_parameter("under_trees",mist_amount*zone if flora.realism else 0.)
  grade.set_shader_parameter("forest",air.deep)
  mat.set_shader_parameter("forest",air.deep)
@@ -158,11 +166,6 @@ func _ready():
  mat.set_shader_parameter("road_normal",preload("res://wood/ph/stony_dirt_path_nor_gl_1k.jpg"))
  mat.set_shader_parameter("relief",ImageTexture.create_from_image(flora.sampler.relief))
  mat.set_shader_parameter("field",ImageTexture.create_from_image(terrain))
- # The playable Lipki area is below the alpine shading threshold.
- if MAX_SPAN>.6:
-  var alpine=Image.create_from_data(3072,2048,false,Image.FORMAT_RGBA8,FileAccess.get_file_as_bytes("res://alpine.bin"))
-  alpine.generate_mipmaps()
-  mat.set_shader_parameter("alpine",ImageTexture.create_from_image(alpine))
  g.generate_mipmaps()
  mat.set_shader_parameter("grain",ImageTexture.create_from_image(g))
  var mesh=PlaneMesh.new()
@@ -182,9 +185,6 @@ func _ready():
  flora.setup(terrain,mat.get_shader_parameter("grain"))
  add_child(weather)
  weather.setup(self)
- if MAX_SPAN>.6:
-  flora.atlas.setup(flora,mat)
-  mat.set_shader_parameter("crowns",flora.shadow_map)
  add_child(ruler)
  options=preload("res://options.gd").new()
  add_child(options)
@@ -194,6 +194,8 @@ func _ready():
  for m in link.hunt.canopies:
   if m.shader==preload("res://wood/scan.gdshader"):m.set_shader_parameter("realism",flora.realism)
  follow.setup(self)
+ add_child(world_map)
+ world_map.setup(self)
  apply_style()
  add_child(air)
  air.setup(self)
@@ -492,6 +494,11 @@ func release(id,p,canceled=false):
 func _notification(what):
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT:cancel_touch()
 func _input(e):
+ if world_map.sheet.visible:
+  if e.is_action_pressed("ui_cancel"):
+   world_map.close()
+   get_viewport().set_input_as_handled()
+  return
  if e is InputEventScreenTouch or e is InputEventScreenDrag:last_touch=Time.get_ticks_msec()
  if link.tavern or link.hunt.modal.visible or options.opened or link.panel.visible or link.actions.visible or link.lab.visible:
   cancel_touch()
@@ -501,6 +508,7 @@ func _input(e):
  elif e is InputEventMouseButton and e.button_index==1 and not e.pressed:release(-1,e.position)
  elif e is InputEventMouseMotion and e.device!=-1 and Time.get_ticks_msec()-last_touch>350:drag(-1,e.position)
 func _unhandled_input(e):
+ if world_map.sheet.visible:return
  if link.tavern or link.hunt.modal.visible or options.opened or link.panel.visible or link.lab.visible or link.actions.visible:return
  if e is InputEventScreenTouch and e.pressed:press(e.index,e.position)
  elif e.device!=-1 and Time.get_ticks_msec()-last_touch>350:

@@ -20,7 +20,7 @@ func run():
   w.sync_view(.033)
   var grid=w.land.mesh
   var origin=w.land.position
-  for d in [0,1,2,3,4]:
+  for d in [0,1,2,3,5,6,7,4]:
    w.options.values.distance=d
    w.sync_view(.033)
    assert(w.land.mesh==grid and w.land.position==origin)
@@ -40,9 +40,9 @@ func run():
  w.weather.snow=0.
  w.weather.gale=0.
  w.light_at(17.2)
- assert(w.grade.get_shader_parameter("rays")>0.)
+ assert(w.follow.optics.visible and w.follow.lens_light.get_shader_parameter("beams")>0.)
  w.light_at(0.)
- assert(w.grade.get_shader_parameter("rays")==0.)
+ assert(not w.follow.optics.visible)
  assert(o.target(Vector2(443.,456.),PI*.5)>3.)
  var center=Vector2(444.4,456.+w.link.hunt.trail(140.)*.01)
  assert(o.target(center,0.)<1.3)

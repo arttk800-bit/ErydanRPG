@@ -16,6 +16,8 @@ var prev=Vector2.ZERO
 var looking=false
 var horizon=ShaderMaterial.new()
 var dome=MeshInstance3D.new()
+var optics=MeshInstance3D.new()
+var lens_light=ShaderMaterial.new()
 var bodies=[]
 var button
 func setup(w):
@@ -28,6 +30,15 @@ func setup(w):
  dome.extra_cull_margin=2.
  dome.position.z=-.1
  w.camera.add_child(dome)
+ lens_light.shader=preload("res://wood/sun_optics.gdshader")
+ lens_light.render_priority=90
+ optics.mesh=dome.mesh
+ optics.material_override=lens_light
+ optics.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ optics.position.z=-.1
+ optics.extra_cull_margin=2.
+ optics.hide()
+ w.camera.add_child(optics)
  setup_mist(w)
  set_samples(w.options.values.budget)
  for actor in w.link.valley.people:
@@ -48,7 +59,7 @@ func toggle(w):
 func rotate(w,d):
  var size=w.get_viewport().get_visible_rect().size
  w.yaw=wrapf(w.yaw-d.x*3.65/size.x,-PI,PI)
- pitch=clampf(pitch+d.y*1.54/size.y,-.73,.72)
+ pitch=clampf(pitch+d.y*1.54/size.y,-1.10,.72)
  hold=2.1
 func drag(w,p):
  if looking:
@@ -108,7 +119,7 @@ func place(w,dt):
  var y=ground_y
  var ahead=(w.flora.height(p-back*.034)+w.flora.height(p-back*.066))*.5
  var slope=clampf(atan2(y-ahead,.05),-.31,.31)
- var angle=(.088 if first else .155)+pitch+slope*(.045 if first else .12)
+ var angle=(.075 if first else .125)+pitch+slope*(.045 if first else .12)
  tilt+=clampf((angle-tilt)*(1.-exp(-dt*(11. if hold>0. else 5.))),-.16,.16)
  var fov=(84. if first else 71.)
  cam.fov=clampf(rad_to_deg(2.*atan(tan(deg_to_rad(fov*.5))*w.vp.size.aspect()/1.95)),62.,101.)
