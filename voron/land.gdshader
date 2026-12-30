@@ -2,6 +2,12 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 uniform float sim_clock;
 uniform float forest;
+uniform bool realism;
+// Terrain3D lightweight.gdshader and macro_variation.glsl. World scale in metres.
+// Use photo contrast in place of packed height, keep physics mesh unchanged.
+float surface_weight(float id_w,float height_hint,float up){
+ return exp2(9.*log2(max(.001,id_w+height_hint*up)));
+}
 uniform sampler2D forest_floor : source_color,filter_linear_mipmap,repeat_enable;
 uniform sampler2D duff_normal : filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D patches : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
@@ -235,8 +241,23 @@ void fragment(){
     // as a soft blend mask only, leaving terrain and collision unchanged.
     float breakup=clamp(dot(duff-stone,vec3(.28,.54,.18)),-.25,.25);
     float green_mask=smoothstep(.39,.68,clumps+.37*(litter-.5)+.21*(fleck-.5)-.38*roots_here+.24*(grass.g-duff.g));
+    float upness=clamp((mat3(INV_VIEW_MATRIX)*NORMAL).y,0.,1.);
+    if(realism){
+     float cover_w=surface_weight(green_mask,grass.g,upness);
+     float duff_w=surface_weight(1.-green_mask,duff.r,upness);
+     green_mask=cover_w/(cover_w+duff_w);
+    }
     vec3 bank=mix(duff*1.12,grass*vec3(.78,.93,.69),green_mask);
     float wheel=smoothstep(.12,.88,trail+(breakup+.53*(litter-.5)+.32*(grit-.5))*4.*trail*(1.-trail));
+    if(realism){
+     float road_w=surface_weight(wheel,stone.r,upness);
+     wheel=road_w/(road_w+surface_weight(1.-wheel,bank.g,upness));
+     float n1=texture(grain,mat2(vec2(.8,.6),vec2(-.6,.8))*(east*.004+vec2(.5))).r;
+     float n2=texture(grain,east*.0076).r;
+     vec3 macrov=mix(vec3(.71,.81,.56),vec3(1.),n1);
+     macrov*=mix(vec3(1.1,.89,.73),vec3(1.),n2);
+     bank*=mix(vec3(1.),macrov,clamp(upness+.333,0.,1.));
+    }
     trail=mix(trail,wheel,cover);
     dirt=stone*vec3(1.19,1.22,1.24)*(.79+.42*fleck);
     dirt=mix(dirt,bank,.55*(1.-smoothstep(.05,.46,r))*smoothstep(.38,.72,clumps));

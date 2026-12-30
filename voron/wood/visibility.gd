@@ -14,6 +14,7 @@ var last=Vector3.INF
 var turn=INF
 var zoom=INF
 var perspective=true
+var was_real=false
 var previous_grass=-1
 var previous_winter=false
 var far_mats=[]
@@ -54,12 +55,14 @@ func refresh(w):
  var lens=cam.projection==Camera3D.PROJECTION_PERSPECTIVE
  var grass=w.flora.grass
  var winter=w.weather.active==4 or (w.weather.accumulation and w.weather.cover>.22)
- if last_focus.distance_squared_to(w.focus)<.000049 and last.distance_squared_to(pos)<.000049 and absf(yaw-turn)<.044 and absf(zoom-span)<.005 and perspective==lens and grass==previous_grass and winter==previous_winter:return
+ var real_forest=w.flora.realism
+ if real_forest==was_real and last_focus.distance_squared_to(w.focus)<.000049 and last.distance_squared_to(pos)<.000049 and absf(yaw-turn)<.044 and absf(zoom-span)<.005 and perspective==lens and grass==previous_grass and winter==previous_winter:return
  last_focus=w.focus
  last=pos
  turn=yaw
  zoom=span
  perspective=lens
+ was_real=real_forest
  previous_grass=grass
  previous_winter=winter
  var center=w.focus
@@ -76,6 +79,11 @@ func refresh(w):
   var k=group[0]
   var close=group[2]
   var far=group[3]
+  if k is String and k.begins_with("Bed"):
+   if not real_forest or winter:
+    close.visible_instance_count=0
+    continue
+   k=k.trim_prefix("Bed")
   var conifer=k is String and far!=null
   var tree=far!=null and not conifer and k<4
   var tall=conifer or (far==null and k in ["Dry","Snag"])
@@ -99,9 +107,17 @@ func refresh(w):
     if radial>radius*radius:continue
     var near_shadow=(tree or tall) and radial<.027
     if not near_shadow and (z>ahead or z< -span-margin or absf(offset.dot(right))>width+margin):continue
+    if conifer and real_forest:
+     # Existing collision centres stay put. Grouped mature firs have broader
+     # crowns and irregular lean. Keep clear of the travelled corridor.
+     var local=(Vector2(t.origin.x,t.origin.z)-Vector2(443.,456.))*100.
+     var edge=absf(local.y-w.link.hunt.trail(local.x))
+     var wide=1.+smoothstep(3.,7.,edge)*(.28+.14*sin(local.x*8.))
+     t.basis=t.basis.scaled(Vector3(wide,1.,wide))
+     t.basis=Basis(Vector3.BACK,.056*sin(local.x*14.+local.y))*t.basis
     if conifer:
      # Switch once per instance. Shadow casters within the player's view.
-     if radial<(.0256 if grass>=2 else .0121):
+     if radial<(.1296 if real_forest else (.0256 if grass>=2 else .0121)):
       close.set_instance_transform(count,t)
       count+=1
      else:

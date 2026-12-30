@@ -3,12 +3,12 @@ const SAVE="user://landscape19.cfg"
 const PAGES=["Графика","Камера и свет"]
 const KEYS=[["preset","shadow","grass","effects","grade","resolution","fps","monitor"],["lens","weather","season","snow","clock","ambient","safe"]]
 var FIELDS={
- "preset":["Профиль",["Экономный","Средний","Высокий","Ультра","Вручную"]],
+ "preset":["Профиль",["Экономный","Средний","Высокий","Ультра","Реализм","Вручную"]],
  "shadow":["Тени",["Выкл.","Мягкие","Рельеф и лес"]],
  "grass":["Трава",["Выкл.","Редкая","Густая","Очень густая"]],
  "effects":["Частицы осадков",["Выкл.","Вкл."]],
  "grade":["Фильтр «Сумерки»",["Выкл.","Мягкий","Полный"]],
- "resolution":["Разрешение сцены",["360p · пиксели","540p","720p"]],
+ "resolution":["Разрешение сцены",["360p · пиксели","540p","720p","1080p"]],
  "fps":["Лимит кадров",["30 FPS","45 FPS","60 FPS","90 FPS","120 FPS","Авто 30–45"]],
  "monitor":["Производительность",["Скрыть","Показать"]],
  "safe":["Режим совместимости",["Выкл.","Вкл."]],
@@ -19,7 +19,9 @@ var FIELDS={
  "season":["Сезон",["Авто","Весна","Лето","Осень","Зима"]],
  "clock":["Время суток",["Авто","Утро","Полдень","Вечер","Ночь"]],
 }
-const PRESETS=[[0,0],[1,1],[2,2],[2,3]]
+const REALISM=4
+const MANUAL=5
+const PRESETS=[[0,0],[1,1],[2,2],[2,3],[2,3]]
 var values={"safe":1,"ambient":2,"lens":0,"resolution":1,"monitor":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":1,"weather":0,"snow":1,"season":0,"clock":0}
 var world
 var opened=false
@@ -81,6 +83,10 @@ func setup(scene):
   config.save(SAVE)
  if not config.has_section_key("graphics","follow43") and values.lens==0:
   values.lens=2
+ # Select the new profile once. Save camera, time and gameplay preferences intact.
+ if not config.has_section_key("graphics","forest47"):
+  select_profile(REALISM)
+  persist()
  add_child(launch)
  button(launch,"",toggle)
  launch.icon=load("res://gear.svg")
@@ -155,14 +161,30 @@ func show_page(i):
   rows.add_child(HSeparator.new())
   rows.add_child(label("Совместимость · до 540p и 60 FPS, без MSAA.",muted,20))
   rows.add_child(label("Без объёмных эффектов и фоновых звуков.",muted,20))
+func select_profile(index):
+ values.preset=index
+ if index==MANUAL:return
+ values.shadow=PRESETS[index][0]
+ values.grass=PRESETS[index][1]
+ if index==REALISM:
+  values.safe=0
+  values.resolution=3
+  values.grade=0
+  values.effects=1
+ elif values.resolution==3:
+  values.resolution=[0,1,2,2][index]
+  values.grade=1
+
 func adjust(k,dir):
  values[k]=posmod(values[k]+dir,FIELDS[k][1].size())
- if k=="preset" and values[k]<4:
-  for j in 2:values[KEYS[0][j+1]]=PRESETS[values[k]][j]
- elif k in KEYS[0].slice(1,3):values.preset=4
+ if k=="preset":select_profile(values[k])
+ elif k in ["shadow","grass","safe","resolution"]:values.preset=MANUAL
  for key in labels:labels[key].text=FIELDS[key][1][values[key]]
  if k!="lens":apply()
+ persist()
+func persist():
  var config=ConfigFile.new()
+ config.set_value("graphics","forest47",true)
  config.set_value("graphics","auto41",true)
  config.set_value("graphics","follow43",true)
  for key in values:config.set_value("graphics",key,values[key])
@@ -171,7 +193,20 @@ func apply():
  Engine.max_fps=[30,45,60,90,120,45][values.fps]
  if values.safe:Engine.max_fps=mini(60,Engine.max_fps)
 
- world.vp.msaa_3d=Viewport.MSAA_2X if not values.safe and values.shadow==2 and values.preset==3 else Viewport.MSAA_DISABLED
+ var detailed=values.preset==REALISM
+ world.flora.set_realism(detailed)
+ world.mat.set_shader_parameter("realism",detailed)
+ for m in (world.link.hunt.canopies if world.link.hunt else []):
+  if m.shader==preload("res://wood/scan.gdshader"):m.set_shader_parameter("realism",detailed)
+ # Wrobot Jungle.tscn cascade blending, rescaled for the short forest camera.
+ var sun=world.sky
+ sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if detailed else DirectionalLight3D.SHADOW_ORTHOGONAL
+ sun.directional_shadow_split_1=.105
+ sun.directional_shadow_split_2=.26
+ sun.directional_shadow_split_3=.54
+ sun.directional_shadow_blend_splits=detailed
+ sun.directional_shadow_fade_start=.9
+ world.vp.msaa_3d=Viewport.MSAA_4X if detailed else Viewport.MSAA_2X if not values.safe and values.shadow==2 and values.preset==3 else Viewport.MSAA_DISABLED
  world.resize()
  world.mat.set_shader_parameter("shade_mode",mini(values.shadow,1) if values.safe else values.shadow)
  world.grade.set_shader_parameter("strength",[0.,.56,1.][values.grade])

@@ -114,11 +114,11 @@ func _ready():
  var g=Image.create_from_data(256,256,false,Image.FORMAT_L8,FileAccess.get_file_as_bytes("res://grain.bin"))
  flora.sampler.relief=Image.create_from_data(1536,512,false,Image.FORMAT_RH,FileAccess.get_file_as_bytes("res://relief.bin"))
  mat.shader=preload("res://land.gdshader")
- mat.set_shader_parameter("forest_floor",preload("res://wood/ph/stony_dirt_path_diff_1k.jpg"))
- mat.set_shader_parameter("duff_normal",preload("res://wood/ph/stony_dirt_path_nor_gl_1k.jpg"))
+ mat.set_shader_parameter("forest_floor",preload("res://wood/ph/forest_ground_04_diff_1k.jpg"))
+ mat.set_shader_parameter("duff_normal",preload("res://wood/ph/forest_ground_04_nor_gl_1k.jpg"))
  mat.set_shader_parameter("patches",preload("res://wood/ph/leafy_grass_diff_1k.jpg"))
- mat.set_shader_parameter("roadbed",preload("res://wood/ph/forest_ground_04_diff_1k.jpg"))
- mat.set_shader_parameter("road_normal",preload("res://wood/ph/forest_ground_04_nor_gl_1k.jpg"))
+ mat.set_shader_parameter("roadbed",preload("res://wood/ph/stony_dirt_path_diff_1k.jpg"))
+ mat.set_shader_parameter("road_normal",preload("res://wood/ph/stony_dirt_path_nor_gl_1k.jpg"))
  mat.set_shader_parameter("relief",ImageTexture.create_from_image(flora.sampler.relief))
  mat.set_shader_parameter("field",ImageTexture.create_from_image(terrain))
  # The playable Lipki area is below the alpine shading threshold.
@@ -150,6 +150,8 @@ func _ready():
  options.setup(self)
  add_child(link)
  link.setup(self)
+ for m in link.hunt.canopies:
+  if m.shader==preload("res://wood/scan.gdshader"):m.set_shader_parameter("realism",flora.realism)
  follow.setup(self)
  add_child(air)
  air.setup(self)
@@ -161,7 +163,7 @@ func _ready():
 
 func resize():
  var a=get_viewport().get_visible_rect().size.aspect()
- var pixels=360 if options==null else [360,540,720][options.values.resolution]
+ var pixels=360 if options==null else [360,540,720,1080][options.values.resolution]
  if options!=null and options.values.safe:pixels=mini(pixels,540)
  display.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST if pixels==360 else CanvasItem.TEXTURE_FILTER_LINEAR
  vp.size=Vector2i(round(pixels*a),pixels)
@@ -263,6 +265,11 @@ func update_camera(delta):
  camera.position=center+Vector3(sin(view_yaw)*cos(a),sin(a),cos(view_yaw)*cos(a))*dist
  camera.look_at(center)
  if follow.active:follow.place(self,delta)
+ if flora.realism:
+  sky.shadow_blur=.5
+  sky.shadow_bias=.05
+  sky.shadow_normal_bias=.58
+  if follow.active:sky.directional_shadow_max_distance=minf(.46,camera.far)
  link.hunt.woods_view.refresh(self)
 
  # Fixed world lattice. Tilt never rescales the terrain. A pair of
@@ -291,7 +298,9 @@ func _process(delta):
  apply_pair()
  drive(dt)
  var mount=link.valley.horses[link.mine]
- flora.undergrowth.set_shader_parameter("actor_pos",link.valley.people[link.mine].position)
+ var actor=link.valley.people[link.mine].position
+ flora.undergrowth.set_shader_parameter("actor_pos",actor)
+ if flora.realism:flora.update_meadow(actor,sim_clock,air.gust,weather)
  mat.set_shader_parameter("mount_at",Vector4(mount.position.x,mount.position.z,sin(mount.rotation.y),cos(mount.rotation.y)))
  target=link.shown[link.mine]+(Vector2.ZERO if options.values.lens>=2 else link.hunt.lead)
  update_camera(minf(delta,.08))

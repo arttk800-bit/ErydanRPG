@@ -4,6 +4,8 @@ uniform sampler2D albedo:source_color,filter_linear_mipmap,repeat_enable;
 uniform sampler2D mask:filter_linear_mipmap,repeat_enable;
 uniform sampler2D relief:hint_normal,filter_linear_mipmap,repeat_enable;
 uniform bool cutout;
+uniform bool realism;
+varying float foot_moss;
 uniform float wind;
 uniform float coat;
 uniform float autumn;
@@ -17,14 +19,22 @@ varying float fade;
 varying vec3 sight;
 void vertex(){
  vec3 base=MODEL_MATRIX[3].xyz;
- bark_uv=UV*vec2(1.8,5.);
+ bark_uv=UV*(realism?vec2(2.5,8.):vec2(1.8,5.));
+ foot_moss=0.;
  float phase=dot(base.xz,vec2(53.,123.));
  float height=clamp(VERTEX.y,0.,1.);
  // The scan includes a flat patch of soil. Tuck it into steep banks.
  if(!cutout){
+  if(realism){
+   float flare=1.-smoothstep(.0,.11,height);
+   float ridge=sin(atan(VERTEX.z,VERTEX.x)*7.+phase+height*14.);
+   VERTEX.xz*=1.16+flare*(.15+.13*ridge);
+   foot_moss=flare*(.52+.22*ridge);
+  }
   float foot=1.-smoothstep(.012,.065,height);
   float skirt=smoothstep(.021,.055,length(VERTEX.xz))*foot;
   VERTEX.xz*=1.+.46*(1.-smoothstep(.03,.25,height))-.97*skirt;
+  if(realism && height<.073)VERTEX.xz*=min(1.,(.021+.005*foot)/max(.0001,length(VERTEX.xz)));
   VERTEX.y-=.14*skirt+.035*foot;
  }
  if(cutout) VERTEX.x+=.004*wind*height*height*sin(TIME*1.9+phase);
@@ -51,6 +61,11 @@ void fragment(){
   NORMAL_MAP=texture(relief,bark_uv).rgb;
   NORMAL_MAP_DEPTH=.62;
   c*=1.32;
+  if(realism){
+   float moss=smoothstep(.22,.73,foot_moss+.42*(NORMAL_MAP.y-.5));
+   c=mix(c,c*vec3(.62,.91,.48),moss);
+   NORMAL_MAP_DEPTH=.91;
+  }
  }
  ALBEDO=mix(c,vec3(.74,.81,.87),coat*smoothstep(.1,.85,(mat3(INV_VIEW_MATRIX)*NORMAL).y));
 }

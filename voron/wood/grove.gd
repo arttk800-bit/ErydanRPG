@@ -7,7 +7,7 @@ func place(kind,x,z,height,sink=.08,width=1.):
  var p=hunt.v.ground(hunt.v.spot(Vector2(x,z)))
  var basis=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,1.,width)*height*.01)
  beds[kind].append(Transform3D(basis,p-Vector3.UP*.01*height*sink))
- if height>1.:hunt.ground_shade(shade,p,clampi(roundi(height*1.3),4,12))
+ if height>1. and not kind.begins_with("Bed"):hunt.ground_shade(shade,p,clampi(roundi(height*1.3),4,12))
 func grow(h,plants,b,trees,img):
  hunt=h
  shade=img
@@ -134,3 +134,29 @@ func grow(h,plants,b,trees,img):
     var size=rng.randf_range(.11,.33)*(1.-.41*offset)
     var fern=n%4==0
     place("Fern" if fern else "Leaf",xx,zz,size*(1.55 if fern else 1.),.09,1.28)
+
+ # An independent shade-loving layer. No new blocking trunks or navigation cells.
+ for k in ["Fern","Leaf","Young"]:
+  plants["Bed"+k]=plants[k]
+  beds["Bed"+k]=[]
+ h.w.flora.root_field=shade
+ rng.seed=470991
+ for j in 1210:
+  var x=rng.randf_range(38.,269.)
+  var side=1. if j%2 else -1.
+  var d=rng.randf_range(2.2,17.)
+  if (side<0. and absf(x-174.)<7.) or (side>0. and absf(x-207.)<5.):continue
+  var z=h.trail(x)+side*d
+  var cover=h.w.flora.mask_density(Vector2(x,z),false,.035)
+  var shade_patch=h.w.flora.meadow.get_noise_2d(x*14.,z*14.)
+  if shade_patch+cover*.74<.04:continue
+  if d>4. and cover<.4 and j%4==0:
+   place("BedYoung",x,z,rng.randf_range(.62,2.25),.071,rng.randf_range(1.38,1.95))
+  for n in rng.randi_range(7,15):
+   var offset=Vector2.from_angle(n*2.39996)*sqrt(n*.14)
+   var xx=x+offset.x
+   var zz=z+offset.y
+   if absf(zz-h.trail(xx))<1.88:continue
+   var fern=n%4==0
+   var size=rng.randf_range(.18,.36)*(.96-.22*offset.length())
+   place("BedFern" if fern else "BedLeaf",xx,zz,size*(1.85 if fern else 1.),.095,1.43)

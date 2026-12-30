@@ -13,6 +13,60 @@ var losses=sampler.losses
 var rng=RandomNumberGenerator.new()
 var types=[]
 var grass=2
+var realism=false
+var meadow_mesh:ArrayMesh
+var meadow_mat=ShaderMaterial.new()
+func set_realism(enabled):
+ if realism==enabled:return
+ realism=enabled
+ for k in blades.keys():clear_tile(blades,k)
+
+func update_meadow(actor,clock,gust,weather):
+ meadow_mat.set_shader_parameter("actor",actor)
+ meadow_mat.set_shader_parameter("clock",clock)
+ meadow_mat.set_shader_parameter("wind",gust)
+ meadow_mat.set_shader_parameter("autumn",weather.autumn)
+ meadow_mat.set_shader_parameter("coat",weather.cover if weather.accumulation else 0.)
+
+# Each ribbon has a private pivot in UV2. COLOR stores direction and tint.
+func prepare_meadow(grain):
+ meadow_mat.shader=preload("res://wood/meadow.gdshader")
+ meadow_mat.set_shader_parameter("grain",grain)
+ var rand=RandomNumberGenerator.new()
+ rand.seed=47003
+ var mesh=SurfaceTool.new()
+ mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for j in 26:
+  var angle=j*2.39996
+  var root=Vector2(cos(angle),sin(angle))*.24*sqrt((j+.5)/26.)
+  var tint=Color(rand.randf(),rand.randf(),rand.randf(),1.)
+  var h=rand.randf_range(.19,.42)
+  var w=rand.randf_range(.004,.009)
+  for step in 4:
+   for idx in ([0,1,2] if step==3 else [0,1,2,2,1,3]):
+    var t=(step+floori(idx*.5))*.25
+    var u=.5 if t==1. else float(idx%2)
+    mesh.set_color(tint)
+    mesh.set_normal(Vector3.BACK)
+    mesh.set_uv(Vector2(u,1.-t))
+    mesh.set_uv2(root)
+    mesh.add_vertex(Vector3((u*2.-1.)*w*(1.-t*t),h*t,0.))
+ mesh.index()
+ mesh.set_material(meadow_mat)
+ meadow_mesh=mesh.commit()
+ meadow_mesh.custom_aabb=AABB(Vector3(-.72,-.1,-.72),Vector3(1.44,.78,1.44))
+
+# Adapted from GamesNotDeveloped Biomes.gd (CC BY 4.0).
+# The root image uses four cells per metre, with white marking trunk centres.
+func mask_density(q:Vector2,inverse:bool,threshold:float)->float:
+ if root_field==null:return 1.
+ var uv=(q*4.+Vector2(64.5,208.5))/Vector2(root_field.get_size())
+ if uv.x<0. or uv.x>=1. or uv.y<0. or uv.y>=1.:return 1.
+ var pixel=Vector2i((uv*Vector2(root_field.get_size())).floor())
+ var sample_value=root_field.get_pixelv(pixel).r
+ var adjusted=clampf(1.-sample_value if inverse else sample_value,0.,1.)
+ if adjusted<=threshold:return 0.
+ return inverse_lerp(threshold,1.,adjusted)
 func set_grass(level):
  if grass==level:return
  grass=level
@@ -50,6 +104,7 @@ func crown(pos,r,h,col,count=7,cone=false):
   tri(p,q,pos+Vector3(0,h,0),col*Color(k,k,k))
   tri(p,q,pos-Vector3(0,h*(.18 if cone else .67),0),col.darkened(.33))
 func setup(image,grain):
+ prepare_meadow(grain)
  field=image
  sampler.field=image
  rng.seed=177
@@ -158,6 +213,7 @@ func grass_patch(key):
  var local=(base-Vector2(443.,456.))*100.
  var woodland=Rect2(-11.,-23.,311.,82.).has_point(local)
  var count=([0,440,1410,2240] if woodland else [0,85,220,330])[grass]
+ if realism and woodland:count=[0,680,2000,3600][grass]
  for i in count:
   var p=base+Vector2(rng.randf(),rng.randf())*.125
   if Rect2(442.69,456.09,.47,.26).has_point(p):continue
@@ -174,6 +230,11 @@ func grass_patch(key):
    var shade=root_field.get_pixelv(cell).r if root_field and Rect2i(0,0,1536,512).has_point(cell) else 0.
    var light=smoothstep(-.49,.38,patch+.36*meadow.get_noise_2dv(q*6.)-.93*shade)
    var density=verge*(.12+.87*light)*(1.-shade)
+   if realism:
+    var clearing=maxf(1.-smoothstep(3.,9.,absf(q.x-174.)),1.-smoothstep(2.,6.,absf(q.x-207.)))
+    var canopy=mask_density(q,true,.17)
+    light=clampf(light+.37*clearing,0.,1.)
+    density=verge*canopy*lerpf(.18,1.,light)
    if rng.randf()>density:continue
    scale*=lerpf(.43,1.14,light)*(.45+.55*verge)
    width*=.87+.28*light
@@ -187,7 +248,7 @@ func grass_patch(key):
   var frame=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale,width))
   arr.append(Transform3D(frame,Vector3(p.x,y-.00024,p.y)))
  var node=Node3D.new()
- if not arr.is_empty():batch(node,types[11],arr,false)
+ if not arr.is_empty():batch(node,meadow_mesh if realism else types[11],arr,realism)
  add_child(node)
  blades[key]=node
 func refresh(p,span,aspect=2.,pitch=.8,_yaw=0.,_elevation=0.):
@@ -195,6 +256,7 @@ func refresh(p,span,aspect=2.,pitch=.8,_yaw=0.,_elevation=0.):
  undergrowth.set_shader_parameter("span",span)
  if not atlas.layers.is_empty():atlas.update(self,span)
  undergrowth.set_shader_parameter("observer",p)
+ if realism:meadow_mat.set_shader_parameter("observer",p)
  var grass_center=Vector2i((p*8.).floor())
  var radius=clampi(ceili(span*5.4),2,4) if span<1.55 and grass>0 else -1
  for k in blades.keys():
