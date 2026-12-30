@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform float sim_clock;
 uniform float forest;
+uniform vec3 shaft;
 uniform float strength=0.56;
 uniform vec3 storm;
 uniform float density;
@@ -69,5 +70,24 @@ void fragment(){
  toned=mix(toned,vec3(dot(toned,vec3(.25,.65,.1))),.11*forest);
  vec2 corner=UV-.5;
  toned*=1.-.23*dot(corner,corner);
- COLOR=vec4(mix(c,toned,strength),1.);
+ vec3 final_rgb=mix(c,toned,strength);
+ if(shaft.z>.001){
+  // Radial integration of bright gaps in the game viewport, before the HUD.
+  vec2 toward=shaft.xy-UV;
+  float radius=length(toward*vec2(grid.x/grid.y,1.));
+  float rays=0.;
+  float jitter=hash(floor(UV*grid));
+  for(int i=0;i<32;i++){
+   float t=(float(i)+jitter)/32.;
+   vec2 sample_uv=UV+toward*t;
+   vec2 margin=min(sample_uv,1.-sample_uv);
+   float edge=smoothstep(.0,.034,min(margin.x,margin.y));
+   vec3 sky_sample=textureLod(TEXTURE,clamp(sample_uv,vec2(.001),vec2(.999)),0.).rgb;
+   float hot=smoothstep(.69,.97,dot(sky_sample,vec3(.25,.62,.13)));
+   rays+=hot*edge*(1.-.45*t);
+  }
+  float glow=shaft.z*(rays/32.)*(.58+.58*exp(-7.*radius))*(1.-smoothstep(.32,1.08,radius));
+  final_rgb+=vec3(1.,.83,.56)*glow*(1.-clamp(final_rgb,vec3(0.),vec3(1.)));
+ }
+ COLOR=vec4(final_rgb,1.);
 }

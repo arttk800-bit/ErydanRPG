@@ -46,7 +46,7 @@ func setup(parent,woods,trees,beds,plants):
  for k in beds:
   var close_mesh=plants.get(k+"Near",plants[k])
   var proxy=pool(parent,plants[k],beds[k].size(),false) if plants.has(k+"Near") else null
-  sets.append([k,bins(beds[k]),pool(parent,close_mesh,beds[k].size(),k in ["Snag","Brush","Spire","Fir","Dry","Young"]),proxy])
+  sets.append([k,bins(beds[k]),pool(parent,close_mesh,beds[k].size(),k in ["Snag","Brush","Spire","Fir","Dry","Young","Bough","BedYoung","BedMoss","Log"]),proxy])
 func refresh(w):
  var cam=w.camera
  var pos=cam.position
@@ -84,10 +84,13 @@ func refresh(w):
     close.visible_instance_count=0
     continue
    k=k.trim_prefix("Bed")
+  if k is String and k=="Bough" and not real_forest:
+   close.visible_instance_count=0
+   continue
   var conifer=k is String and far!=null
   var tree=far!=null and not conifer and k<4
-  var tall=conifer or (far==null and k in ["Dry","Snag"])
-  var radius={"Spire":.60,"Fir":.60,"Tuft":.19,"Fern":.245,"Flowers":.21,"Brush":.35,"Cap":.134,"Leaf":.312,"Young":.32,"Moss":.39,"Stone":.39}.get(k,INF)
+  var tall=conifer or (far==null and k in ["Dry","Snag","Bough"])
+  var radius={"Bough":.38,"Spire":.60,"Fir":.60,"Tuft":.19,"Fern":.245,"Flowers":.21,"Brush":.35,"Cap":.134,"Leaf":.312,"Young":.32,"Moss":.39,"Stone":.39}.get(k,INF)
   var count=0
   var back=0
   for cell in range(west,east):
@@ -105,7 +108,7 @@ func refresh(w):
     var radial=offset.length_squared()
     var width=(maxf(.0,z+eye_depth)*tanhalf if lens else span*.5)
     if radial>radius*radius:continue
-    var near_shadow=(tree or tall) and radial<.027
+    var near_shadow=(tree or tall or (k is String and k=="Young")) and radial<(.073 if real_forest else .027)
     if not near_shadow and (z>ahead or z< -span-margin or absf(offset.dot(right))>width+margin):continue
     if conifer and real_forest:
      # Existing collision centres stay put. Grouped mature firs have broader
@@ -113,6 +116,13 @@ func refresh(w):
      var local=(Vector2(t.origin.x,t.origin.z)-Vector2(443.,456.))*100.
      var edge=absf(local.y-w.link.hunt.trail(local.x))
      var wide=1.+smoothstep(3.,7.,edge)*(.28+.14*sin(local.x*8.))
+     var stand=smoothstep(118.,134.,local.x)*(1.-smoothstep(222.,238.,local.x))
+     var mature=stand*(1.-smoothstep(5.,11.,edge))*(.5+.5*sin(local.x*4.8))
+     wide*=1.+.54*mature
+     # Allow direct light between the high crowns at the two bends.
+     var gap=maxf(1.-smoothstep(2.,6.,absf(local.x-162.)),1.-smoothstep(2.,6.,absf(local.x-193.)))
+     wide=lerpf(wide,.76,gap)
+     t.basis=t.basis.scaled(Vector3(1.,1.+.31*mature,1.))
      t.basis=t.basis.scaled(Vector3(wide,1.,wide))
      t.basis=Basis(Vector3.BACK,.056*sin(local.x*14.+local.y))*t.basis
     if conifer:

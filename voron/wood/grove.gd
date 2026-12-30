@@ -136,7 +136,7 @@ func grow(h,plants,b,trees,img):
     place("Fern" if fern else "Leaf",xx,zz,size*(1.55 if fern else 1.),.09,1.28)
 
  # An independent shade-loving layer. No new blocking trunks or navigation cells.
- for k in ["Fern","Leaf","Young"]:
+ for k in ["Fern","Leaf","Young","Moss"]:
   plants["Bed"+k]=plants[k]
   beds["Bed"+k]=[]
  h.w.flora.root_field=shade
@@ -160,3 +160,47 @@ func grow(h,plants,b,trees,img):
    var fern=n%4==0
    var size=rng.randf_range(.18,.36)*(.96-.22*offset.length())
    place("BedFern" if fern else "BedLeaf",xx,zz,size*(1.85 if fern else 1.),.095,1.43)
+ ravine(plants)
+
+# A sequence of sheltered banks, interrupted by two clearings. The lowered
+# branches use the low fir's twig surface at existing mature trunk positions.
+func ravine(plants):
+ rng.seed=481712
+ var crown=plants["Fir"].duplicate()
+ crown.surface_remove(1)
+ plants["Bough"]=crown
+ beds["Bough"]=[]
+ for type in ["Spire","Fir"]:
+  for t in beds[type]:
+   var q=(Vector2(t.origin.x,t.origin.z)-Vector2(443.,456.))*100.
+   var d=q.y-hunt.trail(q.x)
+   if q.x<118. or q.x>238. or absf(d)>10.:continue
+   if (d>0. and absf(q.x-162.)<3.6) or (d<0. and absf(q.x-193.)<4.):continue
+   if (d<0. and absf(q.x-174.)<8.) or (d>0. and absf(q.x-207.)<6.):continue
+   var span=minf(absf(d)+.86,rng.randf_range(3.9,6.1))
+   var b=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(span*.05,.01*rng.randf_range(5.2,8.1),span*.05))
+   var base=hunt.v.ground(hunt.v.spot(q))
+   var road=hunt.v.ground(hunt.v.spot(Vector2(q.x,hunt.trail(q.x))))
+   base.y=maxf(base.y+.004,road.y+.022)
+   var lean=Basis(Vector3.BACK,.056*sin(q.x*14.+q.y))
+   base=t.origin+lean*(base-t.origin)
+   b=lean*b
+   beds["Bough"].append(Transform3D(b,base))
+ for side in [-1.,1.]:
+  for j in 160:
+   var x=118.+j*.75+rng.randf_range(-.3,.3)
+   var gap=(side<0. and absf(x-174.)<7.) or (side>0. and absf(x-207.)<5.)
+   var band=2.28+1.23*(.5+.5*sin(.47*x+side))
+   var z=hunt.trail(x)+side*band
+   if not gap and j%5==1 and band>2.65:
+    place("BedYoung",x,z,rng.randf_range(2.4,6.3),.065,1.44)
+   if j%11==3:
+    for n in 4:
+     place("BedMoss",x+.39*n,z+side*.36*sin(n),rng.randf_range(.43,1.4),.45,1.64)
+   # Low mats break the verge without filling either wheel track.
+   for n in 18:
+    var xx=x+rng.randf_range(-.68,.68)
+    var edge=1.64+.23*sin(xx*1.35+side)+rng.randf_range(.04,1.93)
+    var zz=hunt.trail(xx)+side*edge
+    var size=rng.randf_range(.085,.245)*smoothstep(1.2,2.38,edge)
+    place("BedFern" if n%6==0 else "BedLeaf",xx,zz,size,.075,1.86)

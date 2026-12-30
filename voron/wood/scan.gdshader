@@ -39,6 +39,11 @@ void vertex(){
  }
  if(cutout) VERTEX.x+=.004*wind*height*height*sin(TIME*1.9+phase);
  shade=.86+.13*sin(phase)+.23*height;
+ float east=(base.x-443.)*100.;
+ if(realism && range_m>30.){
+  float stand=smoothstep(118.,134.,east)*(1.-smoothstep(222.,238.,east));
+  shade*=mix(1.,.78+.21*height+.08*sin(phase*3.),stand);
+ }
  float limit=min(reach*1.05,range_m*.01);
  fade=1.-smoothstep(limit*.8,limit,distance(base.xz,focus));
  vec3 eye=(VIEW_MATRIX*vec4(rider,1.)).xyz;

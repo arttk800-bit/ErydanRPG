@@ -4,7 +4,7 @@ uniform float sim_clock;
 uniform float forest;
 uniform bool realism;
 // Terrain3D lightweight.gdshader and macro_variation.glsl. World scale in metres.
-// Use photo contrast in place of packed height, keep physics mesh unchanged.
+// Use photo contrast in place of packed_soil height, keep physics mesh unchanged.
 float surface_weight(float id_w,float height_hint,float up){
  return exp2(9.*log2(max(.001,id_w+height_hint*up)));
 }
@@ -220,6 +220,9 @@ void fragment(){
    float rut=1.-smoothstep(.045,.245,abs(r-.76+.11*(fleck-.5)+.18*(noise2(east*.23)-.5))+.055*grit);
    rut*=smoothstep(.19,.62,clumps+.33*(litter-.5));
    float path=(1.-smoothstep(1.23,2.4,r+.86*(fleck-.5)))*smoothstep(2.,9.,x)*(1.-smoothstep(273.,288.,x));
+   float grove=realism?smoothstep(118.,134.,x)*(1.-smoothstep(222.,238.,x)):0.;
+   float shoulder=r+.49*(fleck-.5)+.69*(clumps-.5)+.26*sin(.72*x);
+   path=mix(path,1.-smoothstep(.99,2.24,shoulder),grove);
    float clearing=1.-smoothstep(3.,11.,length(east-vec2(284.,23.))+fleck*2.);
    // World-space metre UVs. Keep photographs out of the strategic map.
    float detail_weight=(1.-smoothstep(.42,1.4,span))*smoothstep(3.,21.,x)*(1.-smoothstep(288.,298.,x));
@@ -248,6 +251,9 @@ void fragment(){
      green_mask=cover_w/(cover_w+duff_w);
     }
     vec3 bank=mix(duff*1.12,grass*vec3(.78,.93,.69),green_mask);
+    float moss_patch=smoothstep(.34,.79,litter*.32+.51*clumps+.44*roots_here);
+    bank=mix(bank,grass*vec3(.55,.74,.49),grove*moss_patch*.82);
+    bank*=1.-grove*(.14+.26*roots_here);
     float wheel=smoothstep(.12,.88,trail+(breakup+.53*(litter-.5)+.32*(grit-.5))*4.*trail*(1.-trail));
     if(realism){
      float road_w=surface_weight(wheel,stone.r,upness);
@@ -260,6 +266,9 @@ void fragment(){
     }
     trail=mix(trail,wheel,cover);
     dirt=stone*vec3(1.19,1.22,1.24)*(.79+.42*fleck);
+    vec3 packed_soil=mix(dirt,vec3(dot(dirt,vec3(.29,.56,.15))),.51);
+    dirt=mix(dirt,packed_soil*(1.07+.19*clumps),grove);
+    dirt=mix(dirt,bank,grove*smoothstep(.86,1.96,shoulder)*(.36+.51*litter));
     dirt=mix(dirt,bank,.55*(1.-smoothstep(.05,.46,r))*smoothstep(.38,.72,clumps));
     vec3 primary=mix(texture(duff_normal,soil_uv).xyz,texture(road_normal,road_uv).xyz,wheel)*2.-1.;
     vec3 secondary=mix(texture(duff_normal,cross_uv).xyz,texture(road_normal,cross_uv).xyz,wheel)*2.-1.;

@@ -71,6 +71,23 @@ func light_at(time):
   follow.horizon.set_shader_parameter("sun",dir)
   follow.horizon.set_shader_parameter("daylight",daylight)
   follow.horizon.set_shader_parameter("overcast",cloud)
+ # Project the same light used by the sky and shadows. Reset on camera changes.
+ var beam=Vector3.ZERO
+ if flora.realism and follow.active:
+  var q=(focus-Vector2(443.,456.))*100.
+  var zone=smoothstep(118.,134.,q.x)*(1.-smoothstep(222.,238.,q.x))
+  zone*=1.-smoothstep(10.,23.,absf(q.y-link.hunt.trail(q.x)))
+  var clear_sun=zone*daylight*(1.-cloud)
+  env.ambient_light_energy*=1.-.105*clear_sun
+  sky.light_energy*=1.+.24*clear_sun
+  env.fog_light_color=env.fog_light_color.lerp(Color("afc4ce"),.38*clear_sun)
+  env.fog_depth_curve=1.72-.49*air.damp-.38*clear_sun
+  var local=camera.global_basis.inverse()*dir
+  if local.z<-.15 and clear_sun>.001 and options.values.effects:
+   var uv=Vector2(.5,.5)+Vector2(local.x,-local.y*vp.size.aspect())/(-2.*local.z*tan(deg_to_rad(camera.fov*.5)))
+   var border=maxf(absf(uv.x-.5),absf(uv.y-.5))
+   beam=Vector3(uv.x,uv.y,clear_sun*(1.-smoothstep(.51,.91,border))*smoothstep(.02,.23,altitude))
+ grade.set_shader_parameter("shaft",beam)
  grade.set_shader_parameter("forest",air.deep)
  mat.set_shader_parameter("forest",air.deep)
  mat.set_shader_parameter("sun",dir)
