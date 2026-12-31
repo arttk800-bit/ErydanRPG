@@ -14,6 +14,18 @@ var rng=RandomNumberGenerator.new()
 var types=[]
 var grass=2
 var blade_height=1.
+var growing=true
+var reach_grass=.25
+var variety=2
+func configure_ranges(values):
+ var next=[.12,.18,.25,.36][values.meadow]
+ if next!=reach_grass or variety!=values.grass_mix:
+  variety=values.grass_mix
+  reach_grass=next
+  for k in blades.keys():clear_tile(blades,k)
+ meadow_mat.set_shader_parameter("grass_limit",reach_grass)
+ undergrowth.set_shader_parameter("grass_limit",reach_grass)
+
 func set_grass_height(value):
  if is_equal_approx(blade_height,value):return
  blade_height=value
@@ -260,7 +272,12 @@ func grass_patch(key):
    if slope>.0024:continue
    width*=1.-.49*smoothstep(.0005,.0024,slope)
   var variation=clampf(1.+.39*meadow.get_noise_2dv(q*8.)+.16*sin(q.x*2.+q.y),.56,1.42)
-  var frame=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale*blade_height*variation,width))
+  var multiple=blade_height*variation
+  if variety>0:
+   var field_mix=smoothstep(-.4,.74,meadow.get_noise_2dv(q*1.73)+.16*sin(q.x*4.+q.y*2.7))
+   var giant=smoothstep(.72,1.,field_mix)
+   multiple=lerpf(lerpf(1.,blade_height*1.24,field_mix),[1.,3.,5.][variety],giant)
+  var frame=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale*multiple,width))
   arr.append(Transform3D(frame,Vector3(p.x,y-.00024,p.y)))
  var node=Node3D.new()
  if not arr.is_empty():batch(node,meadow_mesh if realism else types[11],arr,realism and budget==2)
@@ -273,10 +290,20 @@ func refresh(p,span,aspect=2.,pitch=.8,_yaw=0.,_elevation=0.):
  undergrowth.set_shader_parameter("observer",p)
  if realism:meadow_mat.set_shader_parameter("observer",p)
  var grass_center=Vector2i((p*8.).floor())
- var radius=clampi(ceili(span*5.4),2,4) if span<1.55 and grass>0 else -1
+ var radius=ceili(reach_grass*8.+.72) if span<1.55 and grass>0 else -1
  for k in blades.keys():
   if (k-grass_center).length()>radius+1.25:clear_tile(blades,k)
- var left=5
+ # Deterministic random order lets distant tiles draw a smaller prefix.
+ for key in blades:
+  var tile=blades[key]
+  tile.visible=growing and grass>0
+  if not tile.visible or tile.get_child_count()==0:continue
+  var dist=(Vector2(key)*.125+Vector2.ONE*.0625).distance_to(p)
+  var obj=tile.get_child(0)
+  var amount=1.-smoothstep(reach_grass*.42,reach_grass+.078,dist)*.91
+  obj.multimesh.visible_instance_count=ceili(obj.multimesh.instance_count*amount)
+  obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if realism and budget==2 and dist<.14 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ var left=4 if growing else 0
  for r in range(radius+1):
   for x in range(-r,r+1):
    for y in range(-r,r+1):
@@ -408,8 +435,8 @@ func view_horizon(p,distance):
   skyline_mat=material.duplicate()
   skyline_mat.set_shader_parameter("skyline_pass",true)
   var groups=[[],[],[],[],[],[],[]]
-  for y in range(437,475):
-   for x in range(424,465):
+  for y in range(435,477):
+   for x in range(422,467):
     var cell=Vector2i(x,y)
     if sampler.population(cell)>0:sampler.populate(cell,groups,2)
   for k in groups.size():

@@ -10,6 +10,8 @@ uniform float autumn;
 uniform float clock;
 uniform float pixel_cell;
 uniform float coat;
+uniform float growth=1.;
+uniform float grass_limit=.25;
 varying float tint;
 mat3 rotate_x(float angle) {
   float s = sin(angle), c = cos(angle);
@@ -78,7 +80,11 @@ void vertex(){
  float dot_nv=dot(normal_world,normalize(camera_offset+vec3(.000001)));
  float thicken_factor=ease_in_quartic(1.-abs(dot_nv))*abs(vertex_model.x);
  VERTEX+=grass_rotate[0]*(thicken_factor*sign(vertex_model.x));
- float fade=1.-smoothstep(.19,.254,distance(at.xz,observer));
+ float fade=1.-smoothstep(.72*grass_limit,grass_limit,distance(at.xz,observer));
+ float rise=smoothstep(hash0*.21,.78+hash0*.22,growth);
+ VERTEX.xz+=grass_rotate[0].xz*VERTEX.y*(1.-rise)*.8;
+ VERTEX.y*=rise;
+ fade*=smoothstep(.0,.21,rise);
  VERTEX=VERTEX*fade*(1.-smoothstep(.05,.46,coat-hash0*.14))+root;
  tint=.68+.28*clump1+.22*COLOR.b;
 }

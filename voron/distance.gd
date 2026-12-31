@@ -6,6 +6,8 @@ var pixels=0.
 var detail=1
 var eye:Transform3D
 var half_size:Vector2
+var perspective=false
+var slope=Vector2.ZERO
 var colors=[Color("d1a783"),Color("8bb6ce"),Color("659875"),Color("c07a59"),Color("e2cba2")]
 const WORK=["Forge","Mine","Chop","Saw","Pump","Quench","Carry","Split","Crate","Sack","Sign","Dress","Drink","Eat"]
 func _ready():
@@ -50,6 +52,8 @@ func begin(world):
  counts.fill(0)
  var cam=world.camera
  eye=cam.global_transform.affine_inverse()
+ perspective=cam.projection==Camera3D.PROJECTION_PERSPECTIVE
+ slope=Vector2(1.,1./world.vp.size.aspect())*tan(deg_to_rad(cam.fov*.5))
  half_size=Vector2(cam.size*.5,cam.size*.5/world.vp.size.aspect())+Vector2(.014,.017)
  pixels=.0176*world.get_viewport().get_visible_rect().size.x/maxf(.001,cam.size)
  if pixels>70:detail=0
@@ -59,6 +63,7 @@ func begin(world):
  elif detail==3 and pixels>1.9:detail=2
 func onscreen(p):
  var v=eye*(p+Vector3.UP*.009)
+ if perspective:return v.z<.02 and absf(v.x)<-v.z*slope.x+.022 and absf(v.y)<-v.z*slope.y+.026
  return absf(v.x)<half_size.x and absf(v.y)<half_size.y
 func emit_person(p,angle,id,phase,moving,job=""):
  if detail==3 or not onscreen(p):return

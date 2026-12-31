@@ -222,6 +222,8 @@ func forest():
  for idx in [7,8,9]:
   w.flora.levels[0][idx]=plants["Moss" if idx==8 else "Stone"]
  w.flora.types[10]=plants["Leaf"]
+ for idx in [4,5]:seasonal_surface(woods[idx],true)
+ for kind in ["Flowers","Tuft","Brush"]:seasonal_surface(plants[kind],false)
  woods_view.setup(v,woods,all_trees,all_beds,plants)
  canopies.append_array(woods_view.far_mats)
  w.flora.root_field=shade
@@ -603,6 +605,20 @@ func battle(dt):
    a.act("Guard")
    a.equip("hand_axe" if i==0 else "sword_1h")
   else:a.animate(dt,false,false,true)
+func seasonal_surface(mesh,rock):
+ for surface in mesh.get_surface_count():
+  var src=mesh.surface_get_material(surface)
+  if not src is StandardMaterial3D:continue
+  var mat=ShaderMaterial.new()
+  mat.shader=preload("res://wood/needles.gdshader")
+  if src.albedo_texture:mat.set_shader_parameter("bark",src.albedo_texture)
+  mat.set_shader_parameter("dye",src.albedo_color)
+  mat.set_shader_parameter("stone",rock)
+  mat.set_shader_parameter("leafy",not rock)
+  mat.set_shader_parameter("plant",not rock)
+  mesh.surface_set_material(surface,mat)
+  canopies.append(mat)
+
 func step(dt):
  for mat in canopies:
   mat.set_shader_parameter("focus",w.focus)

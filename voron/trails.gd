@@ -8,10 +8,18 @@ var last_draw=-1.
 var origin=Vector2.ZERO
 var buffer
 var world
+var detail=MeshInstance3D.new()
 const AREA=.512
 const RES=1024
 func setup(w):
  world=w
+ detail.mesh=w.map_grid
+ detail.scale=Vector3(.09375,1.,.09375)
+ detail.material_override=w.mat
+ detail.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ detail.custom_aabb=AABB(Vector3(-1,-18,-1),Vector3(2,128,2))
+ detail.hide()
+ w.vp.add_child(detail)
  buffer=SubViewport.new()
  buffer.size=Vector2i(RES,RES)
  buffer.transparent_bg=true
@@ -22,7 +30,14 @@ func setup(w):
  w.mat.set_shader_parameter("prints",buffer.get_texture())
 func step(dt):
  var w=world.weather
- if not w.accumulation or w.cover<.05:
+ var mode=world.options.values.prints
+ var center3=world.link.shown[world.link.mine].snapped(Vector2.ONE/128.)
+ detail.visible=mode==2 and world.follow.active and w.accumulation and w.cover>.05
+ if detail.visible:
+  detail.position=Vector3(center3.x,0.,center3.y)
+  world.mat.set_shader_parameter("patch_center",center3)
+ world.mat.set_shader_parameter("use_detail",detail.visible)
+ if mode==0 or not w.accumulation or w.cover<.05:
   if stamps or prev:
    stamps.clear();prev.clear();feet.clear()
    world.mat.set_shader_parameter("traces",false)
@@ -48,6 +63,7 @@ func step(dt):
    prev[a]+=dir*stride
    side=-side
    var at=prev[a]+dir.orthogonal()*side*(.0021 if mount else .00105)
+   if world.climate.shelter(at).r>.05:continue
    stamps.append([at,dir.angle(),decay,mount])
    if stamps.size()>384:stamps.pop_front()
    dirty=true

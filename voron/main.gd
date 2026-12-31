@@ -22,6 +22,7 @@ var view_yaw=0.
 var view_tilt=ANGLE
 var elevation=1.5
 var terrain:Image
+var climate=preload("res://wild/season.gd").new()
 var trails=preload("res://trails.gd").new()
 var link=preload("res://link.gd").new()
 
@@ -196,6 +197,7 @@ func _ready():
  follow.setup(self)
  add_child(world_map)
  world_map.setup(self)
+ climate.setup(self)
  apply_style()
  add_child(air)
  air.setup(self)
@@ -371,8 +373,9 @@ func sync_view(delta):
  mat.set_shader_parameter("mount_at",Vector4(mount.position.x,mount.position.z,sin(mount.rotation.y),cos(mount.rotation.y)))
  target=link.shown[link.mine]+(Vector2.ZERO if options.values.lens>=2 else link.hunt.lead)
  update_camera(minf(delta,.15))
- trails.step(dt)
  weather.step(0. if link.role==2 else dt)
+ climate.step(dt)
+ trails.step(dt)
  light_at(hour+dt*24./(1800. if link.hunt.active() else DAY_SECONDS) if running_clock and link.role!=2 else hour)
 
 var tap=Vector2.ZERO

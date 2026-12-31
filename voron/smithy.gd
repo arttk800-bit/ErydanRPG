@@ -187,7 +187,7 @@ func step(dt,hero):
  var back=Vector2(sin(v.world.view_yaw),cos(v.world.view_yaw))
  var dist=q.dot(-back)
  var occluded=dist>0 and dist<10.5 and absf(q.dot(back.orthogonal()))<4.45
- visible=q.length()<v.world.span*88+11
+ visible=q.length()<(minf(v.world.reach*100.,130.)+10. if v.world.follow.active else v.world.span*88+11)
  shell.visible=not near and not occluded
  smoke.emitting=visible and shell.visible
  if shell.visible and visible:

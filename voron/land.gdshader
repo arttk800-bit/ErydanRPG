@@ -30,6 +30,15 @@ uniform float freeze;
 uniform float autumn;
 uniform float green;
 uniform float coat;
+uniform sampler2D shelter_map:filter_linear,repeat_disable;
+uniform bool has_shelter=false;
+uniform bool use_detail=false;
+uniform vec2 patch_center;
+uniform float drifts;
+varying float close_snow;
+vec3 cover_at(vec2 point){
+ return textureLod(shelter_map,((point-vec2(443.,456.))*400.+vec2(200.,256.))/vec2(1800.,512.),0.).rgb;
+}
 uniform bool traces=false;
 uniform vec2 track_origin;
 uniform sampler2D prints : filter_linear,repeat_disable;
@@ -62,7 +71,10 @@ float h(vec2 pt){
  return height;
 }
 void vertex(){
- if(local_grid){
+ close_snow=(local_grid && MODEL_MATRIX[0].x<.5)?1.:0.;
+ if(close_snow>.5){
+  VERTEX.xz=round(VERTEX.xz*192.)/192.;
+ }else if(local_grid){
   vec2 grid=round(VERTEX.xz*vec2(640.,256.));
   vec2 rim=max(abs(grid)-vec2(272.,80.),vec2(0.))/48.;
   VERTEX.xz=grid/128.+sign(grid)*rim*rim*rim*20.;
@@ -87,7 +99,20 @@ void vertex(){
    hill=max(hill,smoothstep(.001,.012+step_len*.13,gap));
   }
  }
- if(VERTEX.y>.0)VERTEX.y+=coat*.00065*smoothstep(.0,.3,VERTEX.y);
+ if(coat>.001 && VERTEX.y>.0){
+  vec3 block=has_shelter?cover_at(p):vec3(0.);
+  float exposed=(1.-smoothstep(.0,.024,block.r))*(1.-.52*smoothstep(.0,.13,block.g));
+  vec2 metres=(p-vec2(443.,456.))*100.;
+  float lane=23.+smoothstep(8.,45.,metres.x)*(6.*sin(metres.x*.057)+3.*sin(metres.x*.139));
+  float verge=smoothstep(1.65,4.6,abs(metres.y-lane));
+  float bank=textureLod(grain,metres/vec2(1100.,760.),0.).r;
+  float powder=coat*exposed*(.00054+.0026*drifts*verge*smoothstep(.32,.85,bank)*coat);
+  if(close_snow>.5 && traces){
+   float dent=textureLod(prints,(p-track_origin)/.512+.5,0.).a;
+   powder-=min(powder*.92,.0011*dent);
+  }
+  VERTEX.y+=powder;
+ }
  float high=smoothstep(14.,26.,VERTEX.y)*(1.-smoothstep(75.,156.,span));
  if(high>0.){
   vec2 fault=vec2(p.x+.27*p.y,p.y+.14*VERTEX.y);
@@ -119,6 +144,10 @@ float woodland(vec2 q,vec2 light){
  return occ;
 }
 void fragment(){
+ if(local_grid && use_detail){
+  float r=max(abs(p.x-patch_center.x),abs(p.y-patch_center.y));
+  if((close_snow>.5 && r>.0467) || (close_snow<.5 && r<.044))discard;
+ }
  vec3 plane=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
  vec4 v=data(p);
  float z=elev(v);
@@ -216,6 +245,8 @@ void fragment(){
    float road=1.-smoothstep(-.43,.72,border+(soil_patch-.5)*1.2);
    c=mix(c,cobble*(.72+.49*soil_patch),road);
   }
+  vec3 shield=has_shelter?cover_at(p):vec3(0.);
+  float exposure=(1.-smoothstep(.0,.024,shield.r))*(1.-.45*smoothstep(.0,.13,shield.g));
   float packed_trail=0.;
   vec2 east=(p-vec2(443.,456.))*100.;
   if(pixel_cell>0.){
@@ -291,12 +322,12 @@ void fragment(){
     c=mix(c,bank*(.77+.39*fleck),cover);
    }
    packed_trail=trail*(.40+.42*rut);
-   c=mix(c,dirt*(1.-rut*.25)*(1.-wet*.24),trail);
+   c=mix(c,dirt*(1.-rut*.25)*(1.-wet*.24*exposure),trail);
 
   }
-  c*=1.-.24*wet;
+  c*=1.-.24*wet*exposure;
   float drift=.45*noise2(p*.093)+.35*noise2(p*.027)+.20*n;
-  float spread=smoothstep(.04,.31,coat*1.28-.82*drift+.002*z-steep*.73);
+  float spread=smoothstep(.04,.31,coat*exposure*1.28-.82*drift+.002*z-steep*.73);
   if(spread>.001){
    float crust=noise2(east*3.25)*.46+noise2(east*14.1)*.19+noise2(east*.82)*.35;
    float compressed=packed_trail*(.84+.16*crust);
@@ -310,6 +341,9 @@ void fragment(){
    float lip=texture(prints,q+vec2(-.0008,.001)).a;
    c=mix(c,vec3(.265,.335,.406),spread*dent*.81);
    c+=max(lip-dent,0.)*.14*spread;
+   vec2 step_uv=vec2(.000977,0.);
+   vec2 slope_trace=vec2(texture(prints,q+step_uv).a-texture(prints,q-step_uv).a,texture(prints,q+step_uv.yx).a-texture(prints,q-step_uv.yx).a);
+   NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(slope_trace.x,0.,slope_trace.y)*spread*.69);
   }
  }
  // Soft contact and canopy shadows beyond the directional shadow cascade.

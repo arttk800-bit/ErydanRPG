@@ -9,10 +9,9 @@ var mode=0
 var season=0
 var active=3
 var clock=330.
-var density=.79
 var accumulation=true
 var world
-var autumn=1.
+var autumn=0.
 var green=0.
 var local_time=0.
 const YEAR=[[1,2,1,2],[1,1,2,1],[1,2,1,2],[3,4,1,3]]
@@ -30,12 +29,12 @@ func step(dt):
  rain=move_toward(rain,1. if state==2 else 0.,dt*.17)
  snow=move_toward(snow,1. if state>=3 else 0.,dt*.19)
  gale=move_toward(gale,1. if state==4 else 0.,dt*.16)
- autumn=move_toward(autumn,1. if active==3 else 0.,dt*.14)
+ autumn=move_toward(autumn,1. if active==3 else 0.,dt*.067)
  green=move_toward(green,1. if active==1 else 0.,dt*.15)
  var freezing=active==4
  var melt=.0 if freezing else (.028 if active==1 else .043)
  var thaw=minf(cover,dt*(1.-snow)*(melt+.06*rain))
- cover=clampf(cover+dt*snow*(.044+.045*gale)-thaw,0,1)
+ cover=clampf(cover+dt*snow*(.024+.026*gale)-thaw,0,1)
  wet=clampf(wet+dt*(.115*rain-.037*(1.-rain)-.047*snow)+thaw*.68,0,1)
  ice=move_toward(ice,1. if freezing else 0.,dt*(.052 if freezing else .034))
  var coat=cover if accumulation else 0.
@@ -52,5 +51,5 @@ func step(dt):
   m.set_shader_parameter("wind",world.air.gust)
  var fx=world.grade
  fx.set_shader_parameter("storm",Vector3(rain,snow,gale))
- fx.set_shader_parameter("density",density*(1.-smoothstep(80.,290.,world.span)))
+
  fx.set_shader_parameter("haze",1.-smoothstep(130.,450.,world.span))

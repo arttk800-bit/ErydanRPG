@@ -23,6 +23,8 @@ func grow(h,plants,b,trees,img):
   mat.shader=preload("res://wood/needles.gdshader")
   mat.set_shader_parameter("bark",source.albedo_texture)
   mat.set_shader_parameter("range_m",{"Leaf":29.,"Young":39.,"Cap":12.,"Stone":37.,"Moss":37.}.get(k,60.))
+  mat.set_shader_parameter("stone",k in ["Stone","Moss"])
+  mat.set_shader_parameter("leafy",k in ["Leaf","Cap"])
   mat.set_shader_parameter("foliage",k in ["Spire","Fir","Young","Leaf","Dry"])
   h.canopies.append(mat)
   mesh.surface_set_material(0,mat)
@@ -42,6 +44,7 @@ func grow(h,plants,b,trees,img):
    var twig=mesh.surface_get_material(surface).resource_name.ends_with("_twig")
    var mat=ShaderMaterial.new()
    mat.shader=preload("res://wood/scan.gdshader")
+   mat.set_shader_parameter("fern",fern)
    mat.set_shader_parameter("cutout",fern or twig)
    mat.set_shader_parameter("range_m",24. if fern else 55.)
    if fern:

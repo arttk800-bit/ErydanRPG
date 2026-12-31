@@ -20,7 +20,7 @@ func run():
   w.sync_view(.033)
   var grid=w.land.mesh
   var origin=w.land.position
-  for d in [0,1,2,3,5,6,7,4]:
+  for d in [0,1,2,3,5,6,7,8,9,4]:
    w.options.values.distance=d
    w.sync_view(.033)
    assert(w.land.mesh==grid and w.land.position==origin)

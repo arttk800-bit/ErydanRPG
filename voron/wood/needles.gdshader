@@ -10,6 +10,13 @@ uniform float wind;
 uniform float coat;
 uniform float autumn;
 uniform bool foliage;
+uniform vec4 dye:source_color=vec4(1.);
+uniform bool plant;
+uniform bool stone;
+uniform bool leafy;
+uniform float growth=1.;
+uniform float stones=.4;
+uniform float shrubs=.28;
 varying float fade;
 varying float value;
 varying vec3 sight;
@@ -19,7 +26,8 @@ void vertex(){
  float h=clamp(VERTEX.y,0.,1.);
  value=.78+.095*sin(phase)+.17*h;
  float dist=distance(root.xz,focus);
- float end=min(reach*1.05,range_m*.01);
+ float end=min(reach,stone?stones:(leafy?shrubs:range_m*.01));
+ if(leafy){VERTEX.x+=VERTEX.y*(1.-growth)*.54;VERTEX.y*=growth;VERTEX*=smoothstep(0.,.25,growth);}
  fade=1.-smoothstep(end*.77,end,dist);
  if(pixel_cell>0.){
   vec3 axes=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
@@ -35,7 +43,7 @@ void vertex(){
 void fragment(){
  vec2 sample_uv=UV;
  if(pixel_cell>0.)sample_uv=(floor(UV*160./pixel_cell)+.5)*pixel_cell/160.;
- vec4 tex=texture(bark,sample_uv);
+ vec4 tex=texture(bark,sample_uv)*dye;
  if(tex.a<.39)discard;
  float opacity=fade;
  if(sight.z>0.)opacity*=smoothstep(.027,.058,length(sight.xy*vec2(1.,.77)));
@@ -45,8 +53,14 @@ void fragment(){
  if(foliage){
   float green=smoothstep(.0,.08,c.g-.81*c.r);
   NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,green*.57));
-  c*=mix(vec3(.86,.79,.71),vec3(.68+.13*autumn,.79,.61),green);
+  c*=mix(vec3(.86,.79,.71),mix(vec3(.68,.79,.61),vec3(1.1,.56,.25),leafy?autumn:0.),green);
   c=mix(c,vec3(dot(c,vec3(.26,.63,.11))),.22);
+ }
+ if(plant)c*=mix(vec3(1.),vec3(1.48,.65,.31),autumn);
+ if(stone){
+  float up=(mat3(INV_VIEW_MATRIX)*NORMAL).y;
+  float moss=smoothstep(.29,.64,texture(bark,sample_uv*2.4+.12).g+.34*up);
+  c=mix(c,c*vec3(.52,1.17,.43)+vec3(.018,.035,.01),moss*.87);
  }
  if(pixel_cell>0.)c=floor(c*22.+.5)/22.;
  EMISSION=c*.06;

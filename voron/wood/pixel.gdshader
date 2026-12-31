@@ -4,6 +4,7 @@ uniform sampler2D skin_map:source_color,hint_default_white,filter_nearest_mipmap
 uniform vec4 dye:source_color=vec4(1.);
 uniform vec2 uv_scale=vec2(1.);
 uniform float cell;
+uniform float wetness;
 uniform float cut;
 uniform bool vertex_tint;
 void vertex(){
@@ -21,7 +22,7 @@ void fragment(){
  if(paint.a<cut)discard;
  if(!FRONT_FACING)NORMAL=-NORMAL;
  NORMAL=normalize(round(NORMAL*6.));
- ALBEDO=floor(paint.rgb*24.+.5)/24.;
+ ALBEDO=floor(paint.rgb*24.+.5)/24.*(1.-.24*wetness);
 }
 void light(){
  float diffuse=max(0.,dot(NORMAL,LIGHT));

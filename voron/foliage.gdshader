@@ -4,6 +4,8 @@ uniform float sim_clock;
 uniform vec3 actor_pos=vec3(-100.,-100.,-100.);
 uniform sampler2D grain : filter_linear_mipmap,repeat_enable;
 uniform float span;
+uniform float growth=1.;
+uniform float grass_limit=.25;
 uniform float far_limit;
 uniform bool skyline_pass;
 uniform float pixel_cell;
@@ -40,8 +42,9 @@ void vertex(){
   bend.xz+=away*press*.59;
   VERTEX+=transpose(mat3(MODEL_MATRIX))*bend/max(.0001,length(MODEL_MATRIX[0].xyz))*UV.y*UV.y;
   VERTEX.y*=1.-.57*press*UV.y;
-  float range_fade=1.-smoothstep(.17,.241,distance(MODEL_MATRIX[3].xz,observer));
-  VERTEX*=range_fade*(1.-smoothstep(.05,.46,coat-seed*.19));
+  float range_fade=1.-smoothstep(.72*grass_limit,grass_limit,distance(MODEL_MATRIX[3].xz,observer));
+  VERTEX.y*=growth;
+  VERTEX*=smoothstep(0.,.26,growth)*range_fade*(1.-smoothstep(.05,.46,coat-seed*.19));
  }
  pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  shade=small_detail ? .31+.69*UV.y : .68+.32*smoothstep(-.1,1.95,VERTEX.y);

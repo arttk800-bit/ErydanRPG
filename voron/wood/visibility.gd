@@ -16,7 +16,9 @@ var zoom=INF
 var perspective=true
 var was_real=false
 var previous_grass=-1
-var previous_winter=false
+var was_growing=true
+var ranges=-1
+var last_tilt=INF
 var far_mats=[]
 var lod_materials=[]
 var last_range=-1.
@@ -71,13 +73,17 @@ func refresh(w):
  var span=w.span
  var lens=cam.projection==Camera3D.PROJECTION_PERSPECTIVE
  var grass=w.flora.grass
- var winter=w.weather.active==4 or (w.weather.accumulation and w.weather.cover>.22)
+ var opts=w.options.values
+ var stone=[.25,.4,.65,.95][opts.stones]
+ var shrubs=[.18,.28,.42,.6][opts.shrubs]
+ var key=opts.stones*4+opts.shrubs
+ var tilt=cam.rotation.x
  var real_forest=w.flora.realism
- var detail=[.20,.36,.52,.70][w.options.values.tree_lod] if lens else (.36 if real_forest else .16)
+ var detail=[.20,.36,.52,.70,.95][w.options.values.tree_lod] if lens else (.36 if real_forest else .16)
  detail=minf(detail,w.reach-.065)
  if detail!=last_detail:
   for m in lod_materials:m.set_shader_parameter("lod_center",detail)
- if last_detail==detail and last_range==w.reach and real_forest==was_real and last_focus.distance_squared_to(w.focus)<.000049 and last.distance_squared_to(pos)<.000049 and absf(yaw-turn)<.044 and absf(zoom-span)<.005 and perspective==lens and grass==previous_grass and winter==previous_winter:return
+ if last_detail==detail and absf(last_range-w.reach)<.012 and real_forest==was_real and last_focus.distance_squared_to(w.focus)<.000049 and last.distance_squared_to(pos)<.000049 and absf(yaw-turn)<.044 and absf(zoom-span)<.005 and perspective==lens and grass==previous_grass and was_growing==w.flora.growing and key==ranges and absf(tilt-last_tilt)<.035:return
  last_detail=detail
  last_range=w.reach
  last_focus=w.focus
@@ -87,12 +93,15 @@ func refresh(w):
  perspective=lens
  was_real=real_forest
  previous_grass=grass
- previous_winter=winter
+ ranges=key
+ was_growing=w.flora.growing
+ last_tilt=tilt
  var center=w.focus
  var front=Vector2(-sin(yaw),-cos(yaw))
  var right=Vector2(-front.y,front.x)
  var origin=Vector2(pos.x,pos.z)
  var tanhalf=tan(deg_to_rad(cam.fov*.5))
+ var eye_basis=cam.global_basis.transposed()
  var eye_offset=center-origin
  var eye_depth=eye_offset.dot(front)
  var ahead=w.reach+.085
@@ -103,7 +112,7 @@ func refresh(w):
   var close=group[2]
   var far=group[3]
   if k is String and k.begins_with("Bed"):
-   if not real_forest or winter:
+   if not real_forest:
     close.visible_instance_count=0
     continue
    k=k.trim_prefix("Bed")
@@ -114,14 +123,21 @@ func refresh(w):
   var tree=far!=null and not conifer and k<4
   var tall=conifer or (far==null and k in ["Dry","Snag","Bough"])
   var radius={"Bough":.56,"Spire":w.reach+.025,"Fir":w.reach+.025,"Tuft":.19,"Fern":.245,"Flowers":.21,"Brush":.35,"Cap":.134,"Leaf":.312,"Young":.56,"Moss":.39,"Stone":.39}.get(k,INF)
+  if k in ["Stone","Moss",4,5]:radius=stone
+  if k in ["Leaf","Cap","Fern","Tuft","Flowers","Brush"]:radius=shrubs
+  if not was_growing and k in ["Leaf","Cap","Fern","Tuft","Flowers","Brush"]:
+   close.visible_instance_count=0
+   continue
   var count=0
   var back=0
-  for cell in range(west,east):
+  var cells=ceili(minf(radius,ahead)*4.)+1
+  var column=floori(center.x*4.)
+  for cell in range(maxi(west,column-cells),mini(east,column+cells+1)):
    if not group[1].has(cell):continue
    var items=group[1][cell]
    var limit=items.size()
    if far==null and not tall and k not in ["Log","Stone","Moss","Young"]:
-    limit=0 if winter and k!="Tuft" else roundi(limit*[0.,.32,.78,1.][grass])
+    limit=roundi(limit*[0.,.32,.78,1.][grass])
    var margin=.117 if tree or tall else .042
    for i in limit:
     var t:Transform3D=items[i]
@@ -132,7 +148,13 @@ func refresh(w):
     var width=(maxf(.0,z+eye_depth)*tanhalf if lens else span*.5)
     if radial>radius*radius:continue
     var near_shadow=(tree or tall or (k is String and k=="Young")) and radial<(.073 if real_forest else .027)
-    if not near_shadow and (z>ahead or z< -span-margin or absf(offset.dot(right))>width+margin):continue
+    if not near_shadow:
+     if lens:
+      # Camera-space depth includes the offset behind the rider and pitch.
+      var eye=eye_basis*(t.origin-pos)
+      var pad=margin+(.065 if tall or tree else .018)
+      if eye.z>pad or absf(eye.x)>maxf(0.,-eye.z+pad)*tanhalf+pad:continue
+     elif z>ahead or z< -span-margin or absf(offset.dot(right))>width+margin:continue
     if conifer and real_forest:
      # Existing collision centres stay put. Grouped mature firs have broader
      # crowns and irregular lean. Keep clear of the travelled corridor.

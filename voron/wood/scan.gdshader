@@ -4,6 +4,9 @@ uniform sampler2D albedo:source_color,filter_linear_mipmap,repeat_enable;
 uniform sampler2D mask:filter_linear_mipmap,repeat_enable;
 uniform sampler2D relief:hint_normal,filter_linear_mipmap,repeat_enable;
 uniform bool cutout;
+uniform bool fern;
+uniform float growth=1.;
+uniform float shrubs=.28;
 uniform bool realism;
 varying float foot_moss;
 uniform float wind;
@@ -49,7 +52,13 @@ void vertex(){
  }
  float dist=distance(base.xz,focus);
  lod_weight=smoothstep(lod_center-.05,lod_center+.05,dist);
- float limit=abs(lod_role)>.5 ? reach : min(reach,range_m*.01);
+ float limit=abs(lod_role)>.5 ? reach : min(reach,fern?shrubs:range_m*.01);
+ if(fern){
+  float rise=smoothstep(.0,.94,growth);
+  VERTEX.x+=VERTEX.y*(1.-rise)*.55;
+  VERTEX.y*=rise;
+  VERTEX*=smoothstep(.0,.26,rise);
+ }
  fade=1.-smoothstep(limit*.8,limit,distance(base.xz,focus));
  if(pixel_cell>0.){
   vec3 axes=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
@@ -77,17 +86,19 @@ void fragment(){
  vec3 c=texture(albedo,cutout?sample_uv:detail_uv).rgb*shade;
  if(cutout){
   NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,.43));
-  c*=vec3(.71+.13*autumn,.83,.76);
+  c*=mix(vec3(.71,.83,.76),vec3(1.02,.58,.29),fern?autumn:0.);
 
  }else{
   NORMAL_MAP=texture(relief,detail_uv).rgb;
   NORMAL_MAP_DEPTH=.62;
   c*=1.32;
   if(realism){
-   float ridge=texture(albedo,detail_uv*2.7).g;
+   vec2 broken=detail_uv*vec2(2.17,2.83)+vec2(.13,.41);
+   float ridge=texture(albedo,broken).g;
+   NORMAL_MAP=normalize((NORMAL_MAP*2.-1.)+vec3(texture(relief,broken).rg*2.-1.,0.)*.44)*.5+.5;
    c*=.81+.52*ridge;
    float moss=smoothstep(.12,.70,foot_moss+.48*(NORMAL_MAP.y-.5)+.18*ridge);
-   c=mix(c,c*vec3(.62,.91,.48),moss);
+   c=mix(c,c*vec3(.47,1.08,.38),moss);
    NORMAL_MAP_DEPTH=.91;
   }
  }

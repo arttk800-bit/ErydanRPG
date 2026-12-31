@@ -7,28 +7,11 @@ uniform float forest;
 uniform float under_trees;
 uniform float strength=0.56;
 uniform vec3 storm;
-uniform float density;
+
 uniform float haze;
 uniform float daylight;
 uniform vec2 grid;
 
-float hash(vec2 p){
- vec3 q=fract(vec3(p.xyx)*.1031);
- q+=dot(q,q.yzx+33.33);
- return fract((q.x+q.y)*q.z);
-}
-float layer(vec2 pixel,float speed,float stride,float rain,float gale){
- float s=sim_clock*speed;
- float skew=.23+gale*1.65;
- vec2 p=vec2(pixel.x-pixel.y*skew,pixel.y-s);
- p.x+=sin(s*.042+floor(p.y/stride)*.33)*2.*(1.-rain);
- vec2 id=floor(p/stride);
- float h=hash(id);
- vec2 a=fract(p/stride)-.5+(vec2(h,hash(id+43.))-.5)*.64;
- a*=stride;
- a.y/=1.+rain*7.;
- return (1.-smoothstep(.2,1.15+gale*.35-rain*.34,length(a)))*step(h,.74*density);
-}
 void fragment(){
  vec2 lattice=min(grid,vec2(grid.x/grid.y,1.)*floor(400./max(pixel_cell,1.)));
  vec2 coord=pixel_cell>0.?(floor(SCREEN_UV*lattice)+.5)/lattice:SCREEN_UV;
@@ -41,13 +24,6 @@ void fragment(){
  vec3 air=mix(vec3(.18,.23,.33),vec3(.76,.815,.84),daylight);
  float fog=(.11*storm.x+.13*storm.y+.42*storm.z)*haze;
  c=mix(c,air,fog*(1.-.52*coord.y));
- if(density>.01 && storm.x+storm.y>.001){
-  vec2 p=floor(coord*grid);
-  float r=storm.x;
-  float fall=layer(p,36.+r*310.+storm.z*59.,15.,r,storm.z)*.58;
-  fall+=layer(p+67.,61.+r*348.+storm.z*100.,23.,r,storm.z)*.87;
-  c=mix(c,vec3(.84,.9,1.),min(.95,fall*(.53*r+storm.y)*(.45+.55*daylight)));
- }
  {
   // Luminance bands retain local hues, even in moonlight.
   float lum=dot(c,vec3(.27,.63,.1));

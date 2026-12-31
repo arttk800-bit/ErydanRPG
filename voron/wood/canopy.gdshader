@@ -12,6 +12,7 @@ uniform float wind;
 uniform float coat;
 uniform float autumn;
 uniform bool deciduous;
+uniform float growth=1.;
 varying float exposure;
 varying vec3 sight;
 void vertex(){
@@ -46,6 +47,11 @@ void fragment(){
  vec3 c=texture(bark,sample_uv).rgb;
  float leaves=smoothstep(.01,.13,c.g-c.r*.74);
  vec3 tint=deciduous?mix(vec3(.78,1.,.68),vec3(.93,.75,.47),autumn):vec3(.63,.81,.65);
+ if(deciduous){
+  float mix_leaf=smoothstep(.0,.95,autumn+.19*sin(sample_uv.y*21.+exposure*16.));
+  tint=mix(vec3(.8,1.,.72),vec3(1.64,.66,.23),mix_leaf);
+  if(d>mix(1.,.12+.88*growth,leaves))discard;
+ }
  c*=mix(vec3(1.),tint,leaves);
  float frost=coat*smoothstep(-.12,.8,(mat3(INV_VIEW_MATRIX)*NORMAL).y);
  if(pixel_cell>0.)c=floor(c*22.+.5)/22.;

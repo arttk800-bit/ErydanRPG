@@ -1,14 +1,23 @@
 extends CanvasLayer
 const SAVE="user://landscape19.cfg"
-const PAGES=["Графика","Камера","Лес","Стиль"]
-const KEYS=[["preset","shadow","grass","effects","grade","resolution","fps","monitor"],["lens","weather","season","snow","clock","ambient","safe"],["forest","distance","tree_lod","height","mist","rays","glare","aa"],["style","blocks","budget"]]
+const PAGES=["Графика","Камера","Лес","Стиль","Мир","Тест"]
+const KEYS=[["preset","shadow","grass","effects","grade","resolution","fps","monitor"],["lens","weather","season","snow","clock","ambient","safe"],["forest","distance","tree_lod","height","mist","rays","glare","aa"],["style","blocks","budget"],["stones","shrubs","meadow","grass_mix","drifts","prints","leaves","fall"],[]]
+var bench=preload("res://benchmark.gd").new()
 var FIELDS={
+ "stones":["Камни",["25 м","40 м","65 м","95 м"]],
+ "shrubs":["Подлесок",["18 м","28 м","42 м","60 м"]],
+ "meadow":["Дальность травы",["12 м","18 м","25 м","36 м"]],
+ "grass_mix":["Разная высота",["Выкл.","До 300 %","До 500 %"]],
+ "drifts":["Сугробы",["Выкл.","Низкие","Глубокие"]],
+ "prints":["Следы в снегу",["Выкл.","Рельеф","Объём"]],
+ "leaves":["Листопад",["Выкл.","Вкл."]],
+ "fall":["Густота осадков",["Редкие","Обычные","Густые"]],
  "style":["Рендер",["Объёмный","Пиксельный"]],
  "blocks":["Пиксельная сетка",["Мелкая","Средняя","Крупная"]],
  "budget":["Нагрузка эффектов",["Легче","Баланс","Полная"]],
  "forest":["Детализация леса",["Стандарт","Реализм"]],
- "distance":["Дальность леса",["60 м","80 м","100 м","120 м","Авто","200 м","350 м","600 м"]],
- "tree_lod":["Детальные деревья",["20 м","36 м","52 м","70 м"]],
+ "distance":["Дальность леса",["60 м","80 м","100 м","120 м","Авто","200 м","350 м","600 м","1 км","2 км"]],
+ "tree_lod":["Детальные деревья",["20 м","36 м","52 м","70 м","95 м"]],
  "height":["Высота травы",["100 %","135 %","170 %","210 %"]],
  "mist":["Дымка вдали",["Выкл.","Лёгкая","Лесная","Плотная"]],
  "rays":["Солнечные лучи",["Выкл.","Мягкие","Обычные","Сильные"]],
@@ -33,7 +42,7 @@ var FIELDS={
 const REALISM=4
 const MANUAL=5
 const PRESETS=[[0,0],[1,1],[2,2],[2,3],[2,3]]
-var values={"style":0,"blocks":1,"budget":1,"forest":0,"distance":1,"tree_lod":1,"height":1,"mist":2,"rays":0,"glare":0,"aa":0,"safe":1,"ambient":2,"lens":0,"resolution":1,"monitor":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":1,"weather":0,"snow":1,"season":0,"clock":0}
+var values={"stones":1,"shrubs":1,"meadow":2,"grass_mix":2,"drifts":2,"prints":1,"leaves":1,"fall":1,"style":0,"blocks":1,"budget":1,"forest":0,"distance":1,"tree_lod":1,"height":1,"mist":2,"rays":0,"glare":0,"aa":0,"safe":1,"ambient":2,"lens":0,"resolution":1,"monitor":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":1,"weather":0,"snow":1,"season":0,"clock":0}
 var world
 var opened=false
 var launch=Button.new()
@@ -71,6 +80,7 @@ func label(t,color,sz=23):
  return l
 func setup(scene):
  world=scene
+ bench.setup(self)
  add_child(stats)
  stats.position=Vector2(24,101)
  stats.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -175,6 +185,7 @@ func show_page(i):
   labels[k]=val
   line.add_child(val)
   line.add_child(button(Button.new(),"›",adjust.bind(k,1)))
+ if i==5:bench.page(rows)
  if i==3:
   rows.add_child(label("Сетка влияет на модели, свет и контуры.",muted,20))
   rows.add_child(label("В пиксельном режиме MSAA отключено.",muted,20))
@@ -223,6 +234,7 @@ func apply():
  if values.safe:Engine.max_fps=mini(60,Engine.max_fps)
 
  var detailed=values.forest==1
+ world.flora.configure_ranges(values)
  world.flora.set_grass_height([1.,1.35,1.70,2.1][values.height])
  world.flora.set_realism(detailed)
  world.mat.set_shader_parameter("realism",detailed)
@@ -248,7 +260,6 @@ func apply():
  for m in [world.mat,world.flora.material,world.flora.undergrowth]:
   m.set_shader_parameter("bias",0.)
  world.flora.set_grass(mini(values.grass,2) if values.safe else values.grass)
- world.weather.density=[0.,.79][values.effects]
  world.weather.mode=values.weather
  world.weather.season=values.season
  world.weather.accumulation=values.snow==1
@@ -261,7 +272,10 @@ var slow=0.
 var idle_time=0.
 var previous=Vector2.INF
 var prev_yaw=0.
+func _notification(what):
+ if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:bench.cancel()
 func _process(delta):
+ bench.tick(Time.get_ticks_usec())
  if values.fps==5:
   var l=world.link
   var fighting=l.hunt.active() and l.pos[0].distance_to(l.hunt.CAMP)<.24
