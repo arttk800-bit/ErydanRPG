@@ -103,6 +103,7 @@ func update_clothes(v,dt):
   var cover=shelter(at)
   var blocked=cover.r*32.>1.5 or v.room(at)>=0 or v.shop_at(at)>=0
   var goal=0. if blocked else w.weather.rain*(.34 if cover.g>.05 else 1.)
+  if w.shore.depth(at)>.2:goal=1.
   damp[i]=move_toward(damp[i],goal,dt*.12)
   if absf(last_damp[i]-damp[i])<.01 and style==w.style_id:continue
   last_damp[i]=damp[i]

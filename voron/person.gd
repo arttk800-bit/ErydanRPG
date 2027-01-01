@@ -56,7 +56,7 @@ func outfit(on):
   var part=entry[0]
   part.visible=entry[1] if not on else entry[2]
   part.mesh=entry[4] if on else entry[3]
- place()
+ apply_look()
 
 var mantle
 var cloak_lift=0.
@@ -66,7 +66,7 @@ func fit_hide(id):
  var folds=original.find_children("*","MeshInstance3D",true,false)[0].mesh
  var cloth=SurfaceTool.new()
  cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
- var start=1.51 if id==0 else 1.47
+ var start=1.51 if appearance.get("body",id)==0 else 1.47
  var length=1.03 if id==0 else .90
  # The alternating folds occupy separate surface slots. Keep both bands.
  for slot in folds.get_surface_count():
@@ -105,22 +105,37 @@ func fit_hide(id):
 func travel_gear(id):
  fit_hide(id)
  hero_id=id
- pack=load("res://gear/"+("bearded_axe" if id==0 else "tower_shield")+".glb").instantiate()
+ pack=load("res://gear/"+("bearded_axe" if appearance.get("axe",id==0) else "tower_shield")+".glb").instantiate()
  skeleton.add_child(pack)
  pack.hide()
 
-func human(id):
- var sex=id%2
+var swim
+var appearance={}
+const LEATHER=["d69264","935246","627754","67849a","604755","b6a48b"]
+func apply_look():
+ if hero_id<0:return
+ var sex=appearance.body
+ var hair="Hair_"+CUTS[sex][appearance.hair]
+ var hood=traveller and appearance.get("hood",true)
+ for entry in wardrobe:
+  var part=entry[0]
+  if part.name=="Ranger_Hood":part.visible=hood
+  elif str(part.name).begins_with("Hair_"):part.visible=not hood and part.name==hair
+ mantle.mesh.surface_get_material(0).set_shader_parameter("dye",Color(LEATHER[appearance.get("tone",0)]))
+ place()
+func human(id,look={}):
+ appearance=look.duplicate()
+ var sex=clampi(appearance.get("body",id%2),0,1)
  rig=TYPES[sex].instantiate()
  add_child(rig)
  rig.rotation.y=PI
  player=rig.find_child("AnimationPlayer",true,false)
  skeleton=rig.find_child("*Skeleton*",true,false)
  var ranger=id==0 or id%4>=2
- var cut="Hair_"+CUTS[sex][int(id/2)%3]
+ var cut="Hair_"+CUTS[sex][clampi(appearance.get("hair",int(id/2)%3),0,2)]
  for obj in rig.find_children("*","MeshInstance3D",true,false):
   var n=str(obj.name)
-  if id<2 and (n.begins_with("Ranger") or n.begins_with("Peasant") or n==cut):
+  if id<2 and (n.begins_with("Ranger") or n.begins_with("Peasant") or n.trim_prefix("Hair_") in CUTS[sex]):
    var classic=n==cut or (n.begins_with("Ranger") and ranger and n!="Ranger_Hood") or (n.begins_with("Peasant") and not ranger)
    var worn=n.begins_with("Ranger")
    obj.visible=classic
@@ -139,7 +154,13 @@ func human(id):
  offset=fmod(id*.38197,1.)
  right=skeleton.find_bone("hand_r")
  left=skeleton.find_bone("hand_l")
- if id<2:travel_gear(id)
+ if id<2:
+  appearance.body=sex
+  appearance.hair=clampi(appearance.get("hair",0),0,2)
+  travel_gear(id)
+  apply_look()
+  swim=preload("res://wood/stroke.gd").new()
+  skeleton.add_child(swim)
  skeleton.skeleton_updated.connect(place)
  play("Idle")
 var right
@@ -255,13 +276,14 @@ func part(p,size,c,angle=0.):
  item.add_child(mesh)
 func place():
  if pack:
-  pack.visible=traveller and not lying and not loaded and kit not in ["tower_shield","bearded_axe","hand_axe","timber","crate_a","sack_open"]
-  mantle.visible=traveller and not lying and not loaded and not seated and not sim
+  var dry=swim==null or swim.mix_in<.45
+  pack.visible=appearance.get("pack",true) and dry and traveller and not lying and not loaded and kit not in ["tower_shield","bearded_axe","hand_axe","timber","crate_a","sack_open"]
+  mantle.visible=appearance.get("cloak",true) and dry and traveller and not lying and not loaded and not seated and not sim
   if mantle.visible or pack.visible:
    var bone=skeleton.find_bone("spine_03")
    var delta=skeleton.get_bone_global_pose(bone)*skeleton.get_bone_global_rest(bone).affine_inverse()
    mantle.transform=delta
-   var axe=hero_id==0
+   var axe=appearance.get("axe",hero_id==0)
    var turn=Basis(Vector3.RIGHT,.22)*Basis(Vector3.BACK,-.69 if axe else .14)*Basis(Vector3.UP,PI)
    var size=.89 if axe else .39
    pack.transform=delta*Transform3D(turn.scaled(Vector3.ONE*size),Vector3(-.015,1.24,-.296 if axe else -.317))

@@ -21,6 +21,7 @@ var gesture=""
 var view_yaw=0.
 var view_tilt=ANGLE
 var elevation=1.5
+var shore=preload("res://wood/inlet.gd").new()
 var terrain:Image
 var climate=preload("res://wild/season.gd").new()
 var trails=preload("res://trails.gd").new()
@@ -180,13 +181,14 @@ func _ready():
  var g=Image.create_from_data(256,256,false,Image.FORMAT_L8,FileAccess.get_file_as_bytes("res://grain.bin"))
  flora.sampler.relief=Image.create_from_data(1536,512,false,Image.FORMAT_RH,FileAccess.get_file_as_bytes("res://relief.bin"))
  contour_banks(flora.sampler.relief)
+ flora.sampler.field=terrain
+ shore.bake(flora.sampler)
  mat.shader=preload("res://land.gdshader")
  mat.set_shader_parameter("forest_floor",preload("res://wood/ph/forest_ground_04_diff_1k.jpg"))
  mat.set_shader_parameter("duff_normal",preload("res://wood/ph/forest_ground_04_nor_gl_1k.jpg"))
  mat.set_shader_parameter("patches",preload("res://wood/ph/leafy_grass_diff_1k.jpg"))
  mat.set_shader_parameter("roadbed",preload("res://wood/ph/stony_dirt_path_diff_1k.jpg"))
  mat.set_shader_parameter("road_normal",preload("res://wood/ph/stony_dirt_path_nor_gl_1k.jpg"))
- mat.set_shader_parameter("relief",ImageTexture.create_from_image(flora.sampler.relief))
  mat.set_shader_parameter("field",ImageTexture.create_from_image(terrain))
  g.generate_mipmaps()
  mat.set_shader_parameter("grain",ImageTexture.create_from_image(g))
@@ -203,6 +205,7 @@ func _ready():
  land.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  land.custom_aabb=AABB(Vector3(-5000,-12,-5000),Vector3(10000,110,10000))
  vp.add_child(land)
+ shore.install(self)
  vp.add_child(flora)
  flora.setup(terrain,mat.get_shader_parameter("grain"))
  add_child(weather)
@@ -405,6 +408,7 @@ func sync_view(delta):
  update_camera(minf(delta,.15))
  weather.step(0. if link.role==2 else dt)
  climate.step(dt)
+ shore.step(self,dt)
  trails.step(dt)
  light_at(hour+dt*24./(1800. if link.hunt.active() else DAY_SECONDS) if running_clock and link.role!=2 else hour)
 

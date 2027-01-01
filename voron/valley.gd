@@ -222,9 +222,9 @@ func setup(w):
  for i in 2:
   var actor=preload("res://person.gd").new()
   add_child(actor)
-  actor.human(i)
+  actor.human(i,link.looks[i])
   actor.scale=Vector3.ONE*.01
-  actor.rotation.y=2.67 if i==0 else -2.6
+  actor.rotation.y=1.19 if i==0 else -2.6
   people.append(actor)
   var horse=preload("res://steed.gd").new()
   add_child(horse)
@@ -277,6 +277,7 @@ func setup(w):
   logset.position=t.position
   logset.scale=Vector3.ONE*.01
   logs.append(logset)
+var falls={}
 func scene_step(dt):
  inside=room(link.shown[link.mine])
  var hero=link.shown[link.mine]
@@ -296,8 +297,18 @@ func scene_step(dt):
   if h.light.visible:h.light.light_energy=.037+.004*sin(link.clock*8.)
  jobs(dt,close)
  for i in trees.size():
-  trees[i].visible=not (link.cut & (1<<i))
-  logs[i].visible=not trees[i].visible
+  var down=(link.cut & (1<<i))!=0
+  if down and not falls.has(i):falls[i]=0.
+  if not down and falls.has(i):
+   falls.erase(i)
+   trees[i].rotation.z=0.
+  if down and falls[i]<1.:
+   var t=minf(1.,falls[i]+dt*.73)
+   falls[i]=t
+   var impact=minf(t/.83,1.)
+   trees[i].rotation.z=-1.52*impact*impact+.095*sin(maxf(0.,t-.83)*PI/.17)
+  trees[i].visible=not down or falls[i]<1.
+  logs[i].visible=down and falls[i]>=.83
 func pose(i,p,goal,dt,metres=0.):
  var actor=people[i]
  var horse=horses[i]
@@ -307,7 +318,11 @@ func pose(i,p,goal,dt,metres=0.):
  if moving and link.role==2:actor.rotation.y=lerp_angle(actor.rotation.y,atan2(-dir.x,-dir.y),1.-exp(-dt*16.))
  actor.position=foot(p)+Vector3.UP*(.0081 if mounted else 0.)
  if link.work[i]>0.:actor.rotation.y=PI
- actor.animate(dt,moving and not mounted,mounted,lod.pixels>=10,link.work[i]>0.)
+ var depth=world.shore.depth(p)
+ var swimming=smoothstep(.86,1.43,depth) if not mounted else 0.
+ actor.swim.mix_in=swimming
+ actor.swim.phase+=dt*(4.8 if moving else 2.25)
+ actor.animate(dt,moving and not mounted and swimming<.45,mounted,lod.pixels>=10,link.work[i]>0.)
  if lod.pixels<10:lod.emit_person(actor.position,actor.rotation.y,i,link.clock,moving,actor.motion)
  horse.position=ground(p if mounted else link.stable[i])
  if mounted:horse.rotation.y=actor.rotation.y
@@ -326,7 +341,12 @@ func pose(i,p,goal,dt,metres=0.):
    var axis=Vector2(-sin(actor.rotation.y),-cos(actor.rotation.y))*.005
    var grade=clampf((world.flora.height(p+axis)-world.flora.height(p-axis))*100.,-.5,.5)
    pitch=-smoothstep(.2,4.2,metres/maxf(dt,.001))*(.105+.14*grade)
-  actor.rotation.x=lerpf(actor.rotation.x,pitch,1.-exp(-dt*12.))
+  actor.rotation.x=lerpf(lerpf(actor.rotation.x,pitch,1.-exp(-dt*12.)),-.92 if moving else -.32,swimming)
+  if swimming>0.:
+   var theta=actor.rotation.x
+   var afloat=world.shore.LEVEL-.014*cos(theta)+.00045*sin(actor.swim.phase*2.)
+   actor.position.y=lerpf(actor.position.y,afloat,swimming)
+   actor.position+=Vector3(0.,0.,-.011*sin(theta)*swimming).rotated(Vector3.UP,actor.rotation.y)
   horse.stride(dt,0.)
  markers[i].visible=moving
  markers[i].position=foot(goal)+Vector3.UP*.002

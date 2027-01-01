@@ -284,6 +284,7 @@ func grass_patch(key,far_tile=false):
   var p=base+Vector2(rng.randf(),rng.randf())*.125
   if Rect2(442.69,456.09,.47,.26).has_point(p):continue
   if p.x<0. or p.y<125. or p.x>=1535. or p.y>=1023.:continue
+  if sampler.inlet and sampler.inlet.depth(p)>-.08:continue
   var q=(p-Vector2(443.,456.))*100.
   var scale=rng.randf_range(.005,.011)
   var width=scale
@@ -459,6 +460,7 @@ func stream(p,span,aspect,pitch,yaw):
   var worker=Scatter.new()
   worker.field=field
   worker.relief=sampler.relief
+  worker.inlet=sampler.inlet
   worker.stands=sampler.stands
   worker.losses=losses.duplicate()
   worker.felled=felled.duplicate()

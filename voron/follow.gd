@@ -44,7 +44,7 @@ func setup(w):
  for actor in w.link.valley.people:
   var pieces=[]
   for obj in actor.rig.find_children("*","MeshInstance3D",true,false):
-   if obj is MeshInstance3D and obj.skin!=null:pieces.append([obj,obj.cast_shadow])
+   if obj is MeshInstance3D and (obj.skin!=null or obj==actor.mantle or actor.pack.is_ancestor_of(obj)):pieces.append([obj,obj.cast_shadow])
   bodies.append(pieces)
  button=w.options.button(Button.new(),"",toggle.bind(w))
  w.options.add_child(button)
@@ -107,6 +107,7 @@ func begin(w,dt):
  var max_turn=minf(.26,dt*4.2)
  w.view_yaw=wrapf(w.view_yaw+clampf(rotation_step,-max_turn,max_turn),-PI,PI)
  var y=v.foot(p).y
+ if w.shore.depth(p)>.85:y=maxf(y,w.shore.LEVEL-.012)
  ground_y=clampf(lerpf(ground_y,y,1.-exp(-dt*9.)),y-.004,y+.004)
 func place(w,dt):
  var l=w.link
@@ -153,6 +154,7 @@ func place(w,dt):
   origin+=back*arm*cos(tilt)+right*side*minf(1.,arm/.035)
   height+=anchor+arm*sin(tilt)
   height=maxf(height+lift*arm/length,w.flora.height(origin)+.003)
+  if w.shore.depth(origin)>0.:height=maxf(height,w.shore.LEVEL+.004)
   actual_tilt=lerpf(atan2(height-y-anchor,arm*cos(tilt)),tilt,upward)
  cam.position=Vector3(origin.x,height,origin.y)
  cam.rotation=Vector3(-actual_tilt,w.view_yaw,0.)

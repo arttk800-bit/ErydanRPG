@@ -176,6 +176,8 @@ func refresh(w):
    continue
   var conifer=k is String and far!=null
   var tree=far!=null and not conifer and k<4
+  var root_y=close.mesh.get_aabb().position.y if tree else 0.
+  var low_y=far.mesh.get_aabb().position.y if tree else 0.
   var tall=conifer or (far==null and k in ["Dry","Snag","Bough"])
   var radius={"Bough":.56,"Spire":w.reach+.025,"Fir":w.reach+.025,"Tuft":.19,"Fern":.245,"Flowers":.21,"Brush":.35,"Cap":.134,"Leaf":.312,"Young":.56,"Moss":.39,"Stone":.39}.get(k,INF)
   if tree or tall or (k is String and k=="Young"):radius=minf(radius,tree_end)
@@ -233,6 +235,7 @@ func refresh(w):
      var grove=sin((t.origin.x-443.)*32.+(t.origin.z-456.)*47.)
      var spread=1.04+.15*grove
      t.basis=t.basis.scaled(Vector3(spread,.96-.105*grove,spread))
+    if tree:t.origin.y+=t.basis.y.length()*root_y*(1.-tree_scale.y)
     if tree or tall or (k is String and k=="Young"):t.basis=t.basis.scaled(tree_scale)
     elif k in ["Stone",4,5]:t.basis=t.basis.scaled(stone_scale)
     elif k in ["Leaf","Cap","Fern","Tuft","Flowers","Brush","Moss"]:t.basis=t.basis.scaled(plant_scale)
@@ -252,6 +255,7 @@ func refresh(w):
       close.set_instance_transform(count,t)
       count+=1
      if radial>.0225:
+      t.origin.y+=t.basis.y.length()*(root_y-low_y)
       far.set_instance_transform(back,t)
       back+=1
     elif far!=null and (radial>.0225 or t.basis.y.length_squared()<.000003):

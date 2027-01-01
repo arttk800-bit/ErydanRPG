@@ -14,6 +14,7 @@ func generate(keys,detail):
    stamp=Image.create(14*(detail+1),14*(detail+1),false,Image.FORMAT_RGBA8)
    crowns[key]=stamp
   result[key]=scatter_local(key,detail)
+var inlet
 var relief:Image
 func sample_bank(x,y):
  var c=relief.get_pixel(x,y)
@@ -28,7 +29,7 @@ func height(p:Vector2):
  var a=clampi(floori(p.x),0,1534)
  var b=clampi(floori(p.y),0,1022)
  var s=p.x-a
- return bank(p)+lerpf(lerpf(read(a,b),read(a+1,b),s),lerpf(read(a,b+1),read(a+1,b+1),s),p.y-b)
+ return (inlet.sample(p).r if inlet else 0.)+bank(p)+lerpf(lerpf(read(a,b),read(a+1,b),s),lerpf(read(a,b+1),read(a+1,b+1),s),p.y-b)
 func read(x,y):
  var c=field.get_pixel(x,y)
  return c.r*85.+c.g*.33203125-16.
@@ -65,7 +66,7 @@ func populate(cell,groups,detail):
   var jitter=(id*1664525+1013904223)^(id*22695477+1)
   var p=Vector2(cell)+(Vector2(index%14,index/14)+Vector2(.11,.11)+Vector2((jitter>>8)&255,(jitter>>21)&255)*(.78/256.))/14.
   if Rect2(442.69,456.09,.47,.26).has_point(p):continue
-  if felled.has(p):continue
+  if felled.has(p) or (inlet and inlet.depth(p)>-.22):continue
   if detail==3 and not untouched:
    rank+=1
    if (rank-1)%12!=proxy:continue
@@ -103,6 +104,7 @@ func scatter_local(key,detail):
      var q=(p-Vector2(443.,456.))*100.
      var lane=23.+smoothstep(8.,45.,q.x)*(6.*sin(q.x*.057)+3.*sin(q.x*.139))
      if absf(q.y-lane)<17. or q.distance_to(Vector2(284,23))<10.:continue
+    if inlet and inlet.depth(p)>-.06:continue
     var alt=height(p)
     if alt<.002 or alt>13.:continue
     var k=rng.randi_range(7,9) if j<54 else 10

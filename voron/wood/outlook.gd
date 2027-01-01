@@ -28,6 +28,8 @@ func density(p):
 
 func target(p,yaw,road=0.):
  var front=Vector2(-sin(yaw),-cos(yaw))
+ # Preserve the far shore while looking across the inlet.
+ if p.x<442.80 and front.x<-.2:return 43.
  var local=density(p)
  var blockage=0.
  for a in [-.38,0.,.38]:

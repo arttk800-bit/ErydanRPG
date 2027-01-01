@@ -12,6 +12,7 @@ uniform float autumn;
 uniform bool foliage;
 uniform vec4 dye:source_color=vec4(1.);
 uniform bool plant;
+uniform bool briar;
 uniform bool stone;
 uniform bool leafy;
 uniform float growth=1.;
@@ -51,6 +52,10 @@ void fragment(){
   NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,green*.57));
   c*=mix(vec3(.86,.79,.71),mix(vec3(.68,.79,.61),vec3(1.1,.56,.25),leafy?autumn:0.),green);
   c=mix(c,vec3(dot(c,vec3(.26,.63,.11))),.22);
+ }
+ if(briar){
+  float pigment=max(c.g,c.r*.67);
+  c=mix(vec3(.33,.56,.14),vec3(.62,.85,.23),smoothstep(.0,.42,pigment))*(.13+1.6*pigment);
  }
  if(plant)c*=mix(vec3(1.),vec3(1.48,.65,.31),autumn);
  if(stone){

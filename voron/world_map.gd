@@ -176,6 +176,9 @@ func pixel(p):return sheet.size*.5+(p-center)*sheet.size.x/span
 func paint():
  var points=[[hero,"Вы",Color("ffdb83")]]
  if span<20.:
+  if span<6.:
+   points.append([w.link.BASE+Vector2(-.43,-.14),"Залив",Color("66d7e1")])
+   points.append([w.link.BASE+Vector2(.43,-.4),"Озеро",Color("66d7e1")])
   points.append([w.link.BASE,"Липки",Color("b3ebd7")])
   points.append([w.link.hunt.CAMP,"Лагерь",Color("f1bc94")])
  if pin.is_finite():points.append([pin,"Метка",Color("ed8965")])

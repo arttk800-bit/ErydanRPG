@@ -3,7 +3,9 @@ const Valley=preload("res://valley.gd")
 const PORT=27427
 const BASE=Vector2(443.,456.)
 const START=Vector2(442.5,455.5)
-var pos=[BASE,BASE+Vector2(.046,.02)]
+const LANDING=BASE+Vector2(-.226,.012)
+var looks=[{"body":0,"hair":0,"axe":true},{"body":1,"hair":0,"axe":false}]
+var pos=[LANDING,BASE+Vector2(.046,.02)]
 var goal=pos.duplicate()
 var shown=pos.duplicate()
 var paths=[[],[]]
@@ -29,7 +31,7 @@ var tap=Vector2.ZERO
 var single=false
 var last_order=0
 var rider=[false,false]
-var stable=[BASE+Vector2(-.034,.057),BASE+Vector2(.055,.042)]
+var stable=[LANDING+Vector2(.012,.053),BASE+Vector2(.055,.042)]
 var clock=0.
 var lit=[false,false,false,false]
 var cut=0
@@ -243,6 +245,7 @@ func setup(w):
  way.draw.connect(draw_way)
  world=w
  layer=3
+ read_looks()
  world.vp.add_child(valley)
  valley.setup(w)
  grid.region=Rect2i(0,0,401,101)
@@ -267,6 +270,11 @@ func setup(w):
  var riding=grid
  grid=walking
  mounted_grid=riding
+ for x in range(0,200):
+  for y in 101:
+   var c=Vector2i(x,y)
+   if world.shore.depth(START+Vector2(c)*.01)>.74:mounted_grid.set_point_solid(c)
+
  var ui=w.options
  notice=ui.label("",ui.gold,21)
  notice.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -298,7 +306,7 @@ func setup(w):
  action.offset_top=-84
  action.offset_bottom=-24
  for i in 3:
-  var label=ui.label(["Мирон","Рада","Липки"][i],Color(Valley.COLORS[i]) if i<2 else Color("f6dc9c"),19)
+  var label=ui.label(names[i] if i<2 else "Липки",Color(Valley.COLORS[i]) if i<2 else Color("f6dc9c"),19)
   label.mouse_filter=Control.MOUSE_FILTER_IGNORE
   label.add_theme_constant_override("outline_size",6)
   label.add_theme_color_override("font_outline_color",Color("10191a"))
@@ -370,6 +378,7 @@ func swap():
   say("Сначала заверши действие")
   return
  mine=1-mine
+ if look_menu.visible:show_look(true)
  update_name()
  focus_actor()
 func update_name():
@@ -546,8 +555,8 @@ func order(p):
   notice.text="Липки • Тестовый участок • 400 × 100 м"
   ttl=2.3
   return
- if grid.is_point_solid(cell(p)):
-  notice.text="Выбери свободное место рядом с домом"
+ if (mounted_grid if rider[mine] else grid).is_point_solid(cell(p)):
+  notice.text="Глубокая вода • спешься на берегу" if world.shore.depth(p)>.74 else "Выбери свободное место"
   ttl=1.6
   return
  ttl=0.
@@ -721,6 +730,10 @@ func _process(dt):
   for i in 2:
    var left=minf(dt,.15)*(.099 if rider[i] else [.0135,.009,.061][valley.people[i].mode] if not valley.people[i].loaded else .010)
    var actor=valley.people[i]
+   var water_depth=world.shore.depth(pos[i])
+   if water_depth>0.:
+    left*=lerpf(1.,.51,smoothstep(.0,.8,water_depth))
+    if water_depth>.88:left=minf(left,dt*.016)
    if i==0 and hunt.active():left=hunt.travel(dt,left)
    if actor.motion in ["Lift","Lower"]:left=0.
    if not paths[i].is_empty() and (actor.lying or actor.seated or actor.motion in ["Rise","Stand"]):
@@ -788,6 +801,44 @@ var sample_time=0.
 var samples=0
 var worst=0.
 var crowd_center=BASE+Vector2(.06,.245)
+const LOOK_FILE="user://travellers.cfg"
+var look_menu=VBoxContainer.new()
+var normal_menu
+var look_buttons={}
+func read_looks():
+ var cfg=ConfigFile.new()
+ cfg.load(LOOK_FILE)
+ for i in 2:
+  var look=looks[i]
+  for k in ["hood","cloak","pack"]:look[k]=bool(cfg.get_value(str(i),k,true))
+  look.hair=clampi(int(cfg.get_value(str(i),"hair",0)),0,2)
+  look.tone=clampi(int(cfg.get_value(str(i),"tone",0 if i==0 else 3)),0,5)
+func show_look(open):
+ normal_menu.visible=not open
+ look_menu.visible=open
+ if not open:return
+ var look=looks[mine]
+ for k in ["hood","cloak","pack"]:
+  look_buttons[k].text={"hood":"Капюшон","cloak":"Плащ","pack":"За спиной"}[k]+("   •   да" if look[k] else "   •   нет")
+ look_buttons.hair.text="Причёска   •   "+str(look.hair+1)+" / 3"
+ look_buttons.tone.text="Цвет плаща   •   "+["Мёд","Кирпич","Мох","Сталь","Слива","Лён"][look.tone]
+func change_look(key):
+ var look=looks[mine]
+ if key=="hair":
+  look.hair=(look.hair+1)%3
+  look.hood=false
+ elif key=="tone":
+  look.tone=(look.tone+1)%6
+  look.cloak=true
+ else:look[key]=not look[key]
+ var actor=valley.people[mine]
+ actor.appearance=look.duplicate()
+ actor.apply_look()
+ var cfg=ConfigFile.new()
+ for i in 2:
+  for k in look_buttons:cfg.set_value(str(i),k,looks[i][k])
+ if cfg.save(LOOK_FILE)!=OK:say("Не удалось сохранить внешний вид")
+ show_look(true)
 func init_lab():
  var ui=world.options
  lab_toggle=ui.button(Button.new(),"  Персонажи  ",toggle_lab)
@@ -805,6 +856,15 @@ func init_lab():
  lab.add_theme_stylebox_override("panel",style)
  var list=VBoxContainer.new()
  lab.add_child(list)
+ normal_menu=list
+ lab.add_child(look_menu)
+ look_menu.add_child(ui.label("Одежда • стиль «Север»",ui.gold,22))
+ for k in ["hood","hair","cloak","tone","pack"]:
+  look_buttons[k]=ui.button(Button.new(),"",change_look.bind(k))
+  look_menu.add_child(look_buttons[k])
+ look_menu.add_child(ui.button(Button.new(),"‹   Назад",show_look.bind(false)))
+ look_menu.hide()
+ list.add_child(ui.button(Button.new(),"Внешность   ›",show_look.bind(true)))
  list.add_theme_constant_override("separation",6)
  list.add_child(ui.button(Button.new(),"Действия и предметы   ›",show_actions))
  list.add_child(ui.label("Нагрузка в Липках",ui.gold,22))
@@ -838,6 +898,7 @@ func init_lab():
  pages.add_child(ui.button(Button.new(),"‹   Персонажи",toggle_lab))
  actions.hide()
 func toggle_lab():
+ show_look(false)
  actions.hide()
  lab.visible=not lab.visible
  single=false

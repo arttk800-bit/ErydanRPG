@@ -130,7 +130,7 @@ func forest():
   for j in (38 if sector<7 else 122):
    var x=sector*20.+rng.randf_range(-10,10)
    var z=rng.randf_range(-23,48)
-   if x<35 or absf(z-trail(x))<3.7 or Vector2(x-284,z-23).length()<11:continue
+   if w.shore.depth(v.spot(Vector2(x,z)))>-.48 or x<35 or absf(z-trail(x))<3.7 or Vector2(x-284,z-23).length()<11:continue
    var pt=v.spot(Vector2(x,z))
    var k=rng.randi_range(0,6) if j%5!=0 else rng.randi_range(7,10)
    var r=rng.randf_range(.012,.029) if k<7 else rng.randf_range(.004,.012)
@@ -218,12 +218,15 @@ func forest():
    var sz=debris.randf_range(.00058,.0022)
    all_trees[4].append(Transform3D(Basis(Vector3.UP,debris.randf()*TAU).scaled(Vector3(sz,sz*.65,sz)),v.ground(p)))
  preload("res://wood/grove.gd").new().grow(self,plants,all_beds,all_trees,shade)
+ w.shore.dress(self,all_trees,all_beds,woods)
  # Reuse the scanned forest kit for nearby field debris, too.
  for idx in [7,8,9]:
   w.flora.levels[0][idx]=plants["Moss" if idx==8 else "Stone"]
  w.flora.types[10]=plants["Leaf"]
  for idx in [4,5]:seasonal_surface(woods[idx],true)
  for kind in ["Flowers","Tuft","Brush"]:seasonal_surface(plants[kind],false)
+ for surface in plants["Brush"].get_surface_count():
+  plants["Brush"].surface_get_material(surface).set_shader_parameter("briar",true)
  woods_view.setup(v,woods,all_trees,all_beds,plants)
  canopies.append_array(woods_view.far_mats)
  w.flora.root_field=shade

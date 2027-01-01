@@ -59,7 +59,7 @@ func step(dt):
   var p=Vector2(body.position.x,body.position.z)
   var moved=p.distance_to(prev.get(a,p))
   prev[a]=p
-  if moved>.04 or not body.visible or p.distance_to(world.focus)>.32 or v.room(p)>=0 or v.shop_at(p)>=0:
+  if world.shore.depth(p)>.02 or moved>.04 or not body.visible or p.distance_to(world.focus)>.32 or v.room(p)>=0 or v.shop_at(p)>=0:
    feet.erase(a)
    continue
   if moved<.000015:

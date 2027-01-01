@@ -63,13 +63,18 @@ float elev(vec4 v){return dot(v.rg,vec2(85.,.33203125))-16.;}
 uniform vec4 mount_at;
 uniform sampler2D roots : filter_linear,repeat_disable;
 uniform sampler2D relief : filter_linear,repeat_disable;
+vec2 estuary(vec2 loc){
+ vec2 at=(loc-vec2(443.,456.))*100.+vec2(144.5,136.5);
+ if(at.x<.5 || at.y<.5 || at.x>288.5 || at.y>208.5)return vec2(0.,-20.);
+ return textureLod(relief,(at+vec2(0.,514.))/vec2(1536.,723.),0.).rg;
+}
 float h(vec2 pt){
  float height=max(0.,elev(data(pt)));
  if(pt.x>443.31 && pt.x<446.5 && pt.y>455.51 && pt.y<456.73){
-  vec2 uv=((pt-vec2(443.,456.))*400.+vec2(64.5,208.5))/vec2(1536.,512.);
+  vec2 uv=((pt-vec2(443.,456.))*400.+vec2(64.5,208.5))/vec2(1536.,723.);
   height+=textureLod(relief,uv,0.).r;
  }
- return height;
+ return height+estuary(pt).r;
 }
 void vertex(){
  close_snow=(local_grid && MODEL_MATRIX[0].x<.5)?1.:0.;
@@ -406,6 +411,12 @@ void fragment(){
  }
  EMISSION=vec3(.048,.061,.084)*smoothstep(14.,42.,z)*daylight;
  c=mix(c,c*vec3(.99,.97,.94),forest);
+ float margin_depth=estuary(p).g;
+ if(margin_depth>-1.25){
+  float wet_bank=smoothstep(-1.25,-.13,margin_depth+.34*(n-.5));
+  c=mix(c,vec3(.47,.37,.229)*(.64+.55*n),wet_bank*(1.-coat));
+  if(!local_grid && margin_depth>0.)c=mix(vec3(.205,.452,.489),vec3(.033,.171,.218),smoothstep(.0,2.,margin_depth));
+ }
  if(north && local_grid){
   vec3 facet=dot(plane,NORMAL)<0.?-plane:plane;
   float dry_ground=1.-smoothstep(.1,.75,coat);
