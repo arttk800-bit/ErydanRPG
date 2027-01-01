@@ -4,19 +4,30 @@ uniform sampler2D skin_map:source_color,hint_default_white,filter_nearest_mipmap
 uniform vec4 dye:source_color=vec4(1.);
 uniform vec2 uv_scale=vec2(1.);
 uniform float cell;
+uniform int carved=0;
 uniform float wetness;
 uniform float cut;
 uniform bool vertex_tint;
 // Retain the exact skinned silhouette, including thin hair and fingers.
 void fragment(){
- vec2 texels=vec2(192.)/cell;
+ vec2 texels=vec2(carved==2?72.:192.)/cell;
  vec2 p=UV*uv_scale;
  vec2 at=(floor(p*texels)+.5)/texels;
  vec4 paint=textureGrad(skin_map,at,dFdx(p),dFdy(p))*dye;
  if(vertex_tint)paint*=COLOR;
  if(paint.a<cut)discard;
  if(!FRONT_FACING)NORMAL=-NORMAL;
- NORMAL=normalize(round(NORMAL*6.));
+ if(carved>0){
+  vec3 facet=cross(dFdx(VERTEX),dFdy(VERTEX));
+  facet*=inversesqrt(max(dot(facet,facet),1e-32));
+  if(dot(facet,NORMAL)<0.)facet=-facet;
+  NORMAL=normalize(mix(NORMAL,facet,carved==2?.86:.53));
+  if(carved==2){
+   float cloth=smoothstep(.0,.08,paint.g-paint.r*.87);
+   float lum=dot(paint.rgb,vec3(.24,.66,.10));
+   paint.rgb=mix(paint.rgb*vec3(1.18,.99,.83),lum*vec3(.43,.93,1.12),cloth);
+  }
+ }else NORMAL=normalize(round(NORMAL*6.));
  ALBEDO=floor(paint.rgb*24.+.5)/24.*(1.-.24*wetness);
 }
 void light(){

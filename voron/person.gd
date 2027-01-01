@@ -10,6 +10,105 @@ var seated=false
 var mode=0
 var sim
 var offset=0.
+var wardrobe=[]
+var traveller=false
+var pack
+var hero_id=-1
+
+# Retain bind indices, weights, UVs and seams. Shape the leather layers in
+# rest space so they move with the original skeleton and hand sockets.
+func tailor(source,part):
+ var result=ArrayMesh.new()
+ for i in source.get_surface_count():
+  var a=source.surface_get_arrays(i)
+  var points=a[Mesh.ARRAY_VERTEX]
+  for j in points.size():
+   var v=points[j]
+   if part=="Ranger_Hood":
+    v.x*=1.13
+    v.z*=1.12
+    v.y+=.028*smoothstep(1.59,1.8,v.y)
+   elif part=="Ranger_Pauldron":
+    v=Vector3(.17,1.47,0.)+(v-Vector3(.17,1.47,0.))*Vector3(1.36,1.55,1.35)
+   elif part=="Ranger_Body" or part.begins_with("Ranger_Belt"):
+    var mantle=smoothstep(1.23,1.46,v.y)*(1.-smoothstep(1.49,1.61,v.y))
+    var hem=1.-smoothstep(.97,1.12,v.y)
+    v.x*=1.065+.18*mantle+.19*hem
+    v.z*=1.08+.16*mantle+.17*hem
+    v.y-=.088*hem
+   elif part=="Ranger_Feet":
+    var cuff=smoothstep(.34,.55,v.y)
+    v.x=signf(v.x)*.094+(v.x-signf(v.x)*.094)*(1.08+.17*cuff)
+    v.z*=1.08+.17*cuff
+   elif part=="Ranger_Bracers":
+    v.z*=1.22
+    v.y=1.44+(v.y-1.44)*1.15
+   points[j]=v
+  a[Mesh.ARRAY_VERTEX]=points
+  result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+  result.surface_set_material(i,source.surface_get_material(i))
+ return result
+
+func outfit(on):
+ if hero_id<0 or on==traveller:return
+ traveller=on
+ for entry in wardrobe:
+  var part=entry[0]
+  part.visible=entry[1] if not on else entry[2]
+  part.mesh=entry[4] if on else entry[3]
+ place()
+
+var mantle
+var cloak_lift=0.
+func fit_hide(id):
+ # Open the back half of the existing oxhide pleats along its side seams.
+ var original=preload("res://gear/pleats.glb").instantiate()
+ var folds=original.find_children("*","MeshInstance3D",true,false)[0].mesh
+ var cloth=SurfaceTool.new()
+ cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var start=1.51 if id==0 else 1.47
+ var length=1.03 if id==0 else .90
+ # The alternating folds occupy separate surface slots. Keep both bands.
+ for slot in folds.get_surface_count():
+  var a=folds.surface_get_arrays(slot)
+  var points=a[Mesh.ARRAY_VERTEX]
+  var idx=a[Mesh.ARRAY_INDEX]
+  for j in range(0,idx.size(),3):
+   var p=points[idx[j]]
+   var q=points[idx[j+1]]
+   var r=points[idx[j+2]]
+   if maxf(p.z,maxf(q.z,r.z))>.001 or maxf(p.y,maxf(q.y,r.y))-minf(p.y,minf(q.y,r.y))<.01:continue
+   for v in [p,q,r]:
+    var u=snappedf(clampf(atan2(v.x,-v.z)*2./PI,-1.,1.),.25)
+    var h=snappedf(clampf(1.-v.y/.291,0.,1.),.1)
+    var ridge=cos(u*PI*4.)
+    var width=.256+.106*h-.033*u*u
+    var y=start-length*h-.04*u*u+.035*h*h*(sin(8.*u)+ridge)
+    var z=-.172-.21*h+.132*u*u*(1.-h)+(.013+.025*h)*ridge
+    cloth.set_uv(Vector2(.145+.12*u,.535+.118*h))
+    cloth.set_color(Color(h,(u+1.)*.5,1.,1.))
+    cloth.add_vertex(Vector3(u*width,y,z))
+ cloth.generate_normals()
+ var mat=ShaderMaterial.new()
+ mat.shader=preload("res://wood/mantle.gdshader")
+ mat.set_shader_parameter("hide_map",rig.find_child("Ranger_Body",true,false).mesh.surface_get_material(0).albedo_texture)
+ mat.set_shader_parameter("dye",Color("d69264") if id==0 else Color("8ba3bb"))
+ cloth.set_material(mat)
+ mantle=MeshInstance3D.new()
+ mantle.name="TravelMantle"
+ mantle.mesh=cloth.commit()
+ mantle.extra_cull_margin=.65
+ skeleton.add_child(mantle)
+ mantle.hide()
+ original.free()
+
+func travel_gear(id):
+ fit_hide(id)
+ hero_id=id
+ pack=load("res://gear/"+("bearded_axe" if id==0 else "tower_shield")+".glb").instantiate()
+ skeleton.add_child(pack)
+ pack.hide()
+
 func human(id):
  var sex=id%2
  rig=TYPES[sex].instantiate()
@@ -21,7 +120,12 @@ func human(id):
  var cut="Hair_"+CUTS[sex][int(id/2)%3]
  for obj in rig.find_children("*","MeshInstance3D",true,false):
   var n=str(obj.name)
-  if (n.begins_with("Peasant") and ranger) or (n.begins_with("Ranger") and not ranger) or n=="Ranger_Hood" or (n.begins_with("Hair") and n!=cut and not (n=="Hair_Beard" and id%4==0)):
+  if id<2 and (n.begins_with("Ranger") or n.begins_with("Peasant") or n==cut):
+   var classic=n==cut or (n.begins_with("Ranger") and ranger and n!="Ranger_Hood") or (n.begins_with("Peasant") and not ranger)
+   var worn=n.begins_with("Ranger")
+   obj.visible=classic
+   wardrobe.append([obj,classic,worn,obj.mesh,tailor(obj.mesh,n) if worn else obj.mesh])
+  elif (n.begins_with("Peasant") and ranger) or (n.begins_with("Ranger") and not ranger) or n=="Ranger_Hood" or (n.begins_with("Hair") and n!=cut and not (n=="Hair_Beard" and id%4==0)):
    obj.free()
    continue
   if n.begins_with("Hair") or n=="Eyebrows":
@@ -35,6 +139,7 @@ func human(id):
  offset=fmod(id*.38197,1.)
  right=skeleton.find_bone("hand_r")
  left=skeleton.find_bone("hand_l")
+ if id<2:travel_gear(id)
  skeleton.skeleton_updated.connect(place)
  play("Idle")
 var right
@@ -149,6 +254,17 @@ func part(p,size,c,angle=0.):
  mesh.material_override=m
  item.add_child(mesh)
 func place():
+ if pack:
+  pack.visible=traveller and not lying and not loaded and kit not in ["tower_shield","bearded_axe","hand_axe","timber","crate_a","sack_open"]
+  mantle.visible=traveller and not lying and not loaded and not seated and not sim
+  if mantle.visible or pack.visible:
+   var bone=skeleton.find_bone("spine_03")
+   var delta=skeleton.get_bone_global_pose(bone)*skeleton.get_bone_global_rest(bone).affine_inverse()
+   mantle.transform=delta
+   var axe=hero_id==0
+   var turn=Basis(Vector3.RIGHT,.22)*Basis(Vector3.BACK,-.69 if axe else .14)*Basis(Vector3.UP,PI)
+   var size=.89 if axe else .39
+   pack.transform=delta*Transform3D(turn.scaled(Vector3.ONE*size),Vector3(-.015,1.24,-.296 if axe else -.317))
  if not item:return
  var r=skeleton.get_bone_global_pose(right)
  var l=skeleton.get_bone_global_pose(left)
@@ -235,6 +351,12 @@ func cancel():
  motion=""
  equip("")
 func animate(dt,moving,mounted,nearby,work=false):
+ if mantle and traveller:
+  var target=.64 if mounted else (.44 if moving else .0)
+  cloak_lift=lerpf(cloak_lift,target,1.-exp(-dt*6.))
+  var mat=mantle.mesh.surface_get_material(0)
+  mat.set_shader_parameter("lift",cloak_lift)
+  mat.set_shader_parameter("riding",mounted)
  visible=nearby
  player.active=nearby and not sim
  if (moving or mounted or work) and (timer>0 or seated or lying):cancel()

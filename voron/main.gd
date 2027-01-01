@@ -561,11 +561,13 @@ func _unhandled_input(e):
 # Restore original per-instance materials on return to the normal renderer.
 var saved_surfaces=[]
 var style_id=-1
+var style_art=-1
 func apply_style():
  if link.hunt==null or not follow.dome.is_inside_tree():return
  var value=options.values
  var index=0 if value.style==0 else options.number("pixel_tex")
- if style_id==index:return
+ if style_id==index and style_art==value.art:return
+ style_art=value.art
  style_id=index
  var cell=index*.01
  for shader in [mat,grade,flora.material,flora.undergrowth,flora.meadow_mat]+link.hunt.canopies:
@@ -576,25 +578,34 @@ func apply_style():
   if entry[1]<0:part.material_override=entry[2]
   else:part.set_surface_override_material(entry[1],entry[2])
  saved_surfaces.clear()
- if index==0:return
+ for actor in link.valley.people:actor.outfit(value.art==1)
+ link.hunt.woods_view.outfit(value.art==1)
+ if index==0 and value.art==0:return
  var cache={}
  for part in vp.find_children("*","MeshInstance3D",true,false):
   if part.mesh==null or not part.is_inside_tree():continue
+  var hero=value.art==1 and (link.valley.people[0].rig.is_ancestor_of(part) or link.valley.people[1].rig.is_ancestor_of(part))
+  if not hero and index==0:continue
   var whole=part.material_override!=null
   for i in (1 if whole else part.mesh.get_surface_count()):
    var source=part.material_override if whole else part.get_active_material(i)
    if not source is StandardMaterial3D:continue
    if source.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA or source.emission_enabled or source.billboard_mode!=0:continue
-   if not cache.has(source):
+   var group=0
+   if hero:
+    group=2 if str(part.name).begins_with("Ranger") else 1
+   var key=source.get_instance_id()*4+group
+   if not cache.has(key):
     var pixel=ShaderMaterial.new()
     pixel.shader=preload("res://wood/pixel.gdshader")
     if source.albedo_texture:pixel.set_shader_parameter("skin_map",source.albedo_texture)
-    pixel.set_shader_parameter("cell",cell)
+    pixel.set_shader_parameter("cell",maxf(1.,cell))
+    pixel.set_shader_parameter("carved",group)
     pixel.set_shader_parameter("dye",source.albedo_color)
     pixel.set_shader_parameter("uv_scale",Vector2(source.uv1_scale.x,source.uv1_scale.y))
     pixel.set_shader_parameter("vertex_tint",source.vertex_color_use_as_albedo)
     pixel.set_shader_parameter("cut",source.alpha_scissor_threshold if source.transparency!=0 else 0.)
-    cache[source]=pixel
+    cache[key]=pixel
    saved_surfaces.append([weakref(part),-1 if whole else i,source if whole else part.get_surface_override_material(i)])
-   if whole:part.material_override=cache[source]
-   else:part.set_surface_override_material(i,cache[source])
+   if whole:part.material_override=cache[key]
+   else:part.set_surface_override_material(i,cache[key])

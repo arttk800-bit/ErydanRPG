@@ -21,6 +21,7 @@ varying float outer_mix;
 uniform float range_m;
 uniform vec2 focus;
 uniform bool north=false;
+uniform bool painted=false;
 uniform float pixel_cell;
 uniform vec3 rider;
 varying float shade;
@@ -34,7 +35,12 @@ void vertex(){
  float phase=dot(base.xz,vec2(53.,123.));
  float height=clamp(VERTEX.y,0.,1.);
  // The scan includes a flat patch of soil. Tuck it into steep banks.
- if(!cutout){
+ if(painted){
+  // Reinforce the base, let the upper boughs trail downward.
+  float r=length(VERTEX.xz);
+  if(!cutout)VERTEX.xz*=1.24+.32*(1.-smoothstep(.0,.17,height));
+  else VERTEX.y-=.16*r*smoothstep(.04,.18,height);
+ }else if(!cutout){
   if(realism){
    float flare=1.-smoothstep(.0,.11,height);
    float ridge=sin(atan(VERTEX.z,VERTEX.x)*7.+phase+height*14.);
@@ -78,7 +84,7 @@ void vertex(){
 void fragment(){
  vec2 sample_uv=UV;
  if(pixel_cell>0.)sample_uv=(floor(UV*160./pixel_cell)+.5)*pixel_cell/160.;
- if(cutout && texture(mask,sample_uv,-.45).r<.28)discard;
+ if(cutout && !painted && texture(mask,sample_uv,-.45).r<.28)discard;
  float dither=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711,.005837))));
  if(dither<outer_mix)discard;
  if((lod_role<-.5 && dither<lod_weight) || (lod_role>.5 && dither>=lod_weight))discard;
@@ -89,6 +95,17 @@ void fragment(){
  vec2 detail_uv=bark_uv;
  if(pixel_cell>0.)detail_uv=(floor(detail_uv*112./pixel_cell)+.5)*pixel_cell/112.;
  vec2 pigment=cutout?sample_uv:detail_uv;
+ if(painted){
+  vec2 snapped=(floor(UV*96.)+.5)/96.;
+  vec4 tex=textureGrad(albedo,mix(snapped,UV,smoothstep(.06,.32,length(VERTEX))),dFdx(UV),dFdy(UV));
+  if(cutout && tex.a<.32)discard;
+  float leaf=smoothstep(.005,.09,tex.g-.81*tex.r);
+  vec3 tone=tex.rgb*mix(vec3(1.19,.97,.79),vec3(.76,1.,.72),leaf)*shade;
+  if(cutout)NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,.48*leaf));
+  float snow=coat*smoothstep(.03,.85,(mat3(INV_VIEW_MATRIX)*NORMAL).y);
+  ALBEDO=mix(floor(tone*36.+.5)/36.,vec3(.74,.81,.87),snow);
+  EMISSION=tone*.095;
+ }else{
  // Keep the full-resolution cutout silhouette, quantize only the colour.
  float grid=cutout?128.:64.;
  if(north && pixel_cell==0.)pigment=mix((floor(pigment*grid)+.5)/grid,pigment,smoothstep(.09,.24,length(VERTEX)));
@@ -118,6 +135,7 @@ void fragment(){
  if(pixel_cell>0.)c=floor(c*22.+.5)/22.;
  EMISSION=c*.06;
  ALBEDO=mix(c,vec3(.74,.81,.87),coat*smoothstep(.1,.85,(mat3(INV_VIEW_MATRIX)*NORMAL).y));
+ }
 }
 
 // Keep transmission tied to the same shadow sample as diffuse lighting.

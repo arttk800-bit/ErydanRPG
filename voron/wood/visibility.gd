@@ -1,6 +1,41 @@
 extends RefCounted
 # Per-species instance pools. The near and far batches overlap in the fade band.
 var sets=[]
+var variants=[]
+# Both near and middle trees keep the same roots, visibility bins and fade
+# bands. The alternate GLBs carry their own UVs and embedded branch alpha.
+func prepare_stands():
+ var kit=preload("res://wood/pines.glb").instantiate()
+ var distant=preload("res://wood/grove.glb").instantiate()
+ for group in sets:
+  var k=group[0]
+  if k not in ["Spire","Fir","Young","BedYoung"]:continue
+  var name="Cedar" if k=="Spire" else ("Silver" if k=="Fir" else "Sapling")
+  for slot in [2,3]:
+   var mm=group[slot]
+   if not mm:continue
+   var source=mm.mesh
+   var alternate=(kit.get_node(name).mesh if slot==2 else distant.get_node(k).mesh).duplicate()
+   for surface in alternate.get_surface_count():
+    var material=alternate.surface_get_material(surface)
+    var copy=source.surface_get_material(0).duplicate()
+    var crown=slot==3 or surface==1
+    copy.set_shader_parameter("painted",true)
+    copy.set_shader_parameter("cutout",crown)
+    copy.set_shader_parameter("albedo",material.albedo_texture)
+    alternate.surface_set_material(surface,copy)
+    far_mats.append(copy)
+    if group[3]:lod_materials.append(copy)
+   variants.append([mm,source,alternate])
+ kit.free()
+ distant.free()
+
+func outfit(on):
+ for v in variants:
+  var mesh=v[2] if on else v[1]
+  if v[0].mesh!=mesh:v[0].mesh=mesh
+ last=Vector3.INF
+
 var horizon={}
 var last_focus=Vector2.INF
 # Bin on the east-west route. Margin keeps the full camera cone and shadow casters.
@@ -78,6 +113,7 @@ func setup(parent,woods,trees,beds,plants):
    var fit=Transform3D(Basis.from_scale(sc),target.get_center()-box.get_center()*sc)
    horizon[k]=[pool(parent,pine,beds[k].size(),false),fit]
   sets.append([k,bins(beds[k]),pool(parent,close_mesh,beds[k].size(),k in ["Snag","Brush","Spire","Fir","Dry","Young","Bough","BedYoung","BedMoss","Log"]),proxy])
+ prepare_stands()
 func refresh(w):
  var cam=w.camera
  var pos=cam.position

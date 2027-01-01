@@ -60,9 +60,11 @@ func run():
  o.adjust("art",1)
  assert(o.values.art!=before and w.flora.north==(o.values.art==1))
  assert(w.mat.get_shader_parameter("north")==w.flora.north)
+ check_outfits(w,false)
  assert(o.number("tree_height")==179 and o.number("distance")==30000)
  o.adjust("art",1)
  assert(o.values.art==before and w.flora.north)
+ check_outfits(w,true)
  o.sliders.beam_steps.value=19
  o.sliders.segments.value=4
  o.sliders.pixel_tex.value=225
@@ -76,3 +78,13 @@ func run():
  for j in 5:await process_frame
  print("SETTINGS OK ",w.panorama," ",w.vp.size)
  quit()
+
+func check_outfits(w,north):
+ var sets=w.link.hunt.woods_view.variants
+ assert(sets.size()>=5)
+ for pair in sets:
+  assert(pair[0].mesh==pair[2 if north else 1])
+ for actor in w.link.valley.people:
+  assert(actor.rig.find_child("Ranger_Hood",true,false).visible==north)
+  assert(actor.mantle.visible==north and actor.pack.visible==north)
+  assert(actor.mantle.mesh.surface_get_arrays(0)[0].size()==480)
