@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://wood/trees/ValheimTreeGenerator.gd" id="1_tree"]
+
+[node name="Oak" type="MeshInstance3D"]
+script = ExtResource("1_tree")
+tree_type = 3
+tree_seed = 45
+height = 6.5

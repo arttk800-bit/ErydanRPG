@@ -29,7 +29,7 @@ func finish(parent):
 const Figure=preload("res://figure.gd")
 const HOUSES=[Vector2(0,-10),Vector2(-14,-8),Vector2(15,-11),Vector2(29,-9)]
 const PLACES=["Дом охотника","Изба ткачихи","Постоялый двор","Дом лесника"]
-const GROVE=[Vector2(10,6),Vector2(14,9),Vector2(20,6),Vector2(24,11),Vector2(31,5),Vector2(-11,7)]
+const GROVE=[Vector2(10,6),Vector2(14,9),Vector2(20,6),Vector2(24,11),Vector2(31,5),Vector2(-11,7),Vector2(-32,2)]
 var huts=[]
 var horses=[]
 var npcs=[]
@@ -255,14 +255,7 @@ func setup(w):
   npc.scale=Vector3.ONE*.01
   npcs.append(npc)
  for i in GROVE.size():
-  var t=MeshInstance3D.new()
-  add_child(t)
-  t.mesh=world.flora.types[3+i%4]
-  t.position=ground(spot(GROVE[i]))
-  t.scale=Vector3.ONE*(.025+i*.001)
-  if i<2:
-   t.mesh=village_meshes["Grove"+str(i+1)]
-   t.scale=Vector3.ONE*.0085
+  var t=preload("res://wood/trees/GroveSpawner.gd").plant(self,i,ground(spot(GROVE[i])))
   trees.append(t)
   var logset=Node3D.new()
   add_child(logset)
@@ -276,7 +269,23 @@ func setup(w):
    log.rotation.y=1.55+j*.045
   logset.position=t.position
   logset.scale=Vector3.ONE*.01
+  logset.hide()
   logs.append(logset)
+
+# Register after static terrain, buildings, water and forest have populated both grids.
+var tree_cells=[]
+func register_grove():
+ for i in trees.size():
+  var c=link.cell(spot(GROVE[i]))
+  tree_cells.append([c,link.walking.is_point_solid(c),link.mounted_grid.is_point_solid(c)])
+  set_trunk(i,(link.cut & (1<<i))==0)
+
+func set_trunk(i,standing):
+ trees[i].set_standing(standing)
+ var saved=tree_cells[i]
+ link.walking.set_point_solid(saved[0],standing or saved[1])
+ link.mounted_grid.set_point_solid(saved[0],standing or saved[2])
+
 var falls={}
 func scene_step(dt):
  inside=room(link.shown[link.mine])
@@ -298,9 +307,12 @@ func scene_step(dt):
  jobs(dt,close)
  for i in trees.size():
   var down=(link.cut & (1<<i))!=0
-  if down and not falls.has(i):falls[i]=0.
+  if down and not falls.has(i):
+   falls[i]=0.
+   set_trunk(i,false)
   if not down and falls.has(i):
    falls.erase(i)
+   set_trunk(i,true)
    trees[i].rotation.z=0.
   if down and falls[i]<1.:
    var t=minf(1.,falls[i]+dt*.73)

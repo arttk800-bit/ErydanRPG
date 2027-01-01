@@ -87,7 +87,7 @@ func perform(i,k):
   var h=valley.huts[k-5]
   if valley.room(pos[i])!=k-5:return
   dest=h.p+Vector2(0,.065)
- elif k<=14:
+ elif k<9+Valley.GROVE.size():
   if cut & (1<<(k-9)):return
   dest=valley.spot(Valley.GROVE[k-9]+Vector2(0,-1.))
  elif k==22:
@@ -362,6 +362,7 @@ func setup(w):
  hunt=preload("res://hunt.gd").new()
  add_child(hunt)
  hunt.setup(self,bar)
+ valley.register_grove()
  multiplayer.peer_connected.connect(connected)
  multiplayer.peer_disconnected.connect(departed)
  multiplayer.connection_failed.connect(failed,CONNECT_DEFERRED)
@@ -681,7 +682,9 @@ func pick(screen):
      return
    for i in valley.trees.size():
     var tree=valley.trees[i]
-    if tree.visible and screen.distance_to(screen_at(tree.position+Vector3.UP*.032))<maxf(36.,43./world.span):
+    if (cut & (1<<i))!=0:continue
+    var trunk=tree.position+Vector3.UP*minf(.032,tree.height*tree.scale.y*.38)
+    if tree.visible and screen.distance_to(screen_at(trunk))<maxf(36.,43./world.span):
      interact(9+i)
      return
    for i in valley.huts.size():
@@ -745,7 +748,9 @@ func _process(dt):
     pos[i]=pos[i].move_toward(point,left)
     left-=length
     if left>=0.:paths[i].pop_front()
-   complete(i,dt)
+   # The final stride would cancel the new axe animation in pose().
+   var chopping=role==0 and pending[i]>=9 and pending[i]<9+Valley.GROVE.size()
+   if not chopping or shown[i].distance_to(pos[i])<=.0001:complete(i,dt)
   clock+=dt
   tick+=dt
   if guest and tick>=.05:
