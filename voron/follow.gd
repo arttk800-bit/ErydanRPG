@@ -40,7 +40,7 @@ func setup(w):
  optics.hide()
  w.camera.add_child(optics)
  setup_mist(w)
- set_samples(w.options.values.budget)
+ set_samples(w.options.number("beam_steps"))
  for actor in w.link.valley.people:
   var pieces=[]
   for obj in actor.rig.find_children("*","MeshInstance3D",true,false):
@@ -123,7 +123,7 @@ func place(w,dt):
  var angle=(.075 if first else .125)+pitch+slope*(.045 if first else .12)
  tilt+=clampf((angle-tilt)*(1.-exp(-dt*(11. if hold>0. else 5.))),-.16,.16)
  var fov=(84. if first else 71.)
- cam.fov=clampf(rad_to_deg(2.*atan(tan(deg_to_rad(fov*.5))*w.vp.size.aspect()/1.95)),62.,101.)
+ cam.fov=clampf(clampf(rad_to_deg(2.*atan(tan(deg_to_rad(fov*.5))*w.vp.size.aspect()/1.95)),62.,101.)*w.options.factor("fov"),31.,130.)
  cam.near=.0008 if first else .0016
  var origin=p
  var height=y
@@ -131,7 +131,7 @@ func place(w,dt):
   origin-=back*.0015
   height+=.0164+.0089*seat
  else:
-  var length=(.053+.021*seat)*zoom
+  var length=(.053+.021*seat)*zoom*w.options.factor("arm")
   var side=.0056*(1.-seat*.65)
   var anchor=.013+.0044*seat
   var safe=length
@@ -158,12 +158,12 @@ func place(w,dt):
  cam.rotation=Vector3(-actual_tilt,w.view_yaw,0.)
  w.view_tilt=actual_tilt
  cam.far=w.panorama+(0. if first else arm)
- var fog=w.options.values.mist
+ var fog=w.options.factor("mist")
  var offset=0. if first else arm
  cam.environment.fog_enabled=fog>0
- cam.environment.fog_density=.99
- cam.environment.fog_depth_begin=offset+[.09,.135,.08,.048][fog]
- cam.environment.fog_depth_end=offset+w.panorama*[.96,.98,.92,.72][fog]
+ cam.environment.fog_density=minf(.99,fog*2.83)
+ cam.environment.fog_depth_begin=offset+maxf(.013,.18-.14286*fog)
+ cam.environment.fog_depth_end=offset+w.panorama*clampf(1.38667-.66667*fog,.38,.98)
  cam.environment.fog_depth_curve=fog_curve(w)
  w.sky.directional_shadow_max_distance=.245
 
@@ -196,10 +196,10 @@ func illuminate(w,amount):
  haze.set_shader_parameter("scattering",amount*.38/sample_count)
 
 func fog_curve(w):
- return maxf(.67,[1.72,1.66,1.22,.96][w.options.values.mist]-.28*w.air.damp)
+ return maxf(.67,1.92-w.options.factor("mist")-.28*w.air.damp)
 
-func set_samples(tier):
- sample_count=[8,16,24][tier]
+func set_samples(count):
+ sample_count=count
  for i in layers.get_child_count():
   var slice=layers.get_child(i)
   slice.visible=i<sample_count

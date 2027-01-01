@@ -17,8 +17,21 @@ var blade_height=1.
 var growing=true
 var reach_grass=.25
 var variety=2
-func configure_ranges(values):
- var next=[.12,.18,.25,.36,.60,.80,1.][values.meadow]
+var density=1.
+var size_tree=Vector3.ONE
+var size_rock=1.
+func configure_ranges(ui):
+ var values=ui.values
+ var next=ui.factor("meadow")
+ var shape=Vector3(ui.factor("tree_width"),ui.factor("tree_height"),ui.factor("tree_width"))
+ if shape!=size_tree or size_rock!=ui.factor("rock_size"):
+  size_tree=shape
+  size_rock=ui.factor("rock_size")
+  for node in chunks.values():scale_group(node)
+  if skyline:scale_group(skyline)
+ if density!=ui.factor("density"):
+  density=ui.factor("density")
+  for k in blades.keys():clear_tile(blades,k)
  if next!=reach_grass or variety!=values.grass_mix:
   variety=values.grass_mix
   reach_grass=next
@@ -216,11 +229,27 @@ func batch(parent,mesh,arr,shadow):
  node.multimesh=m
  if not shadow:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(node)
+func scale_group(group):
+ for child in group.get_children():
+  if not child.has_meta("species"):continue
+  var scale_v=size_tree if child.get_meta("species")<7 else Vector3.ONE*size_rock
+  var originals=child.get_meta("source")
+  for i in originals.size():
+   var t:Transform3D=originals[i]
+   t.basis=t.basis.scaled(scale_v)
+   child.multimesh.set_instance_transform(i,t)
+func register_batch(group,k,source):
+ if k>=10:return
+ var child=group.get_child(-1)
+ child.set_meta("species",k)
+ child.set_meta("source",source)
 func build(key,detail,groups):
  var node=Node3D.new()
  for k in groups.size():
   if groups[k].is_empty():continue
   batch(node,levels[mini(2,detail)][k] if k<10 else types[k],groups[k],detail<=2 and k<10)
+  register_batch(node,k,groups[k])
+ if size_tree!=Vector3.ONE or size_rock!=1.:scale_group(node)
  node.visible=active==detail
  add_child(node)
  chunks[key]=node
@@ -240,6 +269,7 @@ func grass_patch(key,far_tile=false):
  var woodland=Rect2(-11.,-23.,311.,82.).has_point(local)
  var count=([0,440,1410,2240] if woodland else [0,85,220,330])[grass]
  if realism and woodland:count=[0,800,2300,4200][grass]
+ count=roundi(count*density)
  if far_tile:count=ceili(count*.15)
  for i in count:
   var p=base+Vector2(rng.randf(),rng.randf())*.125
@@ -456,6 +486,8 @@ func view_horizon(p,distance):
    var mesh=levels[2][k].duplicate()
    mesh.surface_set_material(0,skyline_mat)
    batch(skyline,mesh,groups[k],false)
+   register_batch(skyline,k,groups[k])
+  if size_tree!=Vector3.ONE:scale_group(skyline)
  skyline.show()
  skyline_mat.set_shader_parameter("observer",p)
  skyline_mat.set_shader_parameter("far_limit",distance)

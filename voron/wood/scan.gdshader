@@ -8,6 +8,7 @@ uniform bool fern;
 uniform float growth=1.;
 uniform float shrubs=.28;
 uniform bool realism;
+uniform bool leaf_light;
 varying float foot_moss;
 uniform float wind;
 uniform float coat;
@@ -47,7 +48,7 @@ void vertex(){
  }
  shade=.86+.13*sin(phase)+.23*height;
  float east=(base.x-443.)*100.;
- if(realism && range_m>30.){
+ if(leaf_light && range_m>30.){
   float stand=smoothstep(30.,54.,east)*(1.-smoothstep(249.,274.,east));
   shade*=mix(1.,.78+.21*height+.08*sin(phase*3.),stand);
  }
@@ -110,12 +111,12 @@ void fragment(){
 void light(){
  float nl=dot(NORMAL,LIGHT);
  float response=max(nl,0.);
- if(realism && LIGHT_IS_DIRECTIONAL && cutout){
+ if(leaf_light && LIGHT_IS_DIRECTIONAL && cutout){
   float through=pow(max(0.,-dot(VIEW,LIGHT)),3.);
   vec3 transmission=vec3(.84,.90,.48)*through*(.10+.26*max(-nl,0.))*(1.-coat);
   DIFFUSE_LIGHT+=(vec3(response*.88)+transmission)*LIGHT_COLOR*ATTENUATION/PI;
  }else{
-  if(cutout && !realism)response+=max(-nl,0.)*.23*(1.-coat);
+  if(cutout && !leaf_light)response+=max(-nl,0.)*.23*(1.-coat);
   DIFFUSE_LIGHT+=response*LIGHT_COLOR*ATTENUATION/PI;
  }
 }

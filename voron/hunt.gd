@@ -622,7 +622,8 @@ func seasonal_surface(mesh,rock):
 func update_canopies():
  for mat in canopies:
   mat.set_shader_parameter("focus",w.focus)
-  mat.set_shader_parameter("reach",w.reach)
+  var is_tree=mat.shader==preload("res://wood/canopy.gdshader") or (mat.shader==preload("res://wood/scan.gdshader") and not mat.get_shader_parameter("fern"))
+  mat.set_shader_parameter("reach",minf(w.reach,w.options.factor("trees_end")) if is_tree else w.reach)
   mat.set_shader_parameter("rider",v.people[l.mine].position+Vector3.UP*.009)
   mat.set_shader_parameter("coat",w.weather.cover if w.weather.accumulation else 0.)
   mat.set_shader_parameter("wind",w.air.gust)

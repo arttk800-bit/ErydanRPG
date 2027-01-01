@@ -12,13 +12,19 @@ uniform float haze;
 uniform float daylight;
 uniform vec2 grid;
 
+uniform vec3 tuning=vec3(1.,1.,0.);
+vec3 palette(vec3 rgb){
+ float l=dot(rgb,vec3(.27,.63,.1));
+ vec3 c=(mix(vec3(l),rgb,tuning.y)-.5)*tuning.x+.5;
+ return clamp(c*vec3(1.+tuning.z*.5,1.,1.-tuning.z*.5),0.,1.);
+}
 void fragment(){
  vec2 coord=SCREEN_UV;
  if(pixel_cell>0.){
   vec3 rgb=texture(scene_color,coord).rgb;
   vec3 levels=vec3(22.,25.,20.)*inversesqrt(pixel_cell);
   vec3 tint=mix(rgb,rgb*vec3(.94,.965,1.),strength*.45);
-  COLOR=vec4(floor(tint*levels+.5)/levels,1.);
+  COLOR=vec4(floor(palette(tint)*levels+.5)/levels,1.);
  }else{
  vec3 base=texture(scene_color,coord).rgb;
  float luma=dot(base,vec3(.27,.63,.1));
@@ -63,6 +69,6 @@ void fragment(){
   forest_rgb*=mix(vec3(.91,.97,1.04),vec3(1.075,1.025,.94),smoothstep(.21,.64,y));
   final_rgb=mix(final_rgb,forest_rgb,under_trees*(1.-smoothstep(.65,.94,y)));
  }
- COLOR=vec4(final_rgb,1.);
+ COLOR=vec4(palette(final_rgb),1.);
  }
 }

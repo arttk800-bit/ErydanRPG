@@ -39,12 +39,12 @@ func target(p,yaw,road=0.):
  return lerpf(lerpf(open,3.8,local),edge,smoothstep(.08,.78,blockage))
 
 func update(w,dt):
- var mode=w.options.values.distance
+ var mode=4 if w.options.enabled("automatic") else -2
  var p=w.focus
  var reset=previous!=mode or p.distance_squared_to(sample_at)>.25
  previous=mode
  if mode!=4:
-  distance=[.60,.80,1.,1.20,0.,2.,3.5,6.,10.,20.,50.,100.][mode]
+  distance=w.options.factor("distance")
   return distance
  if canopy.is_empty():index(w.link.hunt.woods_view.sets)
  if reset or p.distance_squared_to(sample_at)>.0001 or absf(angle_difference(sample_yaw,w.view_yaw))>.065:

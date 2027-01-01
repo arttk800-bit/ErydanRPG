@@ -163,12 +163,12 @@ func step(dt):
  w.flora.growing=rise>.001
  w.flora.meadow_mat.set_shader_parameter("growth",rise)
  w.flora.undergrowth.set_shader_parameter("growth",rise)
- var config=opts.stones*10+opts.shrubs
+ var config=w.options.number("stones")*1000+w.options.number("shrubs")
  for m in w.link.hunt.canopies:
   m.set_shader_parameter("growth",rise)
   if previous!=config:
-   m.set_shader_parameter("stones",[.25,.4,.65,.95,1.5,2.5][opts.stones])
-   m.set_shader_parameter("shrubs",[.18,.28,.42,.6,1.,1.5][opts.shrubs])
+   m.set_shader_parameter("stones",w.options.factor("stones"))
+   m.set_shader_parameter("shrubs",w.options.factor("shrubs"))
  previous=config
  var v=w.link.valley
  update_clothes(v,dt)
@@ -177,7 +177,7 @@ func step(dt):
   at_winter=snowy
   for mesh in roofs:mesh.material_overlay=roof_mat if snowy else null
  roof_mat.set_shader_parameter("coat",coat)
- w.mat.set_shader_parameter("drifts",[0.,.48,1.][opts.drifts])
+ w.mat.set_shader_parameter("drifts",w.options.factor("drifts"))
  var precip=maxf(weather.rain,weather.snow)
  var allowed=not w.world_map.sheet.visible and not w.link.tavern
  drops.visible=allowed and opts.effects>0 and precip>.01
@@ -194,4 +194,4 @@ func step(dt):
   mat.set_shader_parameter("rain",weather.rain/maxf(.001,weather.rain+weather.snow))
   mat.set_shader_parameter("growth",growth)
   var amount=weather.autumn*rise if falling else precip
-  obj.multimesh.visible_instance_count=roundi(amount*([480,1050,1800] if falling else [1450,3400,6400])[opts.fall])
+  obj.multimesh.visible_instance_count=roundi(amount*(1800*w.options.factor("leaf_amount") if falling else 6400*w.options.factor("fall")))

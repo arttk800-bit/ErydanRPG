@@ -86,13 +86,20 @@ func refresh(w):
  var lens=cam.projection==Camera3D.PROJECTION_PERSPECTIVE
  var grass=w.flora.grass
  var opts=w.options.values
- var stone=[.25,.4,.65,.95,1.5,2.5][opts.stones]
- var shrubs=[.18,.28,.42,.6,1.,1.5][opts.shrubs]
- var key=opts.stones*10+opts.shrubs
+ var stone=w.options.factor("stones")
+ var shrubs=w.options.factor("shrubs")
+ var key=w.options.number("stones")*1000+w.options.number("shrubs")
  var tilt=cam.rotation.x
- var real_forest=w.flora.realism
- var detail=[.20,.36,.52,.70,.95][w.options.values.tree_lod] if lens else (.36 if real_forest else .16)
- detail=minf(detail,w.reach-.065)
+ var real_forest=w.options.enabled("cascade")
+ var ui=w.options
+ var shape=ui.factor("tree_shape")
+ var lean=ui.factor("tilt")
+ var tree_scale=w.flora.size_tree
+ var tree_end=ui.factor("trees_end")
+ var stone_scale=Vector3.ONE*ui.factor("rock_size")
+ var plant_scale=Vector3.ONE*ui.factor("plant_size")
+ var detail=ui.factor("tree_lod") if lens else (.36 if real_forest else .16)
+ detail=minf(detail,minf(tree_end,w.reach)-.065)
  if detail!=last_detail:
   for m in lod_materials:m.set_shader_parameter("lod_center",detail)
  if last_detail==detail and absf(last_range-w.reach)<.012 and real_forest==was_real and last_focus.distance_squared_to(w.focus)<.000016 and last.distance_squared_to(pos)<.000049 and absf(yaw-turn)<.044 and absf(zoom-span)<.005 and perspective==lens and grass==previous_grass and was_growing==w.flora.growing and key==ranges and absf(tilt-last_tilt)<.035:return
@@ -123,18 +130,19 @@ func refresh(w):
   var k=group[0]
   var close=group[2]
   var far=group[3]
+  var density=1.
   if k is String and k.begins_with("Bed"):
-   if not real_forest:
-    close.visible_instance_count=0
-    continue
+   density=ui.factor("young" if k=="BedYoung" else "beds")
    k=k.trim_prefix("Bed")
-  if k is String and k=="Bough" and not real_forest:
+  if k is String and k=="Bough":density=ui.factor("boughs")
+  if density==0.:
    close.visible_instance_count=0
    continue
   var conifer=k is String and far!=null
   var tree=far!=null and not conifer and k<4
   var tall=conifer or (far==null and k in ["Dry","Snag","Bough"])
   var radius={"Bough":.56,"Spire":w.reach+.025,"Fir":w.reach+.025,"Tuft":.19,"Fern":.245,"Flowers":.21,"Brush":.35,"Cap":.134,"Leaf":.312,"Young":.56,"Moss":.39,"Stone":.39}.get(k,INF)
+  if tree or tall or (k is String and k=="Young"):radius=minf(radius,tree_end)
   if k in ["Stone","Moss",4,5]:radius=stone
   if k in ["Leaf","Cap","Fern","Tuft","Flowers","Brush"]:radius=shrubs
   if not was_growing and k in ["Leaf","Cap","Fern","Tuft","Flowers","Brush"]:
@@ -151,9 +159,10 @@ func refresh(w):
    var limit=items.size()
    if far==null and not tall and k not in ["Log","Stone","Moss","Young"]:
     limit=roundi(limit*[0.,.32,.78,1.][grass])
-   var margin=.14 if tree or tall else .056
+   var margin=.14*maxf(1.,maxf(tree_scale.x,tree_scale.y)) if tree or tall else .056*maxf(1.,plant_scale.x)
    for i in limit:
     var t:Transform3D=items[i]
+    if density<1. and fposmod(t.origin.x*74.73+t.origin.z*137.31,1.)>=density:continue
     var offset=Vector2(t.origin.x,t.origin.z)-center
     if absf(offset.x)>ahead+margin or absf(offset.y)>ahead+margin:continue
     var z=offset.dot(front)
@@ -168,7 +177,7 @@ func refresh(w):
       var pad=margin+(.065 if tall or tree else .018)
       if eye.z>pad or absf(eye.x)>maxf(0.,-eye.z+pad)*tanhalf+pad:continue
      elif z>ahead or z< -span-margin or absf(offset.dot(right))>width+margin:continue
-    if conifer and real_forest:
+    if conifer and (shape>0. or lean>0.):
      # Existing collision centres stay put. Grouped mature firs have broader
      # crowns and irregular lean. Keep clear of the travelled corridor.
      var local=(Vector2(t.origin.x,t.origin.z)-Vector2(443.,456.))*100.
@@ -180,9 +189,12 @@ func refresh(w):
      # Allow direct light between the high crowns at the two bends.
      var gap=maxf(1.-smoothstep(2.,6.,absf(local.x-162.)),1.-smoothstep(2.,6.,absf(local.x-193.)))
      wide=lerpf(wide,.76,gap)
-     t.basis=t.basis.scaled(Vector3(1.,1.+.31*mature,1.))
-     t.basis=t.basis.scaled(Vector3(wide,1.,wide))
-     t.basis=Basis(Vector3.BACK,.056*sin(local.x*14.+local.y))*t.basis
+     t.basis=t.basis.scaled(Vector3(1.,1.+shape*.31*mature,1.))
+     t.basis=t.basis.scaled(Vector3(lerpf(1.,wide,shape),1.,lerpf(1.,wide,shape)))
+     t.basis=Basis(Vector3.BACK,lean*.056*sin(local.x*14.+local.y))*t.basis
+    if tree or tall or (k is String and k=="Young"):t.basis=t.basis.scaled(tree_scale)
+    elif k in ["Stone",4,5]:t.basis=t.basis.scaled(stone_scale)
+    elif k in ["Leaf","Cap","Fern","Tuft","Flowers","Brush","Moss"]:t.basis=t.basis.scaled(plant_scale)
     if conifer:
      # Leave a one metre guard band around the shader's 10 m blend.
      if radial<(detail+.06)*(detail+.06):

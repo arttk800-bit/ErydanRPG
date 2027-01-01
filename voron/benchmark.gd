@@ -75,7 +75,9 @@ func start():
  var w=ui.world
  start_info="Eirdan %s  %s  %s  %s\n%s  %s  %s  3D %s\n"%[ProjectSettings.get_setting("application/config/version"),Time.get_datetime_string_from_system(false,true),OS.get_name(),OS.get_model_name(),RenderingServer.get_video_adapter_name(),RenderingServer.get_current_rendering_method(),Engine.get_version_info().string,w.vp.size]
  for k in snapshot:
-  start_info+=ui.FIELDS[k][0]+"="+str(ui.FIELDS[k][1][snapshot[k]])+" · "
+  if not ui.SCALE.has(k):start_info+=ui.FIELDS[k][0]+"="+ui.describe(k)+" · "
+ for k in ui.SCALE:start_info+=ui.SCALE[k][0]+"="+ui.describe(k)+" · "
+ for k in ui.SWITCH:start_info+=ui.SWITCH[k]+"="+ui.describe(k)+" · "
  start_info+="\nСтарт от Липок (м) "+sample()+"  час %.2f  сезон %d  верхом %s\n"%[w.hour,w.weather.active,w.link.rider[w.link.mine]]
  begins=Time.get_ticks_usec()+WARMUP
  last=0

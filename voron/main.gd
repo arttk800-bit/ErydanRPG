@@ -75,7 +75,7 @@ func light_at(time):
   env.background_color=env.background_color.lerp(Color("f4e6cf"),.32*clear)
   follow.horizon.set_shader_parameter("horizon",env.background_color)
   follow.horizon.set_shader_parameter("sun",dir)
-  follow.horizon.set_shader_parameter("halo",[0.,.48,1.][options.values.glare])
+  follow.horizon.set_shader_parameter("halo",options.factor("glare"))
   follow.horizon.set_shader_parameter("daylight",daylight)
   follow.horizon.set_shader_parameter("overcast",cloud)
  # Project the same light used by the sky and shadows. Reset on camera changes.
@@ -88,7 +88,7 @@ func light_at(time):
   zone*=1.-smoothstep(10.,23.,absf(q.y-link.hunt.trail(q.x)))
   var clear_sun=daylight*(1.-cloud)
   mist_amount=clear_sun*smoothstep(.0,.16,altitude)
-  var forest_light=zone*clear_sun if flora.realism else 0.
+  var forest_light=zone*clear_sun if options.enabled("light") else 0.
   env.ambient_light_energy*=1.-.19*forest_light
   env.ambient_light_color=env.ambient_light_color.lerp(Color("a4b9be"),.48*forest_light)
   env.fog_sun_scatter=lerpf(.12,.035,clear_sun)
@@ -100,9 +100,11 @@ func light_at(time):
    var uv=Vector2(.5,.5)+Vector2(local.x,-local.y*vp.size.aspect())/(-2.*local.z*tan(deg_to_rad(camera.fov*.5)))
    var border=maxf(absf(uv.x-.5),absf(uv.y-.5))
    beam=Vector3(uv.x,uv.y,clear_sun*(1.-smoothstep(.55,2.4,border))*smoothstep(.0,.16,altitude))
- if follow.layers.is_inside_tree():follow.illuminate(self,mist_amount*[0.,.42,.74,1.][options.values.rays] if not options.values.safe else 0.)
- var beams=beam.z*[0.,.24,.50,.82][options.values.rays]
- var flare=beam.z*[0.,.5,1.][options.values.glare]
+ sky.light_energy*=options.factor("direct")
+ env.ambient_light_energy*=options.factor("ambient_power")
+ if follow.layers.is_inside_tree():follow.illuminate(self,mist_amount*options.factor("rays") if not options.values.safe else 0.)
+ var beams=beam.z*.82*options.factor("rays")
+ var flare=beam.z*options.factor("glare")
  follow.optics.visible=not options.values.safe and maxf(beams,flare)>.001
  if follow.optics.visible:
   follow.lens_light.set_shader_parameter("disk",Vector2(beam.x,beam.y))
@@ -110,7 +112,7 @@ func light_at(time):
   follow.lens_light.set_shader_parameter("flare",flare)
   follow.lens_light.set_shader_parameter("aspect",vp.size.aspect())
   follow.lens_light.set_shader_parameter("disk_radius",.011*vp.size.aspect()/tan(deg_to_rad(camera.fov*.5)))
- grade.set_shader_parameter("under_trees",mist_amount*zone if flora.realism else 0.)
+ grade.set_shader_parameter("under_trees",mist_amount*zone if options.enabled("light") else 0.)
  grade.set_shader_parameter("forest",air.deep)
  mat.set_shader_parameter("forest",air.deep)
  mat.set_shader_parameter("sun",dir)
@@ -193,7 +195,9 @@ func _ready():
  add_child(link)
  link.setup(self)
  for m in link.hunt.canopies:
-  if m.shader==preload("res://wood/scan.gdshader"):m.set_shader_parameter("realism",flora.realism)
+  if m.shader==preload("res://wood/scan.gdshader"):
+   m.set_shader_parameter("realism",options.enabled("bark"))
+   m.set_shader_parameter("leaf_light",options.enabled("leaf_light"))
  follow.setup(self)
  add_child(world_map)
  world_map.setup(self)
@@ -209,12 +213,12 @@ func _ready():
 
 func resize():
  var a=get_viewport().get_visible_rect().size.aspect()
- var pixels=360 if options==null else [360,540,720,1080][options.values.resolution]
+ var pixels=360 if options==null else options.number("resolution")
  if options!=null and options.values.safe:pixels=mini(pixels,540)
  display.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST if options!=null and options.values.style==1 else CanvasItem.TEXTURE_FILTER_LINEAR
  # Pixel mode renders at its native lattice. Keep the HUD at native resolution.
  if options!=null and options.values.style==1:
-  pixels=mini(pixels,[400,266,166][options.values.blocks])
+  pixels=mini(pixels,options.number("blocks"))
  vp.size=Vector2i(round(pixels*a),pixels)
  grade.set_shader_parameter("grid",Vector2(vp.size))
 
@@ -302,7 +306,7 @@ func update_camera(delta):
   env.fog_depth_begin=dist+span*lerpf(.085,-.034,air.deep)
   env.fog_depth_end=dist+reach*.89
   env.fog_depth_curve=lerpf(1.86,1.04,air.deep)
-  env.fog_density=.99 if options.values.grade>0 else .92
+  env.fog_density=.99 if options.number("grade")>0 else .92
   env.fog_light_color=env.background_color
   env.fog_light_energy=.76+.12*air.damp
   env.fog_sun_scatter=.12
@@ -320,13 +324,15 @@ func update_camera(delta):
  camera.position=center+Vector3(sin(view_yaw)*cos(a),sin(a),cos(view_yaw)*cos(a))*dist
  camera.look_at(center)
  if follow.active:follow.place(self,delta)
- if flora.realism:
+ if options.enabled("cascade"):
   sky.shadow_blur=.5
   sky.shadow_bias=.05
   sky.shadow_normal_bias=.58
   if follow.active:
    sky.shadow_opacity=.99
    sky.directional_shadow_max_distance=minf(.46,camera.far)
+ if follow.active:sky.directional_shadow_max_distance=minf(options.factor("shadow_end"),camera.far)
+ sky.shadow_opacity*=options.factor("shade_depth")
  link.hunt.woods_view.refresh(self)
 
  if not follow.active:
@@ -538,10 +544,10 @@ var style_id=-1
 func apply_style():
  if link.hunt==null or not follow.dome.is_inside_tree():return
  var value=options.values
- var index=0 if value.style==0 else value.blocks+1
+ var index=0 if value.style==0 else options.number("pixel_tex")
  if style_id==index:return
  style_id=index
- var cell=[0.,1.,1.5,2.4][index]
+ var cell=index*.01
  for shader in [mat,grade,flora.material,flora.undergrowth,flora.meadow_mat]+link.hunt.canopies:
   shader.set_shader_parameter("pixel_cell",cell)
  for entry in saved_surfaces:
