@@ -1,6 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D scene_color:hint_screen_texture,filter_nearest,repeat_disable;
+uniform bool north=false;
 uniform float pixel_cell;
 uniform float sim_clock;
 uniform float forest;
@@ -15,6 +16,11 @@ uniform vec2 grid;
 uniform vec3 tuning=vec3(1.,1.,0.);
 vec3 palette(vec3 rgb){
  float l=dot(rgb,vec3(.27,.63,.1));
+ if(north){
+  float sun=smoothstep(.19,.72,l);
+  vec3 hue=mix(vec3(.90,.99,1.09),vec3(1.09,1.035,.924),sun);
+  rgb=mix(rgb,rgb*hue+vec3(.012,.023,.039)*(1.-sun),daylight*(1.-smoothstep(.77,1.,l)));
+ }
  vec3 c=(mix(vec3(l),rgb,tuning.y)-.5)*tuning.x+.5;
  return clamp(c*vec3(1.+tuning.z*.5,1.,1.-tuning.z*.5),0.,1.);
 }

@@ -5,7 +5,7 @@ const KEYS=[
  ["preset","resolution","fps","cap","shadow","aa","budget","effects","safe","monitor"],
  ["lens","fov","arm","weather","season","snow","clock","ambient"],
  ["forest","ground","blades","beds","grass","density","height","grass_mix"],
- ["style","blocks","pixel_tex","atlas_size","beam_steps","segments","grade","contrast","saturation","warmth"],
+ ["art","style","blocks","pixel_tex","atlas_size","beam_steps","segments","grade","contrast","saturation","warmth"],
  ["rock_size","plant_size","drifts","prints","leaves","leaf_amount","fall"],
  [],
  ["tree_shape","tree_height","tree_width","tilt","boughs","young","bark","leaf_light"],
@@ -80,6 +80,7 @@ var FIELDS={
  "prints":["Следы в снегу",["Выкл.","Рельеф","Объём"]],
  "leaves":["Листопад",["Выкл.","Вкл."]],
  "fall":["Густота осадков",["Редкие","Обычные","Густые"]],
+ "art":["Оформление",["Классика","Север"]],
  "style":["Рендер",["Объёмный","Пиксельный"]],
  "blocks":["Пиксельная сетка",["Мелкая","Средняя","Крупная"]],
  "budget":["Нагрузка эффектов",["Легче","Баланс","Полная"]],
@@ -110,7 +111,7 @@ var FIELDS={
 const REALISM=4
 const MANUAL=5
 const PRESETS=[[0,0],[1,1],[2,2],[2,3],[2,3]]
-var values={"atlas_size":0,"stones":1,"shrubs":1,"meadow":2,"grass_mix":2,"drifts":2,"prints":1,"leaves":1,"fall":1,"style":0,"blocks":1,"budget":1,"forest":0,"distance":1,"tree_lod":1,"height":1,"mist":2,"rays":0,"glare":0,"aa":0,"safe":1,"ambient":2,"lens":0,"resolution":1,"monitor":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":1,"weather":0,"snow":1,"season":0,"clock":0}
+var values={"art":1,"atlas_size":0,"stones":1,"shrubs":1,"meadow":2,"grass_mix":2,"drifts":2,"prints":1,"leaves":1,"fall":1,"style":0,"blocks":1,"budget":1,"forest":0,"distance":1,"tree_lod":1,"height":1,"mist":2,"rays":0,"glare":0,"aa":0,"safe":1,"ambient":2,"lens":0,"resolution":1,"monitor":0,"preset":2,"shadow":2,"grass":2,"effects":1,"grade":1,"fps":1,"weather":0,"snow":1,"season":0,"clock":0}
 var world
 var opened=false
 var launch=Button.new()
@@ -427,11 +428,14 @@ func apply():
  var detailed=enabled("cascade")
  if world.link.hunt:world.link.hunt.woods_view.last=Vector3.INF
  world.flora.configure_ranges(self)
+ for material in [world.mat,world.grade,world.flora.undergrowth,world.flora.meadow_mat]:
+  material.set_shader_parameter("north",values.art==1)
  world.flora.set_grass_height(factor("height"))
  world.flora.set_realism(enabled("blades"))
  world.mat.set_shader_parameter("realism",enabled("ground"))
  for m in (world.link.hunt.canopies if world.link.hunt else []):
   if m.shader==preload("res://wood/scan.gdshader"):
+   m.set_shader_parameter("north",values.art==1)
    m.set_shader_parameter("realism",enabled("bark"))
    m.set_shader_parameter("leaf_light",enabled("leaf_light"))
  # Wrobot Jungle.tscn cascade blending, rescaled for the short forest camera.

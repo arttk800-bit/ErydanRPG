@@ -20,8 +20,13 @@ var variety=2
 var density=1.
 var size_tree=Vector3.ONE
 var size_rock=1.
+var north=false
 func configure_ranges(ui):
  var values=ui.values
+ if north!=(values.art==1):
+  north=values.art==1
+  prepare_meadow(meadow_mat.get_shader_parameter("grain"))
+  for key in blades.keys():clear_tile(blades,key)
  var next=ui.factor("meadow")
  var shape=Vector3(ui.factor("tree_width"),ui.factor("tree_height"),ui.factor("tree_width"))
  if shape!=size_tree or size_rock!=ui.factor("rock_size"):
@@ -74,12 +79,13 @@ func prepare_meadow(grain):
  rand.seed=47003
  var mesh=SurfaceTool.new()
  mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
- for j in 26:
+ var strands=16 if north else 26
+ for j in strands:
   var angle=j*2.39996
-  var root=Vector2(cos(angle),sin(angle))*.24*sqrt((j+.5)/26.)
+  var root=Vector2(cos(angle),sin(angle))*.24*sqrt((j+.5)/strands)
   var tint=Color(rand.randf(),rand.randf(),rand.randf(),1.)
   var h=rand.randf_range(.19,.42)
-  var w=rand.randf_range(.004,.009)
+  var w=rand.randf_range(.004,.009)*(1.85 if north else 1.)
   var segments=[2,3,4][budget]
   for step in segments:
    for idx in ([0,1,2] if step==segments-1 else [0,1,2,2,1,3]):
@@ -269,6 +275,9 @@ func grass_patch(key,far_tile=false):
  var woodland=Rect2(-11.,-23.,311.,82.).has_point(local)
  var count=([0,440,1410,2240] if woodland else [0,85,220,330])[grass]
  if realism and woodland:count=[0,800,2300,4200][grass]
+ if north:
+  if woodland:count=roundi(count*.78)
+  else:count=roundi(count*2.35)
  count=roundi(count*density)
  if far_tile:count=ceili(count*.15)
  for i in count:
@@ -308,6 +317,11 @@ func grass_patch(key,far_tile=false):
    var field_mix=smoothstep(-.4,.74,meadow.get_noise_2dv(q*1.73)+.16*sin(q.x*4.+q.y*2.7))
    var giant=smoothstep(.72,1.,field_mix)
    multiple=lerpf(lerpf(1.,blade_height*1.24,field_mix),[1.,3.,5.][variety],giant)
+  if north:
+   # Broad banks of tall straw interspersed with wind-scoured patches.
+   var bank=smoothstep(-.46,.51,meadow.get_noise_2dv(q*4.6))
+   scale*=lerpf(.86,1.56,bank)
+   width*=1.24 if woodland else 1.53
   var frame=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(width,scale*multiple,width))
   arr.append(Transform3D(frame,Vector3(p.x,y-.00024,p.y)))
  var node=Node3D.new()
@@ -335,9 +349,10 @@ func refresh(p,span,aspect=2.,pitch=.8,_yaw=0.,_elevation=0.):
   # Keep nearby blades. Use the existing lighter tuft beyond the foreground.
   var split=minf(.32,reach_grass)
   var amount=lerpf(1.,.12,smoothstep(split*.5,split+.08,dist))
+  if north:amount*=1.-.52*smoothstep(.115,.32,dist)
   if realism and reach_grass>.36:
-   if dist>.39 and obj.multimesh.mesh==meadow_mesh:obj.multimesh.mesh=types[11]
-   elif dist<.34 and obj.multimesh.mesh==types[11]:obj.multimesh.mesh=meadow_mesh
+   if dist>(.30 if north else .39) and obj.multimesh.mesh==meadow_mesh:obj.multimesh.mesh=types[11]
+   elif dist<(.25 if north else .34) and obj.multimesh.mesh==types[11]:obj.multimesh.mesh=meadow_mesh
    amount*=1.-.72*smoothstep(.42,reach_grass+.08,dist)
   if tile.get_meta("sparse",false):amount=minf(1.,amount/.15)
   obj.multimesh.visible_instance_count=ceili(obj.multimesh.instance_count*amount)
@@ -465,6 +480,7 @@ func remove_tree(p):
 # Batch the existing low-detail crowns from the world stand map once.
 # This map is sparse outside the handcrafted forest, so no additional
 # grass, stones or shadows are requested from the chunk workers.
+var sectors=[]
 var skyline:Node3D
 var skyline_mat:ShaderMaterial
 func view_horizon(p,distance):
@@ -476,20 +492,38 @@ func view_horizon(p,distance):
   add_child(skyline)
   skyline_mat=material.duplicate()
   skyline_mat.set_shader_parameter("skyline_pass",true)
-  var groups=[[],[],[],[],[],[],[]]
-  for y in range(435,477):
-   for x in range(422,467):
-    var cell=Vector2i(x,y)
-    if sampler.population(cell)>0:sampler.populate(cell,groups,2)
-  for k in groups.size():
-   if groups[k].is_empty():continue
+  # Split the backdrop into 2 km sectors so frustum culling can reject
+  # whole stands. Thin only the outer ring beyond the original forest.
+  var meshes=[]
+  for k in 7:
    var mesh=levels[2][k].duplicate()
    mesh.surface_set_material(0,skyline_mat)
-   batch(skyline,mesh,groups[k],false)
-   register_batch(skyline,k,groups[k])
+   meshes.append(mesh)
+  for sy in range(406,506,20):
+   for sx in range(393,493,20):
+    add_sector(sx,sy,meshes)
   if size_tree!=Vector3.ONE:scale_group(skyline)
  skyline.show()
+ for sector in sectors:
+  var offset=(sector[0]-p).abs()-Vector2(10.,10.)
+  var show_sector=offset.max(Vector2.ZERO).length_squared()<pow(distance+1.,2.)
+  if show_sector!=sector[2]:
+   sector[2]=show_sector
+   for node in sector[1]:node.visible=show_sector
  skyline_mat.set_shader_parameter("observer",p)
  skyline_mat.set_shader_parameter("far_limit",distance)
  for key in ["coat","autumn","green","span","pixel_cell","bias","actor_pos"]:
   skyline_mat.set_shader_parameter(key,material.get_shader_parameter(key))
+func add_sector(sx,sy,meshes):
+  var groups=[[],[],[],[],[],[],[]]
+  for y in range(sy,sy+20):
+   for x in range(sx,sx+20):
+    var cell=Vector2i(x,y)
+    if sampler.population(cell)>0:sampler.populate(cell,groups,2 if Rect2i(422,435,45,42).has_point(cell) else 3)
+  var nodes=[]
+  for k in groups.size():
+   if groups[k].is_empty():continue
+   batch(skyline,meshes[k],groups[k],false)
+   register_batch(skyline,k,groups[k])
+   nodes.append(skyline.get_child(-1))
+  if not nodes.is_empty():sectors.append([Vector2(sx+10,sy+10),nodes,true])

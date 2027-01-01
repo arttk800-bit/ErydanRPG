@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 uniform float sim_clock;
+uniform bool north=false;
 uniform float pixel_cell;
 uniform float forest;
 uniform bool realism;
@@ -284,6 +285,12 @@ void fragment(){
     vec2 soil_uv=east*.38;
     vec2 road_uv=east*.36;
     vec2 cross_uv=vec2(east.y,-east.x)*.53;
+    if(north){
+     float block=1.-smoothstep(.085,.24,length(VERTEX));
+     soil_uv=mix(soil_uv,(floor(soil_uv*64.)+.5)/64.,block);
+     cross_uv=mix(cross_uv,(floor(cross_uv*64.)+.5)/64.,block);
+     road_uv=mix(road_uv,(floor(road_uv*64.)+.5)/64.,block);
+    }
     float turn=smoothstep(.22,.74,noise2(east*.32)+.28*(fleck-.5));
     vec3 duff=mix(texture(forest_floor,soil_uv).rgb,texture(forest_floor,cross_uv).rgb,turn);
     vec3 grass=texture(patches,vec2(east.y,-east.x)*.38).rgb;
@@ -302,6 +309,10 @@ void fragment(){
     vec3 bank=mix(duff*1.12,grass*vec3(.78,.93,.69),green_mask);
     float moss_patch=smoothstep(.34,.79,litter*.32+.51*clumps+.44*roots_here);
     bank=mix(bank,grass*vec3(.55,.74,.49),grove*moss_patch*.82);
+    if(north){
+     float dry=smoothstep(.24,.74,noise2(east*.14));
+     bank=mix(bank,bank*mix(vec3(.93,1.22,.84),vec3(1.49,1.13,.77),dry),green_mask);
+    }
     bank*=1.-grove*(.14+.26*roots_here);
     float wheel=smoothstep(.12,.88,trail+(breakup+.53*(litter-.5)+.32*(grit-.5))*4.*trail*(1.-trail));
     if(realism){
@@ -323,7 +334,7 @@ void fragment(){
     vec3 secondary=mix(texture(duff_normal,cross_uv).xyz,texture(road_normal,cross_uv).xyz,wheel)*2.-1.;
     vec3 grain_n=mix(primary,vec3(-secondary.y,secondary.x,secondary.z),turn);
     vec3 delta=(VIEW_MATRIX*vec4(grain_n.x,0.,-grain_n.y,0.)).xyz;
-    NORMAL=normalize(NORMAL+delta*cover*.76*(1.-coat));
+    NORMAL=normalize(NORMAL+delta*cover*(north?.36:.76)*(1.-coat));
     c=mix(c,bank*(.77+.39*fleck),cover);
    }
    packed_trail=trail*(.40+.42*rut);
@@ -395,6 +406,12 @@ void fragment(){
  }
  EMISSION=vec3(.048,.061,.084)*smoothstep(14.,42.,z)*daylight;
  c=mix(c,c*vec3(.99,.97,.94),forest);
+ if(north && local_grid){
+  vec3 facet=dot(plane,NORMAL)<0.?-plane:plane;
+  float dry_ground=1.-smoothstep(.1,.75,coat);
+  NORMAL=normalize(mix(NORMAL,facet,.46*dry_ground));
+  c=mix(c,floor(c*32.+.5)/32.,.44*dry_ground);
+ }
  // Diffuse sky fill on steep faces and shaded banks.
  vec3 up_world=mat3(INV_VIEW_MATRIX)*NORMAL;
  float bank_fill=1.-smoothstep(.45,.98,up_world.y);

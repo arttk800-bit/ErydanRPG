@@ -321,7 +321,12 @@ func pose(i,p,goal,dt,metres=0.):
   actor.rotation.x=horse.rotation.x*.35-lean
   actor.position=horse.position+horse.seat+Vector3(0,.00024*horse.effort*(1.-cos(horse.gait*2.)),lean*.008).rotated(Vector3.UP,actor.rotation.y)
  else:
-  actor.rotation.x=0.
+  var pitch=0.
+  if world.options.values.art==1 and moving and link.work[i]<=0.:
+   var axis=Vector2(-sin(actor.rotation.y),-cos(actor.rotation.y))*.005
+   var grade=clampf((world.flora.height(p+axis)-world.flora.height(p-axis))*100.,-.5,.5)
+   pitch=-smoothstep(.2,4.2,metres/maxf(dt,.001))*(.105+.14*grade)
+  actor.rotation.x=lerpf(actor.rotation.x,pitch,1.-exp(-dt*12.))
   horse.stride(dt,0.)
  markers[i].visible=moving
  markers[i].position=foot(goal)+Vector3.UP*.002

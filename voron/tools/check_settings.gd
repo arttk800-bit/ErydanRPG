@@ -56,6 +56,13 @@ func run():
  o.finish_slide()
  assert(is_equal_approx(w.outlook.update(w,.1),300.))
  o.show_page(3)
+ var before=o.values.art
+ o.adjust("art",1)
+ assert(o.values.art!=before and w.flora.north==(o.values.art==1))
+ assert(w.mat.get_shader_parameter("north")==w.flora.north)
+ assert(o.number("tree_height")==179 and o.number("distance")==30000)
+ o.adjust("art",1)
+ assert(o.values.art==before and w.flora.north)
  o.sliders.beam_steps.value=19
  o.sliders.segments.value=4
  o.sliders.pixel_tex.value=225

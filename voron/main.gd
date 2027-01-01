@@ -118,6 +118,24 @@ func light_at(time):
  mat.set_shader_parameter("sun",dir)
  mat.set_shader_parameter("daylight",daylight)
 
+# Shape the shared height field once, before materials, placement and workers.
+# Compact slopes vanish with zero derivative at the edge and spare the trail.
+func contour_banks(field:Image):
+ for hill in [Vector4(48.,-11.,8.,.65),Vector4(74.,15.,12.,1.02),Vector4(93.,-12.,10.,.79),Vector4(131.,12.,9.,.63),Vector4(157.,-14.,11.,.94),Vector4(174.,-10.,8.,.51),Vector4(206.,13.,10.,.72),Vector4(229.,-13.,11.,.96),Vector4(251.,11.,9.,.76)]:
+  var cx=int(hill.x*4.)+64
+  var r=int(hill.z*4.)
+  for x in range(cx-r,cx+r+1):
+   var east=(x-64)*.25
+   var road=23.+smoothstep(8.,45.,east)*(6.*sin(east*.057)+3.*sin(east*.139))
+   var cy=roundi((road+hill.y)*4.)+208
+   for y in range(cy-r,cy+r+1):
+    var side=(y-208)*.25-road
+    var u=1.-Vector2(east-hill.x,side-hill.y).length_squared()/(hill.z*hill.z)
+    if u<=0. or absf(side)<3.:continue
+    var sample=field.get_pixel(x,y)
+    sample.r+=.01*hill.w*u*u*smoothstep(3.,7.,absf(side))
+    field.set_pixel(x,y,sample)
+
 func _ready():
  display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  display.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -161,6 +179,7 @@ func _ready():
  terrain=Image.create_from_data(1536,1024,false,Image.FORMAT_RGBA8,FileAccess.get_file_as_bytes("res://world.bin"))
  var g=Image.create_from_data(256,256,false,Image.FORMAT_L8,FileAccess.get_file_as_bytes("res://grain.bin"))
  flora.sampler.relief=Image.create_from_data(1536,512,false,Image.FORMAT_RH,FileAccess.get_file_as_bytes("res://relief.bin"))
+ contour_banks(flora.sampler.relief)
  mat.shader=preload("res://land.gdshader")
  mat.set_shader_parameter("forest_floor",preload("res://wood/ph/forest_ground_04_diff_1k.jpg"))
  mat.set_shader_parameter("duff_normal",preload("res://wood/ph/forest_ground_04_nor_gl_1k.jpg"))
@@ -196,6 +215,7 @@ func _ready():
  link.setup(self)
  for m in link.hunt.canopies:
   if m.shader==preload("res://wood/scan.gdshader"):
+   m.set_shader_parameter("north",options.values.art==1)
    m.set_shader_parameter("realism",options.enabled("bark"))
    m.set_shader_parameter("leaf_light",options.enabled("leaf_light"))
  follow.setup(self)

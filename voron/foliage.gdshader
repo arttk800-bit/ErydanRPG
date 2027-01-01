@@ -8,6 +8,7 @@ uniform float growth=1.;
 uniform float grass_limit=.25;
 uniform float far_limit;
 uniform bool skyline_pass;
+uniform bool north=false;
 uniform float pixel_cell;
 varying float distance_fade;
 varying vec3 sight;
@@ -63,6 +64,11 @@ void fragment(){
  if(small_detail){
   base=mix(base,base*vec3(1.4,.84,.59),autumn);
   base*=mix(vec3(.64,.74,.72),vec3(.98,1.,.85),UV.y);
+  if(north){
+   float straw=clamp(.8*smoothstep(.35,.68,g)+.65*autumn,0.,1.);
+   vec3 blade=mix(vec3(.18,.37,.09),vec3(.56,.39,.11),straw);
+   base=mix(base,blade*shade*(.65+.95*UV.y),.68);
+  }
   BACKLIGHT=base*.26*UV.y*(1.-coat);
  }
  float frosting=smoothstep(.35,.91,coat*(.32+.73*upward)+.42*g-.16);

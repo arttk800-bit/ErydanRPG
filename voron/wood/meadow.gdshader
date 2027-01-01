@@ -8,6 +8,7 @@ uniform vec2 observer;
 uniform float wind;
 uniform float autumn;
 uniform float clock;
+uniform bool north=false;
 uniform float pixel_cell;
 uniform float coat;
 uniform float growth=1.;
@@ -81,22 +82,34 @@ void vertex(){
  float thicken_factor=ease_in_quartic(1.-abs(dot_nv))*abs(vertex_model.x);
  VERTEX+=grass_rotate[0]*(thicken_factor*sign(vertex_model.x));
  float fade=1.-smoothstep(.72*grass_limit,grass_limit,distance(at.xz,observer));
+ if(north){
+  // Project wind into each tuft's rotated local axes. All tips follow one front.
+  float wave=sin(dot(metres,vec2(.73,.41))-clock*2.35);
+  vec2 push=vec2(.91,.42)*(.14+.24*wave+.19*gust)*wind_speed;
+  VERTEX.xz+=vec2(dot(normalize(MODEL_MATRIX[0].xz),push),dot(normalize(MODEL_MATRIX[2].xz),push))*height_factor*height_factor*.31*crushed_factor;
+
+ }
  float rise=smoothstep(hash0*.21,.78+hash0*.22,growth);
  VERTEX.xz+=grass_rotate[0].xz*VERTEX.y*(1.-rise)*.8;
  VERTEX.y*=rise;
  fade*=smoothstep(.0,.21,rise);
  VERTEX=VERTEX*fade*(1.-smoothstep(.05,.46,coat-hash0*.14))+root;
- tint=.68+.28*clump1+.22*COLOR.b;
+ tint=north?(.72+.48*clump0+.09*hash1):.68+.28*clump1+.22*COLOR.b;
 }
 void fragment(){
  vec3 base_color=mix(vec3(.29,.407,.175),vec3(.43,.34,.15),autumn*smoothstep(.72,1.12,tint));
  vec3 tip_color=mix(vec3(.55,.65,.29),vec3(.69,.54,.24),autumn*smoothstep(.66,1.14,tint));
+ if(north){
+  float straw=clamp(smoothstep(.86,1.15,tint)*.82+autumn*.66,0.,1.);
+  base_color=mix(vec3(.12,.26,.085),vec3(.39,.285,.085),straw);
+  tip_color=mix(vec3(.59,.79,.25),vec3(.96,.72,.32),straw);
+ }
  float fog_factor=exp(-length(VERTEX)*1.7);
  if(!FRONT_FACING) NORMAL=-NORMAL;
  mat3 normal_offset=rotate_y(mix(-.12,.12,UV.x)*PI);
  NORMAL=normalize(mix(VIEW_MATRIX[1].xyz,normal_offset*NORMAL,.63*fog_factor));
  float height_factor=1.-UV.y;
- ALBEDO=mix(base_color,tip_color,ease_in_quartic(height_factor));
+ ALBEDO=mix(base_color,tip_color,north?smoothstep(.27,.96,height_factor):ease_in_quartic(height_factor));
  ALBEDO*=mix(.45,1.,height_factor*(.6+.4*height_factor));
  ALBEDO=tint*mix(mix(base_color,tip_color,.5)*.55,ALBEDO,fog_factor);
  if(pixel_cell>0.)ALBEDO=floor(ALBEDO*17.+.5)/17.;

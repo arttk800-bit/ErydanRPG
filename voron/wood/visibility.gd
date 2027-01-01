@@ -192,6 +192,11 @@ func refresh(w):
      t.basis=t.basis.scaled(Vector3(1.,1.+shape*.31*mature,1.))
      t.basis=t.basis.scaled(Vector3(lerpf(1.,wide,shape),1.,lerpf(1.,wide,shape)))
      t.basis=Basis(Vector3.BACK,lean*.056*sin(local.x*14.+local.y))*t.basis
+    if conifer and ui.values.art==1:
+     # Stable variation shared by all three representations of one tree.
+     var grove=sin((t.origin.x-443.)*32.+(t.origin.z-456.)*47.)
+     var spread=1.04+.15*grove
+     t.basis=t.basis.scaled(Vector3(spread,.96-.105*grove,spread))
     if tree or tall or (k is String and k=="Young"):t.basis=t.basis.scaled(tree_scale)
     elif k in ["Stone",4,5]:t.basis=t.basis.scaled(stone_scale)
     elif k in ["Leaf","Cap","Fern","Tuft","Flowers","Brush","Moss"]:t.basis=t.basis.scaled(plant_scale)

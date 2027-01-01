@@ -20,6 +20,7 @@ varying float lod_weight;
 varying float outer_mix;
 uniform float range_m;
 uniform vec2 focus;
+uniform bool north=false;
 uniform float pixel_cell;
 uniform vec3 rider;
 varying float shade;
@@ -64,6 +65,10 @@ void vertex(){
  }
  fade=1.-smoothstep(limit*.8,limit,distance(base.xz,focus));
 
+ if(north && cutout){
+  float sway=sin(dot(base.xz-vec2(443.,456.),vec2(73.,41.))-TIME*2.35);
+  VERTEX.xz+=vec2(.009,.004)*height*height*sway*wind;
+ }
  if(cutout) VERTEX.x+=.004*wind*height*height*sin(TIME*1.9+phase);
  vec3 eye=(VIEW_MATRIX*vec4(rider,1.)).xyz;
  vec3 leaf=(VIEW_MATRIX*MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -83,7 +88,15 @@ void fragment(){
  if(!FRONT_FACING)NORMAL=-NORMAL;
  vec2 detail_uv=bark_uv;
  if(pixel_cell>0.)detail_uv=(floor(detail_uv*112./pixel_cell)+.5)*pixel_cell/112.;
- vec3 c=texture(albedo,cutout?sample_uv:detail_uv).rgb*shade;
+ vec2 pigment=cutout?sample_uv:detail_uv;
+ // Keep the full-resolution cutout silhouette, quantize only the colour.
+ float grid=cutout?128.:64.;
+ if(north && pixel_cell==0.)pigment=mix((floor(pigment*grid)+.5)/grid,pigment,smoothstep(.09,.24,length(VERTEX)));
+ vec3 c=textureGrad(albedo,pigment,dFdx(cutout?UV:bark_uv),dFdy(cutout?UV:bark_uv)).rgb*shade;
+ if(north){
+  c=mix(c,floor(c*30.+.5)/30.,.48);
+  c*=cutout?vec3(.94,1.09,.93):vec3(1.09,.97,.86);
+ }
  if(cutout){
   NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,.43));
   c*=mix(vec3(.71,.83,.76),vec3(1.02,.58,.29),fern?autumn:0.);
@@ -99,7 +112,7 @@ void fragment(){
    c*=.81+.52*ridge;
    float moss=smoothstep(.12,.70,foot_moss+.48*(NORMAL_MAP.y-.5)+.18*ridge);
    c=mix(c,c*vec3(.47,1.08,.38),moss);
-   NORMAL_MAP_DEPTH=.91;
+   NORMAL_MAP_DEPTH=north?.45:.91;
   }
  }
  if(pixel_cell>0.)c=floor(c*22.+.5)/22.;
