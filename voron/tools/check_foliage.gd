@@ -27,6 +27,10 @@ func run():
   test.foliage_type=k
   test.regenerate_now=true
   test.plant_scale=1.2
+  if k in [3,4,6]:assert(test.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+  var mat=test.mesh.surface_get_material(0)
+  assert(mat.vertex_color_use_as_albedo)
+  if k!=6:assert(mat.backlight_enabled)
   assert(test.mesh.get_surface_count()==(2 if k>=5 else 1))
   assert((test.trigger!=null)==(k in [0,1,6]))
  test.free()

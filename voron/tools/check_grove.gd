@@ -30,6 +30,9 @@ func run():
   for j in tree.mesh.get_surface_count():
    var mat=tree.mesh.surface_get_material(j)
    assert(mat.texture_filter==BaseMaterial3D.TEXTURE_FILTER_NEAREST)
+   assert(mat.vertex_color_use_as_albedo)
+   if j==0:assert(mat.roughness_texture.get_width()==16)
+   else:assert(mat.backlight_enabled)
    assert(mat.albedo_texture.get_width()==(16 if j==0 else 32))
    if j==1:
     assert(mat.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR)

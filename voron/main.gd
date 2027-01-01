@@ -54,19 +54,19 @@ func light_at(time):
  var daylight=smoothstep(-.18,.15,altitude)
  var high=smoothstep(.04,.79,altitude)
  var azimuth=phase-PI*.5
- var angle=deg_to_rad(6.+36.*pow(maxf(0.,altitude),3.7))
+ var angle=deg_to_rad(5.+26.*smoothstep(.0,.89,altitude))
  var dir=Vector3(sin(azimuth)*cos(angle),sin(angle),cos(azimuth)*cos(angle))
  sky.look_at(sky.global_position-dir)
- sky.light_color=Color("88a8ef").lerp(Color("ffa057").lerp(Color("fff2d6"),high),daylight)
+ sky.light_color=Color("88a8ef").lerp(Color("ffa057").lerp(Color("ffdeb0"),high),daylight)
  var cloud=clampf(weather.rain*.73+weather.snow*.53+weather.gale*.35,0.,1.)
  sky.light_energy=lerpf(.23,1.28,daylight)*(1.-.54*cloud)*(1.-air.shade)*(1.-.38*air.deep)
  sky.light_color=sky.light_color.lerp(Color("dfe9ff"),daylight*(.39*air.deep+.42*cloud))
  grade.set_shader_parameter("daylight",daylight)
  mat.set_shader_parameter("cloud",cloud)
  var env=camera.environment
- env.ambient_light_color=Color("607faf").lerp(Color("98aec8").lerp(Color("b1c8da"),high),daylight)
+ env.ambient_light_color=Color("607faf").lerp(Color("89a6d7").lerp(Color("a0bde5"),high),daylight)
  env.ambient_light_color=env.ambient_light_color.lerp(Color("b4c3ca"),air.deep*daylight)
- env.ambient_light_energy=lerpf(.39,.73,daylight)+.16*cloud*daylight+.085*air.deep*daylight
+ env.ambient_light_energy=lerpf(.39,.68,daylight)+.16*cloud*daylight+.085*air.deep*daylight
  env.background_color=Color("202e43").lerp(Color("f3d9b8").lerp(Color("b4ccda"),high).lerp(Color("92aeb7"),minf(1.,cloud+.59*air.deep)),daylight)
  if follow.active:
   var clear=daylight*(1.-cloud)
@@ -163,6 +163,23 @@ func _ready():
  camera.keep_aspect=Camera3D.KEEP_WIDTH
  camera.far=9000
  var env=Environment.new()
+ var lighting=WorldEnvironment.new()
+ lighting.name="WorldEnvironment"
+ lighting.environment=env
+ vp.add_child(lighting)
+ env.tonemap_mode=Environment.TONE_MAPPER_ACES
+ env.tonemap_exposure=1.05
+ env.tonemap_white=5.
+ env.ssao_enabled=false
+ env.volumetric_fog_enabled=false
+ env.fog_mode=Environment.FOG_MODE_DEPTH
+ env.glow_enabled=true
+ env.glow_blend_mode=Environment.GLOW_BLEND_MODE_ADDITIVE
+ env.glow_intensity=.32
+ env.glow_bloom=0.
+ env.glow_hdr_threshold=1.08
+ env.glow_hdr_scale=.85
+ for level in 7:env.set_glow_level(level,.62 if level==1 else (.32 if level==2 else 0.))
  env.background_mode=Environment.BG_COLOR
  env.background_color=Color("102331")
  env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
@@ -170,11 +187,11 @@ func _ready():
  env.ambient_light_energy= .51
  camera.environment=env
  vp.add_child(sky)
- sky.rotation_degrees=Vector3(-42,-53,0)
+ sky.rotation_degrees=Vector3(-31,-53,0)
  sky.light_color=Color(1,.883,.71)
  sky.light_energy=1.06
  sky.shadow_enabled=false
- sky.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
+ sky.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
  sky.shadow_bias=.035
  sky.shadow_normal_bias=.075
  terrain=Image.create_from_data(1536,1024,false,Image.FORMAT_RGBA8,FileAccess.get_file_as_bytes("res://world.bin"))
@@ -323,7 +340,7 @@ func update_camera(delta):
   outlook.previous=-1
   reach=maxf(.54,span*1.98)
   panorama=reach
- env.fog_enabled=cinema
+ env.fog_enabled=cinema and options.factor("mist")>0.
  if env.fog_enabled:
   env.fog_mode=Environment.FOG_MODE_DEPTH
   env.fog_depth_begin=dist+span*lerpf(.085,-.034,air.deep)
@@ -591,7 +608,7 @@ func apply_style():
  for part in vp.find_children("*","MeshInstance3D",true,false):
   if part.mesh==null or not part.is_inside_tree():continue
   # The grove owns its nearest textures and two-sided alpha scissor in every mode.
-  if part in link.valley.trees or part.get_parent()==link.hunt.understory:continue
+  if part.has_meta("hearth_glass") or part in link.valley.trees or part.get_parent()==link.hunt.understory:continue
   var hero=value.art==1 and (link.valley.people[0].rig.is_ancestor_of(part) or link.valley.people[1].rig.is_ancestor_of(part))
   if not hero and index==0:continue
   var whole=part.material_override!=null

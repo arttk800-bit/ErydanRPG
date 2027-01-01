@@ -116,7 +116,6 @@ func house(i):
    box(Vector3(side*w,yy,0),Vector3(.34,.16,8.35),oak)
   var x=side*(w+1)*.5
   box(Vector3(x,1.77,4.135),Vector3(1.33,1.38,.13),oak)
-  box(Vector3(x,1.78,4.22),Vector3(1.13,1.18,.06),"354046")
   for j in [-1,1]:
    box(Vector3(x+j*.21,1.78,4.262),Vector3(.069,1.25,.04),"8a623c")
    box(Vector3(x+j*.93,1.78,4.21),Vector3(.43,1.28,.1),"526049")
@@ -147,6 +146,15 @@ func house(i):
  box(Vector3(w-1,4.,-2.6),Vector3(.85,3.65,.83),"696359")
  box(Vector3(w-1,5.79,-2.6),Vector3(1.05,.26,1.),"484238")
  var roof=finish(root)
+ st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for side in [-1,1]:
+  box(Vector3(side*(w+1)*.5,1.78,4.22),Vector3(1.13,1.18,.06),"354046")
+ var glass=finish(root)
+ glass.set_meta("hearth_glass",true)
+ glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ var pane=glass.mesh.surface_get_material(0)
+ pane.emission=Color("ffb252")
+ pane.emission_energy_multiplier=2.15
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
  # Bed, woven rug, workbench, hearth, cupboard and stools.
  var x=1.-w
@@ -211,7 +219,7 @@ func house(i):
  light.omni_range=.039
  light.light_color=Color("ff993a")
  light.shadow_enabled=false
- huts.append({"p":p,"y":y,"area":Rect2(p-Vector2(w,4)*.01,Vector2(w*2,8)*.01),"roof":roof,"stuff":furniture,"fire":flame,"light":light,"stove":spot(center+Vector2(w-1,-2.6))})
+ huts.append({"p":p,"y":y,"area":Rect2(p-Vector2(w,4)*.01,Vector2(w*2,8)*.01),"roof":roof,"glass":glass,"pane":pane,"stuff":furniture,"fire":flame,"light":light,"stove":spot(center+Vector2(w-1,-2.6))})
 var trades=preload("res://trades.gd").new()
 var lod=preload("res://distance.gd").new()
 func setup(w):
@@ -300,6 +308,8 @@ func scene_step(dt):
   var h=huts[i]
   var open=i==inside
   h.roof.visible=not open
+  h.glass.visible=not open
+  if h.pane.emission_enabled!=link.lit[i]:h.pane.emission_enabled=link.lit[i]
   h.stuff.visible=open
   h.fire.visible=open and link.lit[i]
   h.light.visible=h.fire.visible

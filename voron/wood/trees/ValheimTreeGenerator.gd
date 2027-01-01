@@ -262,12 +262,23 @@ func _add_trunk(st:SurfaceTool,a:Vector3,b:Vector3,r0:float,r1:float,sides:int,r
   if i>0:
    for j in sides:
     var n=(j+1)%sides
-    _tri(st,prev[j],prev[n],ring[n],Vector2(0,i-1),Vector2(1,i-1),Vector2(1,i))
-    _tri(st,prev[j],ring[n],ring[j],Vector2(0,i-1),Vector2(1,i),Vector2(0,i))
+    _wood_tri(st,prev[j],prev[n],ring[n],Vector2(0,i-1),Vector2(1,i-1),Vector2(1,i))
+    _wood_tri(st,prev[j],ring[n],ring[j],Vector2(0,i-1),Vector2(1,i),Vector2(0,i))
   prev=ring
  for j in sides:
-  _tri(st,prev[j],prev[(j+1)%sides],center+axis*.05,Vector2.ZERO,Vector2.RIGHT,Vector2(.5,.5))
+  _wood_tri(st,prev[j],prev[(j+1)%sides],center+axis*.05,Vector2.ZERO,Vector2.RIGHT,Vector2(.5,.5))
  return center
+
+func _wood_tri(st,a,b,c,u,v,w):
+ _wood_vertex(st,a,u)
+ _wood_vertex(st,b,v)
+ _wood_vertex(st,c,w)
+
+func _wood_vertex(st,p,uv):
+ var shade=lerpf(.53,1.,smoothstep(.0,minf(height*.21,1.65),p.y))
+ st.set_color(Color(shade,shade,shade))
+ st.set_uv(uv)
+ st.add_vertex(p)
 
 func _tri(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,u:Vector2,v:Vector2,w:Vector2):
  st.set_uv(u)
@@ -279,16 +290,23 @@ func _tri(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,u:Vector2,v:Vector2,w:Vec
 
 func _make_bark_mat(base:Color,birch:bool)->StandardMaterial3D:
  var img=Image.create(16,16,false,Image.FORMAT_RGB8)
+ var grain=Image.create(16,16,false,Image.FORMAT_L8)
  for y in 16:
   for x in 16:
    var s=rng.randf_range(-.08,.08)
    var c=Color(base.r+s,base.g+s,base.b+s)
    if birch and rng.randf()<.14:c=Color(.12,.12,.12)
    img.set_pixel(x,y,c)
+   var rough=clampf(.73-2.25*s+(.08 if c.r<.15 else 0.),.53,.97)
+   grain.set_pixel(x,y,Color(rough,rough,rough))
  var mat=StandardMaterial3D.new()
  mat.albedo_texture=ImageTexture.create_from_image(img)
  mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
- mat.roughness=.9
+ mat.vertex_color_use_as_albedo=true
+ mat.vertex_color_is_srgb=true
+ mat.roughness=1.
+ mat.roughness_texture=ImageTexture.create_from_image(grain)
+ mat.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
  return mat
 
 # UV.y=1 is the base of a spray. Keep its silhouette transparent between leaflets.
@@ -328,5 +346,7 @@ func _make_foliage_mat(base:Color,needles:bool)->StandardMaterial3D:
  mat.cull_mode=BaseMaterial3D.CULL_DISABLED
  mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
  mat.texture_repeat=false
+ mat.backlight_enabled=true
+ mat.backlight=Color(.19,.26,.12) if needles else Color(.3,.35,.15)
  mat.roughness=.94
  return mat

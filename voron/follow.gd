@@ -163,8 +163,8 @@ func place(w,dt):
  var fog=w.options.factor("mist")
  var offset=0. if first else arm
  cam.environment.fog_enabled=fog>0
- cam.environment.fog_density=minf(.99,fog*2.83)
- cam.environment.fog_depth_begin=offset+maxf(.013,.18-.14286*fog)
+ cam.environment.fog_density=minf(.97,fog*1.14)
+ cam.environment.fog_depth_begin=offset+maxf(.05,.25-.14*fog)
  cam.environment.fog_depth_end=offset+w.panorama*clampf(1.38667-.66667*fog,.38,.98)
  cam.environment.fog_depth_curve=fog_curve(w)
  w.sky.directional_shadow_max_distance=.245
@@ -198,7 +198,7 @@ func illuminate(w,amount):
  haze.set_shader_parameter("scattering",amount*.38/sample_count)
 
 func fog_curve(w):
- return maxf(.67,1.92-w.options.factor("mist")-.28*w.air.damp)
+ return maxf(.78,2.12-w.options.factor("mist")-.28*w.air.damp)
 
 func set_samples(count):
  sample_count=count

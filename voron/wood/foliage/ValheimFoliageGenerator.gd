@@ -34,6 +34,7 @@ func _validate_property(prop:Dictionary):
 func _ready():generate()
 
 func generate():
+ cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if foliage_type in [FoliageType.TALL_GRASS,FoliageType.FERN,FoliageType.MUSHROOMS] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
  rng.seed=foliage_seed
  var a=SurfaceTool.new()
  var b=SurfaceTool.new()
@@ -85,7 +86,11 @@ func _material(img:Image,alpha=true):
  mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
  mat.texture_repeat=false
  mat.roughness=.88
+ mat.vertex_color_use_as_albedo=true
+ mat.vertex_color_is_srgb=true
  if alpha:
+  mat.backlight_enabled=true
+  mat.backlight=Color(.28,.34,.15)
   mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
   mat.alpha_scissor_threshold=.5
   mat.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -214,10 +219,17 @@ func _quad(st,a,b,c,d,lo=0.,hi=1.):
  _tri(st,a,b,c,Vector2(0,1.-lo),Vector2(1,1.-lo),Vector2(1,1.-hi))
  _tri(st,a,c,d,Vector2(0,1.-lo),Vector2(1,1.-hi),Vector2(0,1.-hi))
 
+func _root_tint(p):
+ var shade=lerpf(.56,1.,smoothstep(.0,.39,p.y/plant_scale))
+ return Color(shade,shade,shade)
+
 func _tri(st,a,b,c,u,v,w):
+ st.set_color(_root_tint(a))
  st.set_uv(u)
  st.add_vertex(a)
+ st.set_color(_root_tint(b))
  st.set_uv(v)
  st.add_vertex(b)
+ st.set_color(_root_tint(c))
  st.set_uv(w)
  st.add_vertex(c)

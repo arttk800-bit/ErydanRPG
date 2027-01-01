@@ -438,13 +438,11 @@ func apply():
   if m.shader==preload("res://wood/scan.gdshader"):
    m.set_shader_parameter("realism",enabled("bark"))
    m.set_shader_parameter("leaf_light",enabled("leaf_light"))
- # Wrobot Jungle.tscn cascade blending, rescaled for the short forest camera.
+ # Two passes, with a tighter near cascade for long shadow ranges.
  var sun=world.sky
- sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if detailed else DirectionalLight3D.SHADOW_ORTHOGONAL
- sun.directional_shadow_split_1=.105
- sun.directional_shadow_split_2=.26
- sun.directional_shadow_split_3=.54
- sun.directional_shadow_blend_splits=detailed
+ sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+ sun.directional_shadow_split_1=.24 if detailed else .34
+ sun.directional_shadow_blend_splits=false
  sun.directional_shadow_fade_start=.9
  world.vp.msaa_3d=Viewport.MSAA_DISABLED if values.safe or values.style==1 else [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][values.aa]
  var atlas=tier() if values.atlas_size==0 else values.atlas_size-1
