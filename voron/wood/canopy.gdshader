@@ -4,6 +4,7 @@ uniform sampler2D bark : source_color,filter_linear_mipmap;
 uniform vec3 rider;
 uniform vec2 focus;
 uniform float pixel_cell;
+uniform bool north=false;
 uniform float reach=.54;
 uniform bool distant=false;
 uniform bool outer=false;
@@ -34,14 +35,15 @@ void vertex(){
 }
 void fragment(){
  vec2 sample_uv=UV;
- if(pixel_cell>0.)sample_uv=(floor(UV*160./pixel_cell)+.5)*pixel_cell/160.;
+ float grid=128./max(1.,pixel_cell);
+ if(north || pixel_cell>0.)sample_uv=(floor(UV*grid)+.5)/grid;
  float d=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711,.005837))));
  if(d>=cover || (distant ? d>=blend : d<blend))discard;
  if(sight.z>0.){
   float fade=smoothstep(.027,.058,length(sight.xy*vec2(1.,.8)));
   if(d>fade)discard;
  }
- vec3 c=texture(bark,sample_uv).rgb;
+ vec3 c=textureGrad(bark,sample_uv,dFdx(UV),dFdy(UV)).rgb;
  float leaves=smoothstep(.01,.13,c.g-c.r*.74);
  vec3 tint=deciduous?mix(vec3(.78,1.,.68),vec3(.93,.75,.47),autumn):vec3(.63,.81,.65);
  if(deciduous){

@@ -81,7 +81,7 @@ var FIELDS={
  "leaves":["Листопад",["Выкл.","Вкл."]],
  "fall":["Густота осадков",["Редкие","Обычные","Густые"]],
  "art":["Оформление",["Классика","Север"]],
- "style":["Рендер",["Объёмный","Пиксельный"]],
+ "style":["Рендер",["Объёмный","Пиксельный","Пикс. текстуры"]],
  "blocks":["Пиксельная сетка",["Мелкая","Средняя","Крупная"]],
  "budget":["Нагрузка эффектов",["Легче","Баланс","Полная"]],
  "forest":["База леса",["Стандарт","Реализм"]],
@@ -434,8 +434,8 @@ func apply():
  world.flora.set_realism(enabled("blades"))
  world.mat.set_shader_parameter("realism",enabled("ground"))
  for m in (world.link.hunt.canopies if world.link.hunt else []):
+  m.set_shader_parameter("north",values.art==1)
   if m.shader==preload("res://wood/scan.gdshader"):
-   m.set_shader_parameter("north",values.art==1)
    m.set_shader_parameter("realism",enabled("bark"))
    m.set_shader_parameter("leaf_light",enabled("leaf_light"))
  # Wrobot Jungle.tscn cascade blending, rescaled for the short forest camera.

@@ -3,6 +3,7 @@ render_mode cull_disabled,specular_disabled;
 uniform sampler2D bark:source_color,filter_linear_mipmap;
 uniform vec2 focus;
 uniform float pixel_cell;
+uniform bool north=false;
 uniform vec3 rider;
 uniform float reach;
 uniform float range_m;
@@ -39,8 +40,9 @@ void vertex(){
 }
 void fragment(){
  vec2 sample_uv=UV;
- if(pixel_cell>0.)sample_uv=(floor(UV*160./pixel_cell)+.5)*pixel_cell/160.;
- vec4 tex=texture(bark,sample_uv)*dye;
+ float grid=128./max(1.,pixel_cell);
+ if(north || pixel_cell>0.)sample_uv=(floor(UV*grid)+.5)/grid;
+ vec4 tex=textureGrad(bark,sample_uv,dFdx(UV),dFdy(UV))*dye;
  if(tex.a<.39)discard;
  float opacity=fade;
  if(sight.z>0.)opacity*=smoothstep(.027,.058,length(sight.xy*vec2(1.,.77)));
@@ -59,8 +61,13 @@ void fragment(){
  }
  if(plant)c*=mix(vec3(1.),vec3(1.48,.65,.31),autumn);
  if(stone){
+  if(north){
+   vec3 facet=cross(dFdx(VERTEX),dFdy(VERTEX));
+   facet*=inversesqrt(max(dot(facet,facet),1e-32));
+   NORMAL=normalize(mix(NORMAL,dot(facet,NORMAL)<0.?-facet:facet,.83));
+  }
   float up=(mat3(INV_VIEW_MATRIX)*NORMAL).y;
-  float moss=smoothstep(.29,.64,texture(bark,sample_uv*2.4+.12).g+.34*up);
+  float moss=smoothstep(.29,.64,textureGrad(bark,sample_uv*2.4+.12,dFdx(UV)*2.4,dFdy(UV)*2.4).g+.34*up);
   c=mix(c,c*vec3(.52,1.17,.43)+vec3(.018,.035,.01),moss*.87);
  }
  if(pixel_cell>0.)c=floor(c*22.+.5)/22.;

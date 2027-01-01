@@ -135,8 +135,27 @@ func dress(h,trees,beds,woods):
   var k=rng.randi_range(2,3) if q.y> -63. else rng.randi_range(0,3)
   var size=rng.randf_range(.047,.132)
   var origin=h.v.ground(p)-Vector3.UP*size*(woods[k].get_aabb().position.y+.035)
-  trees[k].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*size),origin))
+  # Keep the original trunk cells, yaw sequence and clear lane to the water.
+  var yaw=rng.randf()*TAU
+  var edge=sin(q.x*.26+q.y*.11)+.54*cos(q.y*.39)
+  if q.distance_to(Vector2(-22.6,1.2))<59. and edge>-.52:
+   var kind="Dry" if i%13==0 else ("Fir" if edge<.46 else "Spire")
+   var height=size*(1.34 if kind=="Spire" else 1.)
+   var root=h.v.ground(p)-Vector3.UP*height*.068
+   beds[kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*height),root))
+  else:
+   trees[k].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*size),origin))
   var cell=h.l.cell(p)
   if h.l.walking.is_in_boundsv(cell):
    h.l.walking.set_point_solid(cell)
    h.l.mounted_grid.set_point_solid(cell)
+ # Frame the water without closing the path between the stable and the bay.
+ for entry in [["Spire",-28.,5.7,12.],["Fir",-31.,6.8,6.4],["Young",-26.,5.2,2.1],["Fir",-27.,-8.3,8.1],["Spire",-30.,-10.4,14.4],["Dry",-32.,-8.6,6.3],["Young",-28.,-7.4,1.8]]:
+  var p=BASE+Vector2(entry[1],entry[2])*.01
+  var cell=h.l.cell(p)
+  if depth(p)>-.32 or not h.l.walking.is_in_boundsv(cell) or h.l.walking.is_point_solid(cell):continue
+  var height=entry[3]*.01
+  var basis=Basis(Vector3.UP,entry[1]*2.31).scaled(Vector3.ONE*height)
+  beds[entry[0]].append(Transform3D(basis,h.v.ground(p)-Vector3.UP*height*.070))
+  h.l.walking.set_point_solid(cell)
+  h.l.mounted_grid.set_point_solid(cell)

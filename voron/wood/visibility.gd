@@ -5,17 +5,26 @@ var variants=[]
 # Both near and middle trees keep the same roots, visibility bins and fade
 # bands. The alternate GLBs carry their own UVs and embedded branch alpha.
 func prepare_stands():
- var kit=preload("res://wood/pines.glb").instantiate()
+ var timber={"Spire":preload("res://wood/Pine_4.res"),"Fir":preload("res://wood/Pine_2.res"),"Dry":preload("res://wood/DeadTree_2.res")}
  var distant=preload("res://wood/grove.glb").instantiate()
  for group in sets:
   var k=group[0]
+  if k is String and k=="Dry":
+   var snag=timber.Dry.duplicate()
+   var bark=group[2].mesh.surface_get_material(0).duplicate()
+   bark.set_shader_parameter("bark",snag.surface_get_material(0).albedo_texture)
+   bark.set_shader_parameter("foliage",false)
+   snag.surface_set_material(0,bark)
+   far_mats.append(bark)
+   variants.append([group[2],group[2].mesh,snag])
+   continue
   if k not in ["Spire","Fir","Young","BedYoung"]:continue
-  var name="Cedar" if k=="Spire" else ("Silver" if k=="Fir" else "Sapling")
+  var species="Spire" if k=="Spire" else "Fir"
   for slot in [2,3]:
    var mm=group[slot]
    if not mm:continue
    var source=mm.mesh
-   var alternate=(kit.get_node(name).mesh if slot==2 else distant.get_node(k).mesh).duplicate()
+   var alternate=(timber[species] if slot==2 else distant.get_node(k).mesh).duplicate()
    for surface in alternate.get_surface_count():
     var material=alternate.surface_get_material(surface)
     var copy=source.surface_get_material(0).duplicate()
@@ -27,7 +36,6 @@ func prepare_stands():
     far_mats.append(copy)
     if group[3]:lod_materials.append(copy)
    variants.append([mm,source,alternate])
- kit.free()
  distant.free()
 
 func outfit(on):

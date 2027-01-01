@@ -73,6 +73,23 @@ func run():
  o.adjust("style",1)
  assert(w.follow.sample_count==19 and w.flora.budget==2)
  assert(w.vp.size.y==194 and w.style_id==225)
+ o.adjust("style",1)
+ assert(o.values.style==2 and w.style_id==225)
+ assert(w.vp.size.y==o.number("resolution") and w.vp.size.y>194)
+ assert(w.grade.get_shader_parameter("pixel_cell")==0.)
+ assert(is_equal_approx(w.mat.get_shader_parameter("pixel_cell"),2.25))
+ var found=0
+ for g in w.link.hunt.woods_view.sets:
+  if g[0] not in ["Spire","Fir","Dry"]:continue
+  var mesh=g[2].mesh
+  assert(is_equal_approx(mesh.get_aabb().size.y,1.))
+  var mat=mesh.surface_get_material(0)
+  var tex=mat.get_shader_parameter("bark" if g[0]=="Dry" else "albedo")
+  assert(tex.get_width()==128 and tex.get_height()==128)
+  found+=1
+ assert(found==3)
+ o.adjust("style",-1)
+ assert(w.vp.size.y==194 and is_equal_approx(w.grade.get_shader_parameter("pixel_cell"),2.25))
  o.slot("A",false)
  o.toggle()
  for j in 5:await process_frame

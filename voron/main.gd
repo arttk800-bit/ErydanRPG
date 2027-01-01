@@ -566,16 +566,18 @@ func _unhandled_input(e):
 var saved_surfaces=[]
 var style_id=-1
 var style_art=-1
+var style_mode=-1
 func apply_style():
  if link.hunt==null or not follow.dome.is_inside_tree():return
  var value=options.values
  var index=0 if value.style==0 else options.number("pixel_tex")
- if style_id==index and style_art==value.art:return
+ if style_id==index and style_art==value.art and style_mode==value.style:return
+ style_mode=value.style
  style_art=value.art
  style_id=index
  var cell=index*.01
  for shader in [mat,grade,flora.material,flora.undergrowth,flora.meadow_mat]+link.hunt.canopies:
-  shader.set_shader_parameter("pixel_cell",cell)
+  shader.set_shader_parameter("pixel_cell",0. if shader==grade and value.style==2 else cell)
  for entry in saved_surfaces:
   var part=entry[0].get_ref()
   if not part:continue

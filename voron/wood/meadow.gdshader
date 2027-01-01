@@ -83,6 +83,7 @@ void vertex(){
  VERTEX+=grass_rotate[0]*(thicken_factor*sign(vertex_model.x));
  float fade=1.-smoothstep(.72*grass_limit,grass_limit,distance(at.xz,observer));
  if(north){
+  VERTEX.xz+=grass_rotate[0].xz*vertex_model.x*.52;
   // Project wind into each tuft's rotated local axes. All tips follow one front.
   float wave=sin(dot(metres,vec2(.73,.41))-clock*2.35);
   vec2 push=vec2(.91,.42)*(.14+.24*wave+.19*gust)*wind_speed;
@@ -102,13 +103,17 @@ void fragment(){
  if(north){
   float straw=clamp(smoothstep(.86,1.15,tint)*.82+autumn*.66,0.,1.);
   base_color=mix(vec3(.12,.26,.085),vec3(.39,.285,.085),straw);
-  tip_color=mix(vec3(.59,.79,.25),vec3(.96,.72,.32),straw);
+  tip_color=mix(vec3(.48,.63,.24),vec3(.81,.59,.27),straw);
  }
  float fog_factor=exp(-length(VERTEX)*1.7);
  if(!FRONT_FACING) NORMAL=-NORMAL;
  mat3 normal_offset=rotate_y(mix(-.12,.12,UV.x)*PI);
  NORMAL=normalize(mix(VIEW_MATRIX[1].xyz,normal_offset*NORMAL,.63*fog_factor));
  float height_factor=1.-UV.y;
+ if(north){
+  float bands=max(3.,floor(8./max(1.,pixel_cell)));
+  height_factor=floor(height_factor*bands+.5)/bands;
+ }
  ALBEDO=mix(base_color,tip_color,north?smoothstep(.27,.96,height_factor):ease_in_quartic(height_factor));
  ALBEDO*=mix(.45,1.,height_factor*(.6+.4*height_factor));
  ALBEDO=tint*mix(mix(base_color,tip_color,.5)*.55,ALBEDO,fog_factor);

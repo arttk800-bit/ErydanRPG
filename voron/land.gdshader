@@ -260,8 +260,9 @@ void fragment(){
   float exposure=(1.-smoothstep(.0,.024,shield.r))*(1.-.45*smoothstep(.0,.13,shield.g));
   float packed_trail=0.;
   vec2 east=(p-vec2(443.,456.))*100.;
-  if(pixel_cell>0.){
-   float texel=.038*pixel_cell;
+  vec2 continuous_east=east;
+  if(pixel_cell>0. || north){
+   float texel=.046*max(1.,pixel_cell);
    east=(floor(east/texel)+.5)*texel;
   }
   if(east.x>2.&&east.x<298.){
@@ -290,16 +291,12 @@ void fragment(){
     vec2 soil_uv=east*.38;
     vec2 road_uv=east*.36;
     vec2 cross_uv=vec2(east.y,-east.x)*.53;
-    if(north){
-     float block=1.-smoothstep(.085,.24,length(VERTEX));
-     soil_uv=mix(soil_uv,(floor(soil_uv*64.)+.5)/64.,block);
-     cross_uv=mix(cross_uv,(floor(cross_uv*64.)+.5)/64.,block);
-     road_uv=mix(road_uv,(floor(road_uv*64.)+.5)/64.,block);
-    }
+    vec2 dx=dFdx(continuous_east); vec2 dy=dFdy(continuous_east);
+    vec2 rx=vec2(dx.y,-dx.x); vec2 ry=vec2(dy.y,-dy.x);
     float turn=smoothstep(.22,.74,noise2(east*.32)+.28*(fleck-.5));
-    vec3 duff=mix(texture(forest_floor,soil_uv).rgb,texture(forest_floor,cross_uv).rgb,turn);
-    vec3 grass=texture(patches,vec2(east.y,-east.x)*.38).rgb;
-    vec3 stone=mix(texture(roadbed,road_uv).rgb,texture(roadbed,cross_uv).rgb,turn);
+    vec3 duff=mix(textureGrad(forest_floor,soil_uv,dx*.38,dy*.38).rgb,textureGrad(forest_floor,cross_uv,rx*.53,ry*.53).rgb,turn);
+    vec3 grass=textureGrad(patches,vec2(east.y,-east.x)*.38,rx*.38,ry*.38).rgb;
+    vec3 stone=mix(textureGrad(roadbed,road_uv,dx*.36,dy*.36).rgb,textureGrad(roadbed,cross_uv,rx*.53,ry*.53).rgb,turn);
     float roots_here=texture(roots,(east*4.+vec2(64.5,208.5))/vec2(1536.,512.)).r;
     // The existing photos have no displacement map. Use local contrast
     // as a soft blend mask only, leaving terrain and collision unchanged.
@@ -335,8 +332,8 @@ void fragment(){
     dirt=mix(dirt,packed_soil*(1.07+.19*clumps),grove);
     dirt=mix(dirt,bank,grove*smoothstep(.86,1.96,shoulder)*(.36+.51*litter));
     dirt=mix(dirt,bank,.55*(1.-smoothstep(.05,.46,r))*smoothstep(.38,.72,clumps));
-    vec3 primary=mix(texture(duff_normal,soil_uv).xyz,texture(road_normal,road_uv).xyz,wheel)*2.-1.;
-    vec3 secondary=mix(texture(duff_normal,cross_uv).xyz,texture(road_normal,cross_uv).xyz,wheel)*2.-1.;
+    vec3 primary=mix(textureGrad(duff_normal,soil_uv,dx*.38,dy*.38).xyz,textureGrad(road_normal,road_uv,dx*.36,dy*.36).xyz,wheel)*2.-1.;
+    vec3 secondary=mix(textureGrad(duff_normal,cross_uv,rx*.53,ry*.53).xyz,textureGrad(road_normal,cross_uv,rx*.53,ry*.53).xyz,wheel)*2.-1.;
     vec3 grain_n=mix(primary,vec3(-secondary.y,secondary.x,secondary.z),turn);
     vec3 delta=(VIEW_MATRIX*vec4(grain_n.x,0.,-grain_n.y,0.)).xyz;
     NORMAL=normalize(NORMAL+delta*cover*(north?.36:.76)*(1.-coat));
@@ -421,7 +418,11 @@ void fragment(){
   vec3 facet=dot(plane,NORMAL)<0.?-plane:plane;
   float dry_ground=1.-smoothstep(.1,.75,coat);
   NORMAL=normalize(mix(NORMAL,facet,.46*dry_ground));
-  c=mix(c,floor(c*32.+.5)/32.,.44*dry_ground);
+  vec2 ground_cell=floor((p-vec2(443.,456.))*100./(.046*max(1.,pixel_cell)));
+  float grit_cell=fract(52.982*fract(dot(ground_cell,vec2(.06711,.005837))));
+  float detail=1.-smoothstep(.10,.29,length(VERTEX));
+  c*=1.+(grit_cell-.5)*.33*detail*dry_ground;
+  c=mix(c,floor(c*27.+.5)/27.,.59*dry_ground);
  }
  // Diffuse sky fill on steep faces and shaded banks.
  vec3 up_world=mat3(INV_VIEW_MATRIX)*NORMAL;

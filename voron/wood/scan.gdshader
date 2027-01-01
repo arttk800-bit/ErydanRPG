@@ -96,15 +96,25 @@ void fragment(){
  if(pixel_cell>0.)detail_uv=(floor(detail_uv*112./pixel_cell)+.5)*pixel_cell/112.;
  vec2 pigment=cutout?sample_uv:detail_uv;
  if(painted){
-  vec2 snapped=(floor(UV*96.)+.5)/96.;
-  vec4 tex=textureGrad(albedo,mix(snapped,UV,smoothstep(.06,.32,length(VERTEX))),dFdx(UV),dFdy(UV));
+  // Quantize UVs in object space. Mip selection uses continuous gradients.
+  float steps=128./max(1.,pixel_cell);
+  vec2 snapped=(floor(UV*steps)+.5)/steps;
+  vec4 tex=textureGrad(albedo,snapped,dFdx(UV),dFdy(UV));
   if(cutout && tex.a<.32)discard;
-  float leaf=smoothstep(.005,.09,tex.g-.81*tex.r);
+  float leaf=cutout?1.:0.;
   vec3 tone=tex.rgb*mix(vec3(1.19,.97,.79),vec3(.76,1.,.72),leaf)*shade;
-  if(cutout)NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,.48*leaf));
+  if(cutout){
+   NORMAL=normalize(mix(NORMAL,VIEW_MATRIX[1].xyz,.42));
+   float luma=dot(tone,vec3(.25,.65,.1));
+   tone=mix(tone,luma*vec3(.57,.87,.69),.65)*mix(.64,1.05,clamp(shade-.47,0.,1.));
+  }else{
+   vec3 face=cross(dFdx(VERTEX),dFdy(VERTEX));
+   face*=inversesqrt(max(dot(face,face),1e-32));
+   NORMAL=normalize(mix(NORMAL,dot(face,NORMAL)<0.?-face:face,.63));
+  }
   float snow=coat*smoothstep(.03,.85,(mat3(INV_VIEW_MATRIX)*NORMAL).y);
   ALBEDO=mix(floor(tone*36.+.5)/36.,vec3(.74,.81,.87),snow);
-  EMISSION=tone*.095;
+  EMISSION=tone*.047;
  }else{
  // Keep the full-resolution cutout silhouette, quantize only the colour.
  float grid=cutout?128.:64.;
