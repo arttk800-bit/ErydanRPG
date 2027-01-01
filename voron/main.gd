@@ -591,7 +591,7 @@ func apply_style():
  for part in vp.find_children("*","MeshInstance3D",true,false):
   if part.mesh==null or not part.is_inside_tree():continue
   # The grove owns its nearest textures and two-sided alpha scissor in every mode.
-  if part in link.valley.trees:continue
+  if part in link.valley.trees or part.get_parent()==link.hunt.understory:continue
   var hero=value.art==1 and (link.valley.people[0].rig.is_ancestor_of(part) or link.valley.people[1].rig.is_ancestor_of(part))
   if not hero and index==0:continue
   var whole=part.material_override!=null

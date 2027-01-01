@@ -61,6 +61,9 @@ func use(k:int):
  last_order=Time.get_ticks_msec()
  perform(1,k)
 func perform(i,k):
+ if k>=1000:
+  hunt.understory.collect(i,k-1000)
+  return
  if k<0 or k>22:return
  if valley.people[i].loaded or valley.people[i].motion in ["Lift","Lower"]:
   say("Сначала положи груз")
@@ -284,7 +287,7 @@ func setup(w):
  notice.set_anchors_preset(Control.PRESET_CENTER_TOP)
  notice.offset_left=-340
  notice.offset_right=340
- notice.offset_top=23
+ notice.offset_top=96
  notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  var bar=HBoxContainer.new()
  add_child(bar)
@@ -532,6 +535,7 @@ func snapshot(a:Vector2,b:Vector2,c:Vector2,d:Vector2,h:float,weather:PackedFloa
  cut=state[4]
  wood=state[5]
  work=state[6]
+ if state.size()>9:hunt.understory.sync(state[8],state[9])
  goal=[c,d]
  if countdown>0:
   countdown=0.
@@ -716,6 +720,7 @@ func terrain_hit(origin,dir):
   lo=hi
  return null
 func _process(dt):
+ if hunt.modal.visible or tavern:hunt.understory.button.hide()
  if hunt.modal.visible:return
  if tavern:return
  table_btn.visible=valley.inside==2 and role==0 and not panel.visible and not world.options.opened
@@ -756,7 +761,7 @@ func _process(dt):
   if guest and tick>=.05:
    tick=0.
    var w=world.weather
-   snapshot.rpc_id(guest,pos[0],pos[1],goal[0],goal[1],world.hour,PackedFloat32Array([w.clock,w.local_time,w.rain,w.snow,w.gale,w.cover,w.wet,w.ice,w.green,w.autumn,float(w.accumulation)]),[rider,stable,clock,lit,cut,wood,work,[0.,0.]])
+   snapshot.rpc_id(guest,pos[0],pos[1],goal[0],goal[1],world.hour,PackedFloat32Array([w.clock,w.local_time,w.rain,w.snow,w.gale,w.cover,w.wet,w.ice,w.green,w.autumn,float(w.accumulation)]),[rider,stable,clock,lit,cut,wood,work,[0.,0.],hunt.understory.totals,hunt.understory.due])
  for i in 2:
   var previous=shown[i]
   shown[i]=shown[i].lerp(pos[i],1.-exp(-22.*dt)) if role==2 else pos[i]
@@ -780,6 +785,7 @@ func _process(dt):
   if valley.inside==2:say("Коснись стола для игры в карты")
   elif valley.inside>=0:say(Valley.PLACES[valley.inside]+" • Коснись очага, чтобы разжечь огонь")
  action.visible=not panel.visible and not world.options.opened and world.span<2.
+ hunt.understory.step()
  action.text="Выйти" if valley.inside>=0 or valley.shop_id>=0 else ("Спешиться" if rider[mine] else "В седло")
  for i in 3:
   var at=valley.people[i].position if i<2 else valley.ground(BASE+Vector2(3.*(i-2),-.21))
@@ -1018,7 +1024,7 @@ const titles=["Оружие","Магия","Быт","Работа","Кузниц�
 const sets=[
  {"Меч · удар":"Slash","Меч · взмах":"Sweep","Топор":"Axe","Копьё":"Spear","Двуручный меч":"GreatSword","Секира":"GreatAxe","Блок оружием":"Parry","Блок щитом":"Shield","Удар щитом":"Bash","Прямой":"Jab","Кросс":"Cross","Защита руками":"Guard"},
  {"Левой рукой":"CastL","Правой рукой":"CastR","Двумя руками":"CastBoth","Плетение знаков":"Sign"},
- {"К карточному столу":"Table","Протянуть руку":"Reach","Сесть / встать":"Sit","Лечь / встать":"Lie","Перевязка":"Dress","Выпить":"Drink","Съесть яблоко":"Eat","Остановиться":"Stop"},
+ {"Запасы":"Supplies","К карточному столу":"Table","Протянуть руку":"Reach","Сесть / встать":"Sit","Лечь / встать":"Lie","Перевязка":"Dress","Выпить":"Drink","Съесть яблоко":"Eat","Остановиться":"Stop"},
  {"Рубить дерево":"Tree","Колоть дрова":"Split","Взять бревно":"Load","Взять ящик":"Crate","Взять мешок":"Sack","Положить груз":"Drop","Пилить доску":"Saw","Добывать руду":"Mine","Ковать":"Forge","Раздуть горн":"Pump","Закалить сталь":"Quench","К мастерам":"View","Остановиться":"Stop"},
  {"Деревенская":"Shop0","Каменная":"Shop1","Дом кузнеца":"Shop2","Под навесом":"Shop3"}]
 func shops_page():
@@ -1043,6 +1049,10 @@ func page(i):
   b.add_theme_font_size_override("font_size",21)
   choices.add_child(b)
 func command(n):
+ if n=="Supplies":
+  actions.hide()
+  say(hunt.understory.inventory())
+  return
  if role!=0:
   say("Действия доступны в одиночной игре")
   return

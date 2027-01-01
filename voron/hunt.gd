@@ -92,6 +92,7 @@ func ground_shade(img,pos,r):
    if d>=1.:continue
    var pt=at+Vector2i(i,j)
    img.set_pixelv(pt,Color(maxf(img.get_pixelv(pt).r,(1.-d)*(1.-d)),0,0))
+var understory=preload("res://wood/foliage/Understory.gd").new()
 func forest():
  var shade=Image.create(1536,512,false,Image.FORMAT_L8)
  var rng=RandomNumberGenerator.new()
@@ -228,6 +229,8 @@ func forest():
  for surface in plants["Brush"].get_surface_count():
   plants["Brush"].surface_get_material(surface).set_shader_parameter("briar",true)
  woods_view.setup(v,woods,all_trees,all_beds,plants)
+ v.add_child(understory)
+ understory.setup(self)
  canopies.append_array(woods_view.far_mats)
  w.flora.root_field=shade
  w.mat.set_shader_parameter("roots",forest_light_field(shade,all_beds))
