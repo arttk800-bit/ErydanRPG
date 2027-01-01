@@ -29,11 +29,7 @@ void vertex(){
  float end=min(reach,stone?stones:(leafy?shrubs:range_m*.01));
  if(leafy){VERTEX.x+=VERTEX.y*(1.-growth)*.54;VERTEX.y*=growth;VERTEX*=smoothstep(0.,.25,growth);}
  fade=1.-smoothstep(end*.77,end,dist);
- if(pixel_cell>0.){
-  vec3 axes=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
-  vec3 unit=min(vec3(.015),vec3(.00016*pixel_cell)/max(axes,vec3(.000001)));
-  VERTEX=round(VERTEX/unit)*unit;
- }
+
  if(foliage)VERTEX.x+=wind*.009*h*h*sin(phase+TIME*1.7);
  vec3 eye=(VIEW_MATRIX*vec4(rider,1.)).xyz;
  vec3 leaf=(VIEW_MATRIX*MODEL_MATRIX*vec4(VERTEX,1.)).xyz;

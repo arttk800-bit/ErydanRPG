@@ -18,7 +18,7 @@ var growing=true
 var reach_grass=.25
 var variety=2
 func configure_ranges(values):
- var next=[.12,.18,.25,.36][values.meadow]
+ var next=[.12,.18,.25,.36,.60,.80,1.][values.meadow]
  if next!=reach_grass or variety!=values.grass_mix:
   variety=values.grass_mix
   reach_grass=next
@@ -232,7 +232,7 @@ func clear_tile(dict,key):
  dict.erase(key)
 var root_field:Image
 var meadow=FastNoiseLite.new()
-func grass_patch(key):
+func grass_patch(key,far_tile=false):
  var base=Vector2(key)*.125
  var arr=[]
  rng.seed=key.x*46801+key.y*52361
@@ -240,6 +240,7 @@ func grass_patch(key):
  var woodland=Rect2(-11.,-23.,311.,82.).has_point(local)
  var count=([0,440,1410,2240] if woodland else [0,85,220,330])[grass]
  if realism and woodland:count=[0,800,2300,4200][grass]
+ if far_tile:count=ceili(count*.15)
  for i in count:
   var p=base+Vector2(rng.randf(),rng.randf())*.125
   if Rect2(442.69,456.09,.47,.26).has_point(p):continue
@@ -282,6 +283,7 @@ func grass_patch(key):
  var node=Node3D.new()
  if not arr.is_empty():batch(node,meadow_mesh if realism else types[11],arr,realism and budget==2)
  add_child(node)
+ node.set_meta("sparse",far_tile)
  blades[key]=node
 func refresh(p,span,aspect=2.,pitch=.8,_yaw=0.,_elevation=0.):
  material.set_shader_parameter("span",span)
@@ -300,7 +302,14 @@ func refresh(p,span,aspect=2.,pitch=.8,_yaw=0.,_elevation=0.):
   if not tile.visible or tile.get_child_count()==0:continue
   var dist=(Vector2(key)*.125+Vector2.ONE*.0625).distance_to(p)
   var obj=tile.get_child(0)
-  var amount=1.-smoothstep(reach_grass*.42,reach_grass+.078,dist)*.91
+  # Keep nearby blades. Use the existing lighter tuft beyond the foreground.
+  var split=minf(.32,reach_grass)
+  var amount=lerpf(1.,.12,smoothstep(split*.5,split+.08,dist))
+  if realism and reach_grass>.36:
+   if dist>.39 and obj.multimesh.mesh==meadow_mesh:obj.multimesh.mesh=types[11]
+   elif dist<.34 and obj.multimesh.mesh==types[11]:obj.multimesh.mesh=meadow_mesh
+   amount*=1.-.72*smoothstep(.42,reach_grass+.08,dist)
+  if tile.get_meta("sparse",false):amount=minf(1.,amount/.15)
   obj.multimesh.visible_instance_count=ceili(obj.multimesh.instance_count*amount)
   obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if realism and budget==2 and dist<.14 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  var left=4 if growing else 0
@@ -309,8 +318,11 @@ func refresh(p,span,aspect=2.,pitch=.8,_yaw=0.,_elevation=0.):
    for y in range(-r,r+1):
     if maxi(abs(x),abs(y))!=r or Vector2(x,y).length()>radius+.8:continue
     var key=grass_center+Vector2i(x,y)
+    var far_tile=reach_grass>.36 and Vector2(x,y).length()>4.2
+    if left>0 and not far_tile and blades.has(key) and blades[key].get_meta("sparse",false):
+     clear_tile(blades,key)
     if left>0 and not blades.has(key):
-     grass_patch(key)
+     grass_patch(key,far_tile)
      left-=1
  stream(p,span,aspect,pitch,_yaw)
  if dirty_shadow and not atlas.layers.is_empty():

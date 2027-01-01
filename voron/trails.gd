@@ -1,5 +1,7 @@
 extends Node2D
 # A moving snow mask in ground coordinates. Repaint only after steps or fading.
+const BOOTS=["foot_l","foot_r"]
+const HOOVES=["BN_L_Toe_042_0_end_091","BN_R_Toe_047_0_end_092","BN_L_Toe_2_055_0_end_096","BN_R_Toe_2_059_0_end_097"]
 var stamps=[]
 var prev={}
 var feet={}
@@ -13,6 +15,8 @@ const AREA=.512
 const RES=1024
 func setup(w):
  world=w
+ # 12 terrain cells, 16 samples per cell. All boundary vertices share
+ # the same coarse world lattice as the surrounding terrain.
  detail.mesh=w.map_grid
  detail.scale=Vector3(.09375,1.,.09375)
  detail.material_override=w.mat
@@ -49,25 +53,42 @@ func step(dt):
   stamps.pop_front()
   dirty=true
  for a in v.people+v.npcs:
-  var p=Vector2(a.position.x,a.position.z)
-  var d=p-prev.get(a,p)
-  if not prev.has(a) or d.length()>.04 or v.room(p)>=0 or v.shop_at(p)>=0:
-   prev[a]=p
+  var id=v.people.find(a)
+  var mount=id>=0 and world.link.rider[id]
+  var body=v.horses[id] if mount else a
+  var p=Vector2(body.position.x,body.position.z)
+  var moved=p.distance_to(prev.get(a,p))
+  prev[a]=p
+  if moved>.04 or not body.visible or p.distance_to(world.focus)>.32 or v.room(p)>=0 or v.shop_at(p)>=0:
+   feet.erase(a)
    continue
-  var mount=a.motion=="Ride"
-  var stride=.011 if mount else (.009 if a.motion=="Sprint" else .006)
-  if d.length()<stride:continue
-  var dir=d.normalized()
-  var side=feet.get(a,1.)
-  for j in mini(5,int(d.length()/stride)):
-   prev[a]+=dir*stride
-   side=-side
-   var at=prev[a]+dir.orthogonal()*side*(.0021 if mount else .00105)
+  if moved<.000015:
+   feet.erase(a)
+   continue
+  if not feet.has(a) or feet[a].mount!=mount:
+   var ids=[]
+   for n in (HOOVES if mount else BOOTS):
+    var bone=body.skeleton.find_bone(n)
+    if bone>=0:ids.append(bone)
+   feet[a]={"mount":mount,"ids":ids,"lift":{}}
+  var state=feet[a]
+  var sk=body.skeleton
+  for bone in state.ids:
+   var tip=sk.global_transform*sk.get_bone_global_pose(bone).origin
+   var height=(body.global_transform.affine_inverse()*tip).y*absf(body.global_basis.get_scale().y)*100.
+   # Hysteresis prevents stamping repeatedly while a foot stays planted.
+   var low=.053 if mount else .12
+   var armed=state.lift.get(bone,false)
+   if height>low+.025:state.lift[bone]=true
+   if not armed or height>low:continue
+   state.lift[bone]=false
+   var forward=-body.global_basis.z.normalized()
+   var dir=Vector2(forward.x,forward.z).normalized()
+   var at=Vector2(tip.x,tip.z)+dir*(-.00045 if mount else .00055)
    if world.climate.shelter(at).r>.05:continue
    stamps.append([at,dir.angle(),decay,mount])
    if stamps.size()>384:stamps.pop_front()
    dirty=true
-  feet[a]=side
  var center=world.focus.snapped(Vector2(.06,.06))
  if center!=origin:
   origin=center

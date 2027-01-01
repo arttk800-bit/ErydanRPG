@@ -15,7 +15,7 @@ void vertex(){
 float opening(vec2 p){
  vec2 edge=min(p,1.-p);
  float inside=smoothstep(.0,.018,min(edge.x,edge.y));
- return inside*(1.-step(.0000001,textureLod(scene_depth,clamp(p,vec2(.0),vec2(1.)),0.).r));
+ return inside*(1.-step(.00000001,textureLod(scene_depth,clamp(p,vec2(.0),vec2(1.)),0.).r));
 }
 float ghost(vec2 p,float r){
  float d=length(p)/r;
@@ -38,7 +38,9 @@ void fragment(){
   float depth=textureLod(scene_depth,SCREEN_UV,0.).r;
   // Limit haze over foreground faces and weapon models.
   float atten=1.-.85*smoothstep(.012,.08,depth);
-  float veil=(gaps/16.8)*exp(-1.85*radius)*atten*(1.-.78*opening(SCREEN_UV));
+  // Do not multiply by a hard silhouette of the current pixel.
+  float veil=(gaps/16.8)*exp(-1.85*radius)*atten*.62;
+  veil*=.55+.45*smoothstep(.0,.13,radius);
   light_rgb+=vec3(1.,.79,.48)*beams*veil;
  }
  if(flare>.001){

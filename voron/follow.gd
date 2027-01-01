@@ -111,6 +111,7 @@ func begin(w,dt):
 func place(w,dt):
  var l=w.link
  var cam=w.camera
+ var actual_tilt=tilt
  var first=mode==3
  var p=l.shown[mine]
  var back=Vector2(sin(w.view_yaw),cos(w.view_yaw))
@@ -134,6 +135,10 @@ func place(w,dt):
   var side=.0056*(1.-seat*.65)
   var anchor=.013+.0044*seat
   var safe=length
+  # Pull in continuously as the player looks up, keeping headroom below the pivot.
+  var upward=smoothstep(.04,.44,-tilt)
+  safe=minf(safe,(anchor-.003)/maxf(.001,-sin(tilt)))
+  var lift=0.
   # The navigation grid also marks open space near trunks. Use canopy
   # cutouts in the forest and retain wall collisions around buildings.
   for n in range(1,25):
@@ -143,23 +148,22 @@ func place(w,dt):
    if (p.x<443.34 or p.x>445.72) and l.mounted_grid.is_in_boundsv(cell) and l.mounted_grid.is_point_solid(cell) and cell!=l.cell(p):
     safe=maxf(.012,r-.007)
     break
-   if w.flora.height(sample)+.003>y+anchor+r*sin(tilt):
-    safe=maxf(.012,r-.004)
-    break
+   lift=maxf(lift,(w.flora.height(sample)+.003-y-anchor-r*sin(tilt))*24./n)
   arm=minf(safe,lerpf(arm,safe,1.-exp(-dt*3.4)))
   origin+=back*arm*cos(tilt)+right*side*minf(1.,arm/.035)
   height+=anchor+arm*sin(tilt)
-  height=maxf(height,w.flora.height(origin)+.003)
+  height=maxf(height+lift*arm/length,w.flora.height(origin)+.003)
+  actual_tilt=lerpf(atan2(height-y-anchor,arm*cos(tilt)),tilt,upward)
  cam.position=Vector3(origin.x,height,origin.y)
- cam.rotation=Vector3(-tilt,w.view_yaw,0.)
- w.view_tilt=tilt
+ cam.rotation=Vector3(-actual_tilt,w.view_yaw,0.)
+ w.view_tilt=actual_tilt
  cam.far=w.panorama+(0. if first else arm)
  var fog=w.options.values.mist
  var offset=0. if first else arm
  cam.environment.fog_enabled=fog>0
  cam.environment.fog_density=.99
  cam.environment.fog_depth_begin=offset+[.09,.135,.08,.048][fog]
- cam.environment.fog_depth_end=offset+w.panorama*[.96,.93,.84,.72][fog]
+ cam.environment.fog_depth_end=offset+w.panorama*[.96,.98,.92,.72][fog]
  cam.environment.fog_depth_curve=fog_curve(w)
  w.sky.directional_shadow_max_distance=.245
 

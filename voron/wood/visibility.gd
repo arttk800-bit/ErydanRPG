@@ -1,6 +1,7 @@
 extends RefCounted
 # Per-species instance pools. The near and far batches overlap in the fade band.
 var sets=[]
+var horizon={}
 var last_focus=Vector2.INF
 # Bin on the east-west route. Margin keeps the full camera cone and shadow casters.
 func bins(items):
@@ -65,6 +66,17 @@ func setup(parent,woods,trees,beds,plants):
     near_mat.set_shader_parameter("lod_role",-1.)
     lod_materials.append(near_mat)
    proxy=pool(parent,distant,beds[k].size(),false)
+   # Reuse the lightweight pine already included in range.glb.
+   var pine=sets[0][3].mesh.duplicate()
+   var fade_mat=pine.surface_get_material(0).duplicate()
+   fade_mat.set_shader_parameter("outer",true)
+   pine.surface_set_material(0,fade_mat)
+   far_mats.append(fade_mat)
+   var box=pine.get_aabb()
+   var target=distant.get_aabb()
+   var sc=target.size/box.size
+   var fit=Transform3D(Basis.from_scale(sc),target.get_center()-box.get_center()*sc)
+   horizon[k]=[pool(parent,pine,beds[k].size(),false),fit]
   sets.append([k,bins(beds[k]),pool(parent,close_mesh,beds[k].size(),k in ["Snag","Brush","Spire","Fir","Dry","Young","Bough","BedYoung","BedMoss","Log"]),proxy])
 func refresh(w):
  var cam=w.camera
@@ -74,16 +86,16 @@ func refresh(w):
  var lens=cam.projection==Camera3D.PROJECTION_PERSPECTIVE
  var grass=w.flora.grass
  var opts=w.options.values
- var stone=[.25,.4,.65,.95][opts.stones]
- var shrubs=[.18,.28,.42,.6][opts.shrubs]
- var key=opts.stones*4+opts.shrubs
+ var stone=[.25,.4,.65,.95,1.5,2.5][opts.stones]
+ var shrubs=[.18,.28,.42,.6,1.,1.5][opts.shrubs]
+ var key=opts.stones*10+opts.shrubs
  var tilt=cam.rotation.x
  var real_forest=w.flora.realism
  var detail=[.20,.36,.52,.70,.95][w.options.values.tree_lod] if lens else (.36 if real_forest else .16)
  detail=minf(detail,w.reach-.065)
  if detail!=last_detail:
   for m in lod_materials:m.set_shader_parameter("lod_center",detail)
- if last_detail==detail and absf(last_range-w.reach)<.012 and real_forest==was_real and last_focus.distance_squared_to(w.focus)<.000049 and last.distance_squared_to(pos)<.000049 and absf(yaw-turn)<.044 and absf(zoom-span)<.005 and perspective==lens and grass==previous_grass and was_growing==w.flora.growing and key==ranges and absf(tilt-last_tilt)<.035:return
+ if last_detail==detail and absf(last_range-w.reach)<.012 and real_forest==was_real and last_focus.distance_squared_to(w.focus)<.000016 and last.distance_squared_to(pos)<.000049 and absf(yaw-turn)<.044 and absf(zoom-span)<.005 and perspective==lens and grass==previous_grass and was_growing==w.flora.growing and key==ranges and absf(tilt-last_tilt)<.035:return
  last_detail=detail
  last_range=w.reach
  last_focus=w.focus
@@ -130,6 +142,7 @@ func refresh(w):
    continue
   var count=0
   var back=0
+  var outer_count=0
   var cells=ceili(minf(radius,ahead)*4.)+1
   var column=floori(center.x*4.)
   for cell in range(maxi(west,column-cells),mini(east,column+cells+1)):
@@ -138,7 +151,7 @@ func refresh(w):
    var limit=items.size()
    if far==null and not tall and k not in ["Log","Stone","Moss","Young"]:
     limit=roundi(limit*[0.,.32,.78,1.][grass])
-   var margin=.117 if tree or tall else .042
+   var margin=.14 if tree or tall else .056
    for i in limit:
     var t:Transform3D=items[i]
     var offset=Vector2(t.origin.x,t.origin.z)-center
@@ -175,7 +188,10 @@ func refresh(w):
      if radial<(detail+.06)*(detail+.06):
       close.set_instance_transform(count,t)
       count+=1
-     if radial>(detail-.06)*(detail-.06):
+     if radial>1.0:
+      horizon[k][0].set_instance_transform(outer_count,t*horizon[k][1])
+      outer_count+=1
+     if radial<1.38*1.38 and radial>(detail-.06)*(detail-.06):
       far.set_instance_transform(back,t)
       back+=1
     elif tree:
@@ -193,3 +209,4 @@ func refresh(w):
      count+=1
   close.visible_instance_count=count
   if far!=null:far.visible_instance_count=back
+  if conifer:horizon[k][0].visible_instance_count=outer_count

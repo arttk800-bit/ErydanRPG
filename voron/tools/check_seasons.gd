@@ -27,9 +27,19 @@ func test():
  assert(c.drops.visible and w.trails.detail.visible and s.cover>.2 and s.cover<1.)
  assert(not w.flora.growing and v.huts[0].roof.material_overlay!=null)
  var player=v.people[0]
- player.position.x+=.014
- w.trails.step(.2)
+ var at=w.link.BASE+Vector2(1.55,w.link.hunt.trail(155.)*.01)
+ w.focus=at
+ player.mode=2
+ w.trails.stamps.clear()
+ w.link.set_process(false)
+ for frame in 36:
+  at.x+=.002
+  w.link.shown[0]=at
+  v.pose(0,at,at+Vector2(.01,0),.033,.2)
+  await process_frame
+  w.trails.step(.033)
  assert(w.trails.stamps.size()>0)
+ w.link.set_process(true)
  o.values.prints=0
  w.trails.step(.2)
  assert(not w.trails.detail.visible and w.trails.stamps.is_empty())

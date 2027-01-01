@@ -16,6 +16,7 @@ uniform float reach;
 uniform float lod_role=0.;
 uniform float lod_center=.36;
 varying float lod_weight;
+varying float outer_mix;
 uniform float range_m;
 uniform vec2 focus;
 uniform float pixel_cell;
@@ -51,6 +52,7 @@ void vertex(){
   shade*=mix(1.,.78+.21*height+.08*sin(phase*3.),stand);
  }
  float dist=distance(base.xz,focus);
+ outer_mix=lod_role>.5?smoothstep(1.02,1.35,dist):0.;
  lod_weight=smoothstep(lod_center-.05,lod_center+.05,dist);
  float limit=abs(lod_role)>.5 ? reach : min(reach,fern?shrubs:range_m*.01);
  if(fern){
@@ -60,11 +62,7 @@ void vertex(){
   VERTEX*=smoothstep(.0,.26,rise);
  }
  fade=1.-smoothstep(limit*.8,limit,distance(base.xz,focus));
- if(pixel_cell>0.){
-  vec3 axes=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
-  vec3 unit=min(vec3(.015),vec3(.00016*pixel_cell)/max(axes,vec3(.000001)));
-  VERTEX=round(VERTEX/unit)*unit;
- }
+
  if(cutout) VERTEX.x+=.004*wind*height*height*sin(TIME*1.9+phase);
  vec3 eye=(VIEW_MATRIX*vec4(rider,1.)).xyz;
  vec3 leaf=(VIEW_MATRIX*MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -76,6 +74,7 @@ void fragment(){
  if(pixel_cell>0.)sample_uv=(floor(UV*160./pixel_cell)+.5)*pixel_cell/160.;
  if(cutout && texture(mask,sample_uv,-.45).r<.28)discard;
  float dither=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711,.005837))));
+ if(dither<outer_mix)discard;
  if((lod_role<-.5 && dither<lod_weight) || (lod_role>.5 && dither>=lod_weight))discard;
  float alpha=fade;
  if(sight.z>0.)alpha*=smoothstep(.027,.058,length(sight.xy*vec2(1.,.77)));

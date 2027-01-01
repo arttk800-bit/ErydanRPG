@@ -4,9 +4,9 @@ const PAGES=["Графика","Камера","Лес","Стиль","Мир","Т�
 const KEYS=[["preset","shadow","grass","effects","grade","resolution","fps","monitor"],["lens","weather","season","snow","clock","ambient","safe"],["forest","distance","tree_lod","height","mist","rays","glare","aa"],["style","blocks","budget"],["stones","shrubs","meadow","grass_mix","drifts","prints","leaves","fall"],[]]
 var bench=preload("res://benchmark.gd").new()
 var FIELDS={
- "stones":["Камни",["25 м","40 м","65 м","95 м"]],
- "shrubs":["Подлесок",["18 м","28 м","42 м","60 м"]],
- "meadow":["Дальность травы",["12 м","18 м","25 м","36 м"]],
+ "stones":["Камни",["25 м","40 м","65 м","95 м","150 м","250 м"]],
+ "shrubs":["Подлесок",["18 м","28 м","42 м","60 м","100 м","150 м"]],
+ "meadow":["Дальность травы",["12 м","18 м","25 м","36 м","60 м","80 м","100 м"]],
  "grass_mix":["Разная высота",["Выкл.","До 300 %","До 500 %"]],
  "drifts":["Сугробы",["Выкл.","Низкие","Глубокие"]],
  "prints":["Следы в снегу",["Выкл.","Рельеф","Объём"]],
@@ -16,7 +16,7 @@ var FIELDS={
  "blocks":["Пиксельная сетка",["Мелкая","Средняя","Крупная"]],
  "budget":["Нагрузка эффектов",["Легче","Баланс","Полная"]],
  "forest":["Детализация леса",["Стандарт","Реализм"]],
- "distance":["Дальность леса",["60 м","80 м","100 м","120 м","Авто","200 м","350 м","600 м","1 км","2 км"]],
+ "distance":["Дальность леса",["60 м","80 м","100 м","120 м","Авто","200 м","350 м","600 м","1 км","2 км","5 км","10 км"]],
  "tree_lod":["Детальные деревья",["20 м","36 м","52 м","70 м","95 м"]],
  "height":["Высота травы",["100 %","135 %","170 %","210 %"]],
  "mist":["Дымка вдали",["Выкл.","Лёгкая","Лесная","Плотная"]],
@@ -187,7 +187,7 @@ func show_page(i):
   line.add_child(button(Button.new(),"›",adjust.bind(k,1)))
  if i==5:bench.page(rows)
  if i==3:
-  rows.add_child(label("Сетка влияет на модели, свет и контуры.",muted,20))
+  rows.add_child(label("Сетка 400 / 266 / 166p, в пределах разрешения.",muted,20))
   rows.add_child(label("В пиксельном режиме MSAA отключено.",muted,20))
   rows.add_child(label("Нагрузка меняет тени, лучи и изгиб травы.",muted,20))
  if i==1:
@@ -249,7 +249,7 @@ func apply():
  sun.directional_shadow_blend_splits=detailed
  sun.directional_shadow_fade_start=.9
  world.vp.msaa_3d=Viewport.MSAA_DISABLED if values.safe or values.style==1 else [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][values.aa]
- var tier=values.budget
+ var tier=mini(values.budget,1) if values.style==1 else values.budget
  RenderingServer.directional_shadow_atlas_set_size([1024,2048,4096][tier],true)
  world.flora.set_budget(tier)
  world.follow.set_samples(tier)

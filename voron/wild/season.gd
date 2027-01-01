@@ -167,8 +167,8 @@ func step(dt):
  for m in w.link.hunt.canopies:
   m.set_shader_parameter("growth",rise)
   if previous!=config:
-   m.set_shader_parameter("stones",[.25,.4,.65,.95][opts.stones])
-   m.set_shader_parameter("shrubs",[.18,.28,.42,.6][opts.shrubs])
+   m.set_shader_parameter("stones",[.25,.4,.65,.95,1.5,2.5][opts.stones])
+   m.set_shader_parameter("shrubs",[.18,.28,.42,.6,1.,1.5][opts.shrubs])
  previous=config
  var v=w.link.valley
  update_clothes(v,dt)

@@ -212,6 +212,9 @@ func resize():
  var pixels=360 if options==null else [360,540,720,1080][options.values.resolution]
  if options!=null and options.values.safe:pixels=mini(pixels,540)
  display.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST if options!=null and options.values.style==1 else CanvasItem.TEXTURE_FILTER_LINEAR
+ # Pixel mode renders at its native lattice. Keep the HUD at native resolution.
+ if options!=null and options.values.style==1:
+  pixels=mini(pixels,[400,266,166][options.values.blocks])
  vp.size=Vector2i(round(pixels*a),pixels)
  grade.set_shader_parameter("grid",Vector2(vp.size))
 
@@ -350,6 +353,7 @@ func update_camera(delta):
  flora.material.set_shader_parameter("far_limit",minf(reach,1.2) if follow.active else 0.)
  flora.view_horizon(focus,panorama if follow.active else 0.)
 func _process(delta):
+ if options.bench.touring:return
  if link.tavern or link.hunt.modal.visible:
   follow.button.hide()
   return
@@ -497,6 +501,11 @@ func release(id,p,canceled=false):
 func _notification(what):
  if what==NOTIFICATION_APPLICATION_FOCUS_OUT:cancel_touch()
 func _input(e):
+ if options and options.bench.touring:
+  if e.is_action_pressed("ui_cancel") or (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed):
+   options.bench.cancel()
+  get_viewport().set_input_as_handled()
+  return
  if world_map.sheet.visible:
   if e.is_action_pressed("ui_cancel"):
    world_map.close()

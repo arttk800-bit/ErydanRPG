@@ -73,11 +73,14 @@ float h(vec2 pt){
 void vertex(){
  close_snow=(local_grid && MODEL_MATRIX[0].x<.5)?1.:0.;
  if(close_snow>.5){
-  VERTEX.xz=round(VERTEX.xz*192.)/192.;
+  vec2 fine=round(VERTEX.xz*192.);
+  // Weld the perimeter to the surrounding grid, including its snow height.
+  if(max(abs(fine.x),abs(fine.y))>95.5)fine=round(fine/16.)*16.;
+  VERTEX.xz=fine/192.;
  }else if(local_grid){
   vec2 grid=round(VERTEX.xz*vec2(640.,256.));
   vec2 rim=max(abs(grid)-vec2(272.,80.),vec2(0.))/48.;
-  VERTEX.xz=grid/128.+sign(grid)*rim*rim*rim*20.;
+  VERTEX.xz=grid/128.+sign(grid)*rim*rim*rim*(20.+82.*rim*rim*rim);
  }else{
  vec2 index=round(VERTEX.xz*192.);
  VERTEX.xz=(index-mod(index,vec2(2.))*morph)*(side/192.);
@@ -109,7 +112,9 @@ void vertex(){
   float powder=coat*exposed*(.00054+.0026*drifts*verge*smoothstep(.32,.85,bank)*coat);
   if(close_snow>.5 && traces){
    float dent=textureLod(prints,(p-track_origin)/.512+.5,0.).a;
-   powder-=min(powder*.92,.0011*dent);
+   vec2 rim=abs(p-patch_center);
+   float weight=1.-smoothstep(.028,.046875,max(rim.x,rim.y));
+   powder-=weight*min(powder*.92,.0011*dent);
   }
   VERTEX.y+=powder;
  }
@@ -146,7 +151,7 @@ float woodland(vec2 q,vec2 light){
 void fragment(){
  if(local_grid && use_detail){
   float r=max(abs(p.x-patch_center.x),abs(p.y-patch_center.y));
-  if((close_snow>.5 && r>.0467) || (close_snow<.5 && r<.044))discard;
+  if(close_snow<.5 && r<.046875)discard;
  }
  vec3 plane=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
  vec4 v=data(p);
@@ -335,7 +340,7 @@ void fragment(){
    powder=mix(powder,vec3(.43,.48,.54),compressed);
    c=mix(c,powder,spread*(1.-.24*compressed)*(1.-smoothstep(.28,.82,steep)));
   }
-  if(traces && spread>.01){
+  if(traces && spread>.01 && max(abs(p.x-track_origin.x),abs(p.y-track_origin.y))<.254){
    vec2 q=(p-track_origin)/.512+.5;
    float dent=texture(prints,q).a;
    float lip=texture(prints,q+vec2(-.0008,.001)).a;

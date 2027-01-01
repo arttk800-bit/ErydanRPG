@@ -619,7 +619,7 @@ func seasonal_surface(mesh,rock):
   mesh.surface_set_material(surface,mat)
   canopies.append(mat)
 
-func step(dt):
+func update_canopies():
  for mat in canopies:
   mat.set_shader_parameter("focus",w.focus)
   mat.set_shader_parameter("reach",w.reach)
@@ -627,6 +627,8 @@ func step(dt):
   mat.set_shader_parameter("coat",w.weather.cover if w.weather.accumulation else 0.)
   mat.set_shader_parameter("wind",w.air.gust)
   mat.set_shader_parameter("autumn",w.weather.autumn)
+func step(dt):
+ update_canopies()
  visible=not w.options.opened and not l.panel.visible and not l.lab.visible and not l.actions.visible and not l.tavern
  offer.visible=not active() and l.role==0
  bar.visible=not active()

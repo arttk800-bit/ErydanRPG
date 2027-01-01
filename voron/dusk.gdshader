@@ -13,9 +13,13 @@ uniform float daylight;
 uniform vec2 grid;
 
 void fragment(){
- vec2 lattice=min(grid,vec2(grid.x/grid.y,1.)*floor(400./max(pixel_cell,1.)));
- vec2 coord=pixel_cell>0.?(floor(SCREEN_UV*lattice)+.5)/lattice:SCREEN_UV;
- // One nearest-filtered sample per world pixel at every zoom level.
+ vec2 coord=SCREEN_UV;
+ if(pixel_cell>0.){
+  vec3 rgb=texture(scene_color,coord).rgb;
+  vec3 levels=vec3(22.,25.,20.)*inversesqrt(pixel_cell);
+  vec3 tint=mix(rgb,rgb*vec3(.94,.965,1.),strength*.45);
+  COLOR=vec4(floor(tint*levels+.5)/levels,1.);
+ }else{
  vec3 base=texture(scene_color,coord).rgb;
  float luma=dot(base,vec3(.27,.63,.1));
  vec3 grey=mix(vec3(luma),base,.63)*vec3(.79,.87,.96)+vec3(.005,.021,.036)*(1.-luma);
@@ -59,14 +63,6 @@ void fragment(){
   forest_rgb*=mix(vec3(.91,.97,1.04),vec3(1.075,1.025,.94),smoothstep(.21,.64,y));
   final_rgb=mix(final_rgb,forest_rgb,under_trees*(1.-smoothstep(.65,.94,y)));
  }
- if(pixel_cell>0.){
-  vec2 step_uv=1./lattice;
-  vec3 east=texture(scene_color,coord+vec2(step_uv.x,0.)).rgb;
-  vec3 south=texture(scene_color,coord+vec2(0.,step_uv.y)).rgb;
-  float edge=smoothstep(.15,.43,max(length(east-base),length(south-base)));
-  final_rgb*=1.-edge*.24;
-  vec3 levels=vec3(22.,25.,20.)/sqrt(pixel_cell);
-  final_rgb=floor(final_rgb*levels+.5)/levels;
- }
  COLOR=vec4(final_rgb,1.);
+ }
 }

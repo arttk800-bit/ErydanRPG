@@ -7,12 +7,7 @@ uniform float cell;
 uniform float wetness;
 uniform float cut;
 uniform bool vertex_tint;
-void vertex(){
- // Quantize in the mesh's own frame. Translation and orbit remain continuous.
- vec3 unit=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
- vec3 step_local=vec3(cell*.000075)/max(unit,vec3(.000001));
- VERTEX=round(VERTEX/step_local)*step_local;
-}
+// Retain the exact skinned silhouette, including thin hair and fingers.
 void fragment(){
  vec2 texels=vec2(192.)/cell;
  vec2 p=UV*uv_scale;
@@ -26,7 +21,8 @@ void fragment(){
 }
 void light(){
  float diffuse=max(0.,dot(NORMAL,LIGHT));
- float rim=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.)*max(0.,-dot(VIEW,LIGHT));
+ float rim=1.-clamp(dot(NORMAL,VIEW),0.,1.);
+ rim=rim*rim*rim*max(0.,-dot(VIEW,LIGHT));
  if(LIGHT_IS_DIRECTIONAL)DIFFUSE_LIGHT+=vec3(1.,.83,.56)*floor(rim*5.+.5)*.11*ATTENUATION*LIGHT_COLOR/PI;
  DIFFUSE_LIGHT+=floor(diffuse*5.+.5)*.2*ATTENUATION*LIGHT_COLOR/PI;
 }
