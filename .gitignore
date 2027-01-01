@@ -1,7 +1,5 @@
-.idea/
-.gradle/
-build/
-**/build/
-local.properties
-*.iml
-logs/
+.godot/
+*.apk
+*.keystore
+*.jks
+__pycache__/
